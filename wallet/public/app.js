@@ -122,7 +122,7 @@ const look = (address, since) => ask(`/balance/${address}/${since}`);
 const newest = async () => new Map(Object.entries(await ask('/ledgers')).map(([n, names]) => [+n, names]));
 const touches = (names, address) => names.includes(address.slice(0, 8));
 async function open(secret, disk = keyFile(secret)) {
-  const [, payer, address] = (await pq(['address', 'key'], disk)).said.match(/^account (G\w{55})\nwallet  (C\w{55})$/m);
+  const [, payer, address] = (await pq(['address', 'key'], disk)).said.match(/^account (G\w{55})\nkey     X\w{55}\nwallet  (C\w{55})$/m);
   return { secret, payer, address, items: [], funded: {} };
 }
 $('create').onclick = async () => {

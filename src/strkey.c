@@ -2,7 +2,7 @@
 // base32(version byte, 32 bytes, CRC-16/XMODEM little-endian)
 // S... is a secret, so nothing here branches on what a text says or uses it as an index. That it is not a key at all may show.
 
-enum { STRKEY_ACCOUNT = 6 << 3, STRKEY_SEED = 18 << 3, STRKEY_CONTRACT = 2 << 3 }; // 'G', 'S', 'C'
+enum { STRKEY_ACCOUNT = 6 << 3, STRKEY_SEED = 18 << 3, STRKEY_CONTRACT = 2 << 3, STRKEY_HASH = 23 << 3 }; // 'G', 'S', 'C', 'X'
 
 static u16 crc16(const u8 *p, usize n) {
     u32 c = 0;

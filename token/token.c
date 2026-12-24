@@ -49,7 +49,7 @@ ENTRY {
         print("token keygen KEYFILE\ntoken create KEYFILE WASM\ntoken FUNCTION KEYFILE CONTRACT WASM ARGUMENT...\nAn address can have :NUMBER behind it. Whoever sends has to be whose agreement the token wants.\n");
         return 2;
     }
-    if (str_eq(cmd, "keygen")) { new_key(&k, argv[2]); print_key(STRKEY_ACCOUNT, k.pub); print("\n"); return 0; }
+    if (str_eq(cmd, "keygen")) { new_key(&k, argv[2], null); print_key(STRKEY_ACCOUNT, k.pub); print("\n"); return 0; }
     load_key(&k, argv[2]); network_id(net, ON->passphrase);
     const i64 size = read_file(argv[takes ? 4 : 3], wasm, sizeof wasm);
     if (size <= 0) die("cannot read the WASM file");

@@ -10,9 +10,10 @@ use sha2::{Digest, Sha256};
 use soroban_env_host::{
     budget::{AsBudget, Budget},
     e2e_invoke::{
-        entry_size_for_rent, invoke_host_function, invoke_host_function_in_recording_mode,
+        entry_size_for_rent, extract_rent_changes, invoke_host_function, invoke_host_function_in_recording_mode,
         RecordingInvocationAuthMode, TtlLedgerEntryMeta,
     },
+    fees::{compute_rent_fee, compute_transaction_resource_fee, FeeConfiguration, RentFeeConfiguration, TransactionResources},
     storage::{EntryWithLiveUntil, SnapshotSource},
     xdr::*,
     CompilationContext, Error, ErrorHandler, HostError, LedgerInfo, ModuleCache, Val,
@@ -134,7 +135,7 @@ struct World {
     info: RefCell<LedgerInfo>,
     costs: bool,
     diag: bool,
-    signs: Vec<(ScAddress, String)>,
+    signs: RefCell<Vec<(ScAddress, String)>>,
 }
 
 /// One small change somewhere in a signature: a bit, a byte more or less, or one part in the place of another. Says which.
@@ -149,6 +150,13 @@ fn damage(v: &mut ScVal, other: &ScVal, any: &mut dyn FnMut(usize) -> usize) -> 
         while keys.len() > parts.len() { keys.remove(any(keys.len())); }
         let entries: Vec<ScMapEntry> = keys.into_iter().zip(parts.iter().cloned()).map(|(key, val)| ScMapEntry { key, val }).collect();
         *v = ScVal::Map(Some(ScMap(entries.try_into().unwrap())));
+        return said;
+    }
+    if let (ScVal::Bytes(_), ScVal::Bytes(_)) = (&*v, other) {
+        let one = |v: &ScVal| ScVal::Vec(Some(ScVec(vec![v.clone()].try_into().unwrap())));
+        let (mut mine, theirs) = (one(v), one(other));
+        let said = damage(&mut mine, &theirs, any);
+        if let ScVal::Vec(Some(p)) = mine { *v = p.first().cloned().unwrap_or(ScVal::Void); }
         return said;
     }
     let ScVal::Vec(Some(parts)) = v else { return String::new() };
@@ -204,6 +212,10 @@ fn damage(v: &mut ScVal, other: &ScVal, any: &mut dyn FnMut(usize) -> usize) -> 
 
 impl World {
     fn sign(&self, who: &ScAddress, program: &str, nonce: i64, tree: &SorobanAuthorizedInvocation) -> ScVal {
+        self.answers(who, program, nonce, tree).remove(0)
+    }
+    /// Every line that the program prints is a value.
+    fn answers(&self, who: &ScAddress, program: &str, nonce: i64, tree: &SorobanAuthorizedInvocation) -> Vec<ScVal> {
         let payload = Sha256::digest(enc(&HashIdPreimage::SorobanAuthorizationWithAddress(HashIdPreimageSorobanAuthorizationWithAddress {
             network_id: Hash(self.info.borrow().network_id),
             nonce,
@@ -213,7 +225,8 @@ impl World {
         })));
         let words: Vec<&str> = program.split(' ').collect();
         let out = std::process::Command::new(words[0]).args(&words[1..]).arg(hex(&payload)).output().unwrap_or_else(|e| die(format!("{program}: {e}")));
-        ScVal::from_xdr(unhex(String::from_utf8_lossy(&out.stdout).trim()), limits()).unwrap_or_else(|e| die(format!("{program}: {e}")))
+        let lines: Vec<ScVal> = String::from_utf8_lossy(&out.stdout).trim().split('\n').map(|l| ScVal::from_xdr(unhex(l), limits()).unwrap_or_else(|e| die(format!("{program}: {e} {}", String::from_utf8_lossy(&out.stderr))))).collect();
+        lines
     }
     /// Finds out what a call asks for, and grants what the sender can: their own part, and that of contracts that store
     /// them as the owner. Whatever is left out makes the call fail.
@@ -245,7 +258,7 @@ impl World {
         let mut out = vec![];
         while let Some((who, tree)) = todo.pop() {
             asked(&who, &tree);
-            if let Some((_, program)) = self.signs.iter().find(|(a, _)| *a == who) {
+            if let Some((_, program)) = self.signs.borrow().iter().find(|(a, _)| *a == who) {
                 *nonce += 1;
                 let signature = self.sign(&who, program, *nonce, &tree);
                 out.push(SorobanAuthorizationEntry {
@@ -461,6 +474,18 @@ impl World {
                 }
             }
         }
+        if value.is_ok() {
+            let (ro, rw) = (resources.footprint.read_only.len(), resources.footprint.read_write.len());
+            let tx = 116 + enc(&hf).len() + 4 + auth.iter().map(|a| enc(a).len()).sum::<usize>() + 8 + enc(&resources).len() + 8 + 76;
+            let wrote: usize = changes.iter().filter(|c| !c.read_only).filter_map(|c| c.encoded_new_value.as_ref()).map(|v| v.len()).sum();
+            let classic: Vec<_> = resources.footprint.read_only.iter().chain(resources.footprint.read_write.iter()).filter(|k| matches!(k, LedgerKey::Account(_))).collect();
+            let said: usize = events.iter().map(|e| e.len()).sum::<usize>() + value.as_ref().map_or(0, |v| enc(v).len());
+            let (fixed, back) = compute_transaction_resource_fee(
+                &TransactionResources { instructions: cpu as u32, disk_read_entries: classic.len() as u32, write_entries: rw as u32, disk_read_bytes: 100 * classic.len() as u32, write_bytes: wrote as u32, contract_events_size_bytes: said as u32, transaction_size_bytes: tx as u32 },
+                &FeeConfiguration { fee_per_instruction_increment: 3, fee_per_disk_read_entry: 781, fee_per_write_entry: 1250, fee_per_disk_read_1kb: 223, fee_per_write_1kb: 437, fee_per_historical_1kb: 2029, fee_per_contract_event_1kb: 2500, fee_per_transaction_size_1kb: 203 });
+            let rent = compute_rent_fee(&extract_rent_changes(&changes), &RentFeeConfiguration { fee_per_write_1kb: 437, fee_per_rent_1kb: 1000, fee_per_write_entry: 1250, persistent_rent_rate_denominator: 1215, temporary_rent_rate_denominator: 2430 }, self.info.borrow().sequence_number);
+            println!("  fee {} stroops, {rent} of it rent, transaction {tx} bytes, touches {ro}+{rw}", 100 + fixed + back + rent);
+        }
         // 3. Apply the changes.
         for c in changes {
             let key = LedgerKey::from_xdr(&c.encoded_key, limits()).unwrap();
@@ -633,10 +658,64 @@ fn asks(who: &ScAddress, tree: &SorobanAuthorizedInvocation, depth: usize, names
     tree.sub_invocations.iter().for_each(|t| asks(who, t, depth + 1, names, out));
 }
 
+fn asks_text(hf: &HostFunction, names: &Names) -> String {
+    let HostFunction::InvokeContract(f) = hf else { return String::new() };
+    format!("{}.{} {}", said(&ScVal::Address(f.contract_address.clone()), names), f.function_name.0.to_string(), f.args.iter().map(|a| said(a, names).chars().take(90).collect::<String>()).collect::<Vec<_>>().join(" "))
+}
+/// strangers N NAMES FUNCTIONS VALUES (each a comma separated list): N random calls by account 9, who agrees to everything that account 9 can agree to and nobody
+/// else does. NAMES[0] is the wallet. Nothing that the first of them owns may change: its instance, its data, its code, its XLM may not go down.
+fn strangers(w: &World, names: &Names, call: &[String]) -> bool {
+    let n: usize = call[1].parse().unwrap();
+    let targets: Vec<&ScAddress> = call[2].split(',').map(|x| &names[x]).collect();
+    let functions: Vec<&str> = call[3].split(',').collect();
+    let values: Vec<ScVal> = split(&call[4]).iter().map(|v| arg(v, names)).collect();
+    // calls that are right, as NAME.FUNCTION|value|value: half of the time one of them, with one or two values changed
+    let right: Vec<Vec<&str>> = call[5..].iter().map(|c| c.split('|').collect()).collect();
+    let from = account(9);
+    let mut state = u64::from_be_bytes(Sha256::digest(call.join(" ").as_bytes())[..8].try_into().unwrap()) | 1;
+    let mut any = |n: usize| { state ^= state << 13; state ^= state >> 7; state ^= state << 17; (state >> 20) as usize % n.max(1) };
+    let (mut worked, mut wrong) = (0, 0);
+    for _ in 0..n {
+        let mut args: Vec<ScVal> = (0..any(6)).map(|_| values[any(values.len())].clone()).collect();
+        if any(4) == 0 { let v: Vec<ScVal> = (0..any(4)).map(|_| values[any(values.len())].clone()).collect(); args.insert(any(args.len() + 1), ScVal::Vec(Some(ScVec(v.try_into().unwrap())))); }
+        if any(4) == 0 {
+            let mut m: Vec<ScMapEntry> = [ScVal::Bool(false), ScVal::Bool(true), ScVal::Void].into_iter().map(|key| ScMapEntry { key, val: values[any(values.len())].clone() }).collect();
+            m.truncate(any(4));
+            args.insert(any(args.len() + 1), ScVal::Map(Some(ScMap(m.try_into().unwrap()))));
+        }
+        let (mut target, mut function) = (targets[any(targets.len())], functions[any(functions.len())].replace('"', ""));
+        if !right.is_empty() && any(2) == 0 {
+            let c = &right[any(right.len())];
+            let (t, name) = c[0].split_once('.').unwrap();
+            (target, function) = (&names[t], name.to_string());
+            args = c[1..].iter().map(|v| arg(v, names)).collect();
+            for _ in 0..any(3) { if !args.is_empty() { let i = any(args.len()); args[i] = values[any(values.len())].clone(); } }
+        }
+        let f = InvokeContractArgs { contract_address: target.clone(), function_name: ScSymbol(function.try_into().unwrap()), args: args.try_into().unwrap() };
+        let hf = HostFunction::InvokeContract(f.clone());
+        let root = SorobanAuthorizationEntry { credentials: SorobanCredentials::SourceAccount, root_invocation: SorobanAuthorizedInvocation { function: SorobanAuthorizedFunction::ContractFn(f), sub_invocations: VecM::default() } };
+        let Ok(r) = invoke_host_function_in_recording_mode(&budget(), false, &hf, &from, RecordingInvocationAuthMode::Enforcing(vec![root]), w.info.borrow().clone(), w.ledger.clone(), [0; 32], &mut vec![]) else { continue };
+        if r.invoke_result.is_err() { continue }
+        worked += 1;
+        for c in r.ledger_changes.iter().filter(|c| !c.read_only) {
+            let LedgerKey::ContractData(k) = LedgerKey::from_xdr(&c.encoded_key, limits()).unwrap() else { continue };
+            let key = LedgerKey::ContractData(k.clone());
+            let new = c.encoded_new_value.as_ref().map(|v| LedgerEntry::from_xdr(v, limits()).unwrap().data);
+            if new == w.ledger.0.borrow().get(&key).map(|(e, _)| e.data.clone()) { continue }
+            if k.contract == *targets[0] || format!("{:?}", k.key).contains(&format!("{:?}", targets[0])) {
+                let to = match &new { Some(LedgerEntryData::ContractData(d)) => hex(&Sha256::digest(enc(&d.val))), _ => "gone".into() };
+                wrong += 1; println!("  CHANGED to {to} by {}", asks_text(&hf, names)); break
+            }
+        }
+    }
+    println!("invoke {}: {n} calls, {worked} of them worked, {wrong} changed the wallet", call[0]);
+    wrong > 0
+}
+
 fn main() {
     let argv: Vec<String> = std::env::args().skip(1).collect();
     let (mut path, mut rest) = (None, vec![]);
-    let (mut also, mut with, mut signs, mut show_state, mut rich) = (vec![], vec![], vec![], false, 1_000_000_000);
+    let (mut also, mut with, mut signs, mut show_state, mut rich, mut given_names) = (vec![], vec![], vec![], false, 1_000_000_000, vec![]);
     let (mut costs, mut uncached, mut upload_only, mut diag, mut ctor, mut fund) =
         (false, false, false, false, None, None);
     let mut it = argv.into_iter();
@@ -650,6 +729,7 @@ fn main() {
             "--state" => show_state = true,
             "--with" => with.push(it.next().unwrap_or_else(|| die(USAGE))),
             "--signs" => signs.push(it.next().unwrap_or_else(|| die(USAGE))),
+            "--name" => given_names.push(it.next().unwrap_or_else(|| die(USAGE))),
             "--also" => also.push(it.next().unwrap_or_else(|| die(USAGE))),
             "--xlm" => fund = it.next(),
             "--rich" => rich = it.next().and_then(|n| n.parse().ok()).unwrap_or_else(|| die(USAGE)),
@@ -669,8 +749,8 @@ fn main() {
     let ctx = Unmetered(
         Budget::try_from_configs(u64::MAX, u64::MAX, params(&[]), params(&[])).unwrap(),
     );
-    let mut w = World {
-        signs: vec![],
+    let w = World {
+        signs: RefCell::default(),
         ledger: Rc::default(),
         cache: ModuleCache::new(&ctx).unwrap(),
         info: RefCell::new(LedgerInfo {
@@ -759,6 +839,10 @@ fn main() {
     let mut names: Names = [("self", &me), ("source", &src_addr), ("xlm", &xlm)]
         .map(|(n, a)| (n.to_string(), a.clone()))
         .into();
+    for n in &given_names {
+        let (n, id) = n.split_once('=').unwrap_or_else(|| die(USAGE));
+        names.insert(n.to_string(), ScAddress::Contract(ContractId(Hash(unhex(id).try_into().unwrap_or_else(|_| die(USAGE))))));
+    }
     let (mut others, mut makers) = (vec![], std::collections::BTreeMap::new());
     for (i, w) in with.iter().enumerate() {
         let (name, rest) = w.split_once('=').unwrap_or_else(|| die(USAGE));
@@ -780,7 +864,7 @@ fn main() {
         makers.insert(contract_id(&preimage), by.clone());
         others.push((name, file, args, preimage, by, maker));
     }
-    w.signs = signs
+    *w.signs.borrow_mut() = signs
         .iter()
         .filter_map(|s| s.split_once('='))
         .map(|(n, p)| (names.get(n).unwrap_or_else(|| die(format!("no contract is called {n}"))).clone(), p.to_string()))
@@ -793,6 +877,7 @@ fn main() {
             let Some((name, _)) = names.iter().find(|(n, a)| **a == d.contract && *n != "xlm") else { continue };
             match &d.val {
                 ScVal::ContractInstance(i) => {
+                    println!("  entry {name} {} {} bytes", hex(&Sha256::digest(enc(&d.val))), enc(e).len());
                     for e in i.storage.iter().flat_map(|m| m.iter()) {
                         println!("  state {name} instance {} = {}", show(&e.key), show(&e.val));
                     }
@@ -901,6 +986,16 @@ fn main() {
     let mut kept: Vec<SorobanAuthorizationEntry> = vec![];
     for call in rest.split(|a| a == "--").filter(|c| !c.is_empty()) {
         let label = format!("invoke {}", call.join(" "));
+        if call[0] == "signs" {
+            let (n, p) = call[1..].iter().map(|s| s.as_str()).collect::<Vec<_>>().join(" ").split_once('=').map(|(a, b)| (names[a].clone(), b.to_string())).unwrap_or_else(|| die("signs NAME=PROGRAM"));
+            w.signs.borrow_mut().retain(|(a, _)| *a != n);
+            w.signs.borrow_mut().push((n, p));
+            continue;
+        }
+        if call[0] == "strangers" {
+            failed |= strangers(&w, &names, call);
+            continue;
+        }
         if call[0] == "later" {
             w.info.borrow_mut().sequence_number += call[1].parse::<u32>().unwrap_or_else(|_| die("later N"));
             continue;
@@ -912,8 +1007,9 @@ fn main() {
         let mut names = names.clone();
         names.insert("source".into(), ScAddress::Account(from.clone()));
         let (fuzz, call) = if call[0] == "fuzz" { (call[1].parse().unwrap_or(0usize), &call[2..]) } else { (0, call) };
+        let (tries, call) = if call[0] == "tries" { (true, &call[1..]) } else { (false, call) };
         let (hold, again) = (call[0] == "hold", call[0].strip_prefix("again").map(|n| n.trim_start_matches(':')));
-        let (agreed, call) = if fuzz > 0 { (true, call) } else if hold || again.is_some() || call[0] == "agreed" { (again.is_none(), &call[1..]) } else { (false, call) };
+        let (agreed, call) = if fuzz > 0 || tries { (true, call) } else if hold || again.is_some() || call[0] == "agreed" { (again.is_none(), &call[1..]) } else { (false, call) };
         // `""` calls the export whose name is the empty string.
         let skip = if call[0] == "permit" { 2.min(call.len()) } else { 1 };
         let args: Vec<ScVal> = call[skip..].iter().map(|s| arg(s, &names)).collect();
@@ -1019,6 +1115,22 @@ fn main() {
                 Some(kept)
             }
         };
+        if tries {
+            let (hf, good) = (HostFunction::InvokeContract(target), signed.unwrap());
+            let (i, a) = good.iter().enumerate().find_map(|(i, e)| match &e.credentials { SorobanCredentials::AddressV2(a) if w.signs.borrow().iter().any(|(s, _)| *s == a.address) => Some((i, a.clone())), _ => None }).unwrap_or_else(|| die("nobody to try"));
+            let program = w.signs.borrow().iter().find(|(s, _)| *s == a.address).unwrap().1.clone() + " craft";
+            let all = w.answers(&a.address, &program, a.nonce, &good[i].root_invocation);
+            let mut wrong = 0;
+            for (n, v) in all.iter().enumerate() {
+                let mut auth = good.clone();
+                if let SorobanCredentials::AddressV2(a) = &mut auth[i].credentials { a.signature = v.clone(); }
+                let fine = invoke_host_function_in_recording_mode(&budget(), false, &hf, &from, RecordingInvocationAuthMode::Enforcing(auth), w.info.borrow().clone(), w.ledger.clone(), [0; 32], &mut vec![]).map_or(false, |r| r.invoke_result.is_ok());
+                if fine { wrong += 1; println!("  ACCEPTED {n}: {}", show(v).chars().take(600).collect::<String>()); }
+            }
+            println!("{label}: {} put together, {wrong} of them accepted", all.len());
+            failed |= wrong > 0;
+            continue;
+        }
         if fuzz > 0 {
             let (hf, good) = (HostFunction::InvokeContract(target), signed.unwrap());
             let accepted = |auth: Vec<SorobanAuthorizationEntry>| {
@@ -1035,14 +1147,14 @@ fn main() {
             let others: Vec<ScVal> = good
                 .iter()
                 .map(|e| match &e.credentials {
-                    SorobanCredentials::AddressV2(a) => w.signs.iter().find(|(s, _)| *s == a.address).map_or(ScVal::Void, |(_, p)| w.sign(&a.address, p, a.nonce + 1000, &e.root_invocation)),
+                    SorobanCredentials::AddressV2(a) => w.signs.borrow().iter().find(|(s, _)| *s == a.address).map_or(ScVal::Void, |(_, p)| w.sign(&a.address, p, a.nonce + 1000, &e.root_invocation)),
                     _ => ScVal::Void,
                 })
                 .collect();
             let (mut tried, mut wrong) = (0, 0);
             while tried < fuzz {
                 let mut auth = good.clone();
-                let mine: Vec<usize> = (0..auth.len()).filter(|i| matches!(&auth[*i].credentials, SorobanCredentials::AddressV2(a) if w.signs.iter().any(|(s, _)| *s == a.address))).collect();
+                let mine: Vec<usize> = (0..auth.len()).filter(|i| matches!(&auth[*i].credentials, SorobanCredentials::AddressV2(a) if w.signs.borrow().iter().any(|(s, _)| *s == a.address))).collect();
                 let i = mine[any(mine.len())];
                 let SorobanCredentials::AddressV2(a) = &mut auth[i].credentials else { continue };
                 let said = damage(&mut a.signature, &others[i], &mut any);

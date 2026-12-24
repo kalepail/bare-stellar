@@ -4,7 +4,7 @@ Stellar clears testnet 2 to 4 times a year, at 17:00 UTC, and [says so](https://
 
 **How to tell that it happened:** `build/pq` cannot find what came of a payment, the wallet page finds no balance, and the store has a new folder.
 
-**What stays the same:** the network's passphrase, and so the address of every wallet, as long as the maker comes from the same account. Keys still work. Money, history and the links in `spec/` to transactions are gone.
+**What stays the same:** the network's passphrase, and so the address of every wallet, as long as the maker comes from the same account. Keys still work, but every wallet starts again with only its first one. Money, history and the links in `spec/` to transactions are gone.
 
 ## What to do
 
@@ -19,7 +19,7 @@ Stellar clears testnet 2 to 4 times a year, at 17:00 UTC, and [says so](https://
 
    ```
    curl "https://friendbot.stellar.org/?addr=GBU3VYB3TDQXFQZGB5YGIBP4YCHDMZFWVDIY2NSNQO7UVF5DRZPK3VQI"
-   python3 pq/testnet.py KEYFILE        # runs `pq maker` first, then 13 transactions
+   python3 pq/testnet.py KEYFILE        # creates the maker and pays its rent for 180 days, then uses the wallet
    python3 token/testnet.py             # needs token/build.sh
    ```
 5. **Set `FIRST` in `wallet/worker.js`** to the ledger in which the maker was created, which `pq maker` prints. A number from before the reset is higher than any new ledger, and the page would find nothing.
@@ -27,9 +27,13 @@ Stellar clears testnet 2 to 4 times a year, at 17:00 UTC, and [says so](https://
 
 The token's page has nothing to change.
 
+## Without a reset
+
+The maker and both codes have to be paid for as well, for at most 180 days at a time. They are until June 2027. Without them no new wallet can be created, and without the wallet's code none can pay, but nothing is lost: `build/pq maker KEYFILE 180` keeps them or brings them back, and any account can do that.
+
 ## If the key of the maker's account is lost
 
-Nobody loses money, because the account has no power over any wallet. But the maker cannot be created at its address again. Take a new account: `build/pq keygen NEWFILE`, put the 32 bytes of its public key in `MADE_THE_MAKER` in `pq/pq.c`, and go on with step 4 with that account. Every wallet then has another address, which after a reset costs nothing.
+Nobody loses money, because the account has no power over any wallet. But after a reset the maker cannot be created at its address again. Take a new account: `build/pq keygen NEWFILE`, put the 32 bytes of its public key in `MADE_THE_MAKER` in `pq/pq.c`, and go on with step 4 with that account. Every wallet then has another address, which after a reset costs nothing.
 
 ## How sure this is
 

@@ -16,7 +16,7 @@ typedef struct {
 // client.c picks both. max_ledger 0: exactly the next number, and valid forever.
 //
 // by: the permission in it that does not depend on who sends it, if there is one. See permission_number.
-typedef struct { u8 wallet[32], request[32]; } permission;
+typedef struct { u8 wallet[32], request[32]; bool one; } permission; // one: all that are asked for in this way have the same number, so only one of them counts in each window
 typedef struct { u8 source[32]; i64 seq; u32 max_ledger, inclusion_fee; const permission *by; } tx_params;
 enum { WINDOW = 8 };         // ledgers that a transaction is made for, see pick() in client.c. Validators remember 12
 

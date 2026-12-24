@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The pq wallet for real, on Stellar's testnet, sent by build/pq. Some three minutes, most of it waiting until what was signed for payments that fail has expired.
 
-Two new keys, which friendbot gives money. Each command says what came of it, and `result` has to say the same afterwards. What everybody has at the end
+Three new keys, a and b with a wallet each and c for a's wallet as well. Friendbot gives them money. Each command says what came of it, and `result` has to say the same afterwards. What everybody has at the end
 is asked of Stellar's own servers, which this project does not otherwise trust or need, and has to be what `moved` can prove.
 testnet.py KEYFILE creates the maker first, which is needed once for each version of the code and takes the key of the account in pq.c.
 """
@@ -47,18 +47,19 @@ def has(who):
     data = base64.b64decode(got[0]["xdr"])
     return int.from_bytes(data[(at := data.index(b"amount\0\0") + 12):at + 16], "big")
 
-if len(sys.argv) > 1: pq("the maker", "maker", sys.argv[1], sends=2)
-A, B, account, wallet = f"{DIR}/a", f"{DIR}/b", {}, {}
-for k in A, B:
-    t = pq(f"key {k[-1]}", "keygen", k, sends=0)
-    account[k], wallet[k] = re.search(r"\bG[A-Z2-7]{55}\b", t)[0], re.search(r"\bC[A-Z2-7]{55}\b", t)[0]
+if len(sys.argv) > 1: pq("the maker", "maker", sys.argv[1], sends=3); pq("the maker for 180 days", "maker", sys.argv[1], 180, sends=2)
+A, B, C, account, wallet, name = f"{DIR}/a", f"{DIR}/b", f"{DIR}/c", {}, {}, {}
+for k in A, B, C:
+    t = pq(f"key {k[-1]}", "keygen", k, *([wallet[A]] if k == C else []), sends=0)
+    account[k], name[k], wallet[k] = [re.search(rf"\b{x}[A-Z2-7]{{55}}\b", t)[0] for x in "GXC"]
+check("c is for a's wallet", wallet[C] == wallet[A])
 with concurrent.futures.ThreadPoolExecutor(8) as pool:
     def at_once(*jobs): return [f.result() for f in [pool.submit(*j[:-1], **j[-1]) for j in jobs]]
-    at_once(*[(http, f"https://friendbot.stellar.org/?addr={account[k]}", {}) for k in (A, B)])
+    at_once(*[(http, f"https://friendbot.stellar.org/?addr={account[k]}", {}) for k in (A, B, C)])
     pq("money for a, before the wallet exists", "fund", A, 100 * X)
     pq("a pays without a wallet", "pay", A, account[B], X, works=False)
     pq("b creates a's wallet", "wallet", B, A)
-    pq("a's wallet a second time", "wallet", A, works=False)
+    at_once((pq, "a's wallet a second time", "wallet", A, dict(works=False)), (pq, "c pays, which does not count yet", "pay", C, account[B], X, dict(works=False)))
     pq("a pays an account", "pay", A, account[B], 2 * X)
     pq("the same again at once", "pay", A, account[B], 2 * X, exit=1)
     todo.pop()                                                                  # the same transaction as before
@@ -74,7 +75,14 @@ with concurrent.futures.ThreadPoolExecutor(8) as pool:
     check("two senders at once: it is paid once", before - has(wallet[A]) == 6 * X, f"{before - has(wallet[A])}\n" + "\n".join(said))
     at_once((pq, "a's wallet for 30 days more", "renew", A, 30, dict(sends=2)), (pq, "b's wallet", "wallet", B, {}))
     pq("b pays from what it was sent before it existed", "pay", B, account[A], 13 * X)
-    check("a's wallet has what is left", has(wallet[A]) == (100 - 2 - 3 - 4 - 5 - 6) * X, str(has(wallet[A])))
+    pq("a names c as well", "allow", A, name[C])
+    check("and right after it another list, which is not sent", "only one of these counts at a time" in pq("another list", "allow", A, exit=1))
+    todo.pop()                                                                  # what came of the first one
+    at_once((pq, "c pays", "pay", C, account[B], 7 * X, {}), (pq, "a still pays", "pay", A, account[B], 8 * X, {}))
+    pq("c takes a off", "allow", C)
+    at_once((pq, "a pays, which does not count any more", "pay", A, account[B], X, dict(works=False)), (pq, "c still pays", "pay", C, account[B], 9 * X, {}))
+    pq("a names itself again", "allow", A, works=False)
+    check("a's wallet has what is left", has(wallet[A]) == (100 - 2 - 3 - 4 - 5 - 6 - 7 - 8 - 9) * X, str(has(wallet[A])))
     check("b's wallet has nothing left", has(wallet[B]) == 0, str(has(wallet[B])))
     rows = list(pool.map(prove, todo))
 ledgers = [int(r[1][0]) for r in rows]

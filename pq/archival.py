@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Does `pq renew` bring an archived wallet back, with everything in it, and keep it alive?
+"""Does `pq renew` bring an archived wallet back, with everything in it, and keep it alive? And `pq maker` what makes new ones?
 
 Testnet takes months to archive a wallet. This starts a network of one validator, the real Stellar Core, with ledgers of one second and rent
 for LIFE of them, builds pq for that network, lets everything expire and brings it back. It needs a container program (Apple's `container`, or
@@ -128,14 +128,17 @@ def start():
     change("src/client.c", (r"close_time \+ 7", "close_time + 1"))   # what counts as the newest ledger is at most 7 seconds old, which is 7 of these
     change("pq/pq.c", (r"static const holder MADE_THE_MAKER = \{.*?\}\};", f"static const holder MADE_THE_MAKER = {{false, {key_of(root)}}};"),
            # reading an entry costs 59,052 instructions on a new network, and 331 where validators voted for it
-           *[(rf"{n} = \d+", f"{n} = {w}") for n, w in (("PAY_WORK", 6000000), ("FUND_WORK", 2000000), ("MAKE_WORK", 2000000))],
-           (r'    \{"maker", ', '    {"create-xlm", "KEYFILE", 1, false, ""},\n    {"maker", '),
-           (r"    wallet_of\(&m, net, &owner\);\n    const holder me", XLM_CONTRACT + "    wallet_of(&m, net, &owner);\n    const holder me"))
+           *[(rf"{n} = \d+", f"{n} = {w}") for n, w in (("ASK_WORK", 6000000), ("FUND_WORK", 2000000), ("MAKE_WORK", 2000000))],
+           (r'    \{"maker", ', '    {"create-xlm", "KEYFILE", 1, 0, false, ""},\n    {"maker", '),
+           (r"    const holder me = account_of\(payer.pub\);\n    if", XLM_CONTRACT + "    const holder me = account_of(payer.pub);\n    if"))
+    global MAKER
+    code = hashed("MAKER"); MAKER = [code_key(code), instance_key(strkey(2, hashlib.sha256(word(8) + hashlib.sha256(PASS.encode()).digest() + word(0) * 3 + root + code).digest()))]
     r = run("clang", *FLAGS, "-DPROOF_MS=0", "-o", DIR + "/bin", DIR + "/pq/pq.c")   # nobody publishes these ledgers. The entries themselves tell
     assert r.returncode == 0, r.stderr
 
 
 def word(n): return n.to_bytes(4, "big")
+def hashed(name): return hashlib.sha256(bytes(map(int, re.search(name + r"\[\d+\] = \{(.*?)\}", open("pq/pq.c").read(), re.S)[1].replace("\n", "").strip(" ,").split(",")))).digest()
 def contract(c): return word(6) + word(1) + raw(c)
 def code_key(h): return word(7) + h
 def instance_key(c): return contract(c) + word(20) + word(1)
@@ -173,7 +176,7 @@ def main():
     text = run(DIR + "/bin", "address", DIR + "/root").stdout
     wallet = re.search(r"wallet  (C\w+)", text)[1]
     xlm = strkey(2, hashlib.sha256(word(8) + hashlib.sha256(PASS.encode()).digest() + word(1) + word(0)).digest())
-    code = hashlib.sha256(bytes(map(int, re.search(r"PQ\[\d+\] = \{(.*?)\}", open("pq/pq.c").read(), re.S)[1].replace("\n", "").strip(" ,").split(",")))).digest()
+    code = hashed("PQ")
     stranger = strkey(2, bytes([7]) * 32)
     all_, purse, theirs = [code_key(code), instance_key(wallet), balance_key(xlm, wallet)], balance_key(xlm, wallet), balance_key(xlm, stranger)
     before = entries(all_)
@@ -187,6 +190,13 @@ def main():
     after = entries(all_)
     check("renew brings it back exactly as it was", [base64.b64decode(e["entry"])[4:] for e in after] == [base64.b64decode(e["entry"])[4:] for e in before], after)  # without the ledger of its last change
     check("and keeps it for a day", until(mine) == [last + 17279] * 2, (last, until(all_)))
+    run(DIR + "/bin", "keygen", DIR + "/second")
+    check("the maker is still in the archive", states(MAKER) == ["archived"] * 2, states(MAKER))
+    last = pq("maker", 1)
+    check("`maker 1` brings it back for a day", states(MAKER) == ["live"] * 2 and until(MAKER) == [last + 17279] * 2, (last, until(MAKER)))
+    pq("wallet", DIR + "/second")
+    second = re.search(r"wallet  (C\w+)", run(DIR + "/bin", "address", DIR + "/second").stdout)[1]
+    check("and it makes another wallet", states([instance_key(second)]) == ["live"])
     pq("pay", stranger, 6)
     check("and it pays again", has(theirs) == 6 and has(purse) == 10**8 - 6, (has(theirs), has(purse)))
     pq("renew", 180); far = until(all_); pq("renew", 1)

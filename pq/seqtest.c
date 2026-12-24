@@ -5,7 +5,7 @@
 #include "../pq/pq.c"
 
 static bool funds(transaction *t, const u8 net[32], const tx_params *p, const keypair *k, const holder *to, i64 n) {
-    static wallet m; static payment x; const holder me = account_of(p->source);
+    static wallet m; static request x; const holder me = account_of(p->source);
     return payment_of(&x, net, &m, &me, to, n) && tx_fund(t, net, p, k, &x);
 }
 static u64 state = 88172645463325252ull;
@@ -43,17 +43,17 @@ static bool recognizes(void) {
 // What a wallet signs is good without the transaction around it. Is it the same whenever, and from whomever, the
 // same thing is asked for in one window, another one for anything else, and found in whatever somebody makes of it?
 static reader lent(transaction *t, permission *by, u8 sender, u32 window, u32 step, u8 to_key, i64 amount) {
-    static wallet m; static payment x;
+    static wallet m; static request x;
     u8 net[32], seed[32];
     keypair owner, k;
     holder to = {false, {to_key}};
     network_id(net, "test"); __builtin_memset(seed, 1, 32); keypair_from_seed(&owner, seed); seed[0] = sender; keypair_from_seed(&k, seed);
     tx_params p = {.seq = ((i64)(window * WINDOW + WINDOW - 1) << 32) + 1 + step, .max_ledger = (window + 1) * WINDOW, .inclusion_fee = 100};
     copy(p.source, k.pub, 32);
-    wallet_of(&m, net, &owner);
-    if (!payment_of(&x, net, &m, &m.at, &to, amount)) return (reader){0};
+    wallet_of(&m, net, &owner, null);
+    if (amount ? !payment_of(&x, net, &m, &m.at, &to, amount) : !keys_of(&x, &m, &to.key, 1)) return (reader){0};   // 0: another key for the wallet, instead of a payment
     *by = x.by;
-    if (!tx_pay_from(t, net, &p, &k, &x)) return (reader){0};
+    if (!tx_ask(t, net, &p, &k, &x)) return (reader){0};
     return r_over(tx_envelope(t), tx_size(t));
 }
 static bool lends(void) {
@@ -63,18 +63,18 @@ static bool lends(void) {
     bool ok = true;
     {                                                              // nobody can work the number out without the owner's secret
         static wallet m; keypair owner; u8 seed[32] = {1}, net[32] = {0};
-        static payment x; const holder from = {true, {4}}, to = {false, {5}};
-        for (int i = 0; i < 2; i++) { keypair_from_seed(&owner, seed); wallet_of(&m, net, &owner); ok &= payment_of(&x, net, &m, &from, &to, 5); *(i ? &by2 : &by) = x.by; seed[31] ^= 1; }
+        static request x; const holder from = {true, {4}}, to = {false, {5}};
+        for (int i = 0; i < 2; i++) { keypair_from_seed(&owner, seed); wallet_of(&m, net, &owner, null); ok &= payment_of(&x, net, &m, &from, &to, 5); *(i ? &by2 : &by) = x.by; seed[31] ^= 1; }
         ok &= !equal(by.request, by2.request, 32);
     }
     for (u32 i = 0; i < 6; i++) {
         u32 window = 800000 + below(1000), end = (window + 1) * WINDOW;
-        i64 amount = 1 + below(1u << 31);
+        i64 amount = i % 3 ? 1 + below(1u << 31) : 0;
         reader e = lent(&t, &by, 1, window, 0, 5, amount), at;
         ok &= e.p && deliveries(e, "T", &by, end) == 1 && !deliveries(e, "T", &by, end - WINDOW) && !deliveries(e, "T", &by, end + WINDOW);
         ok &= deliveries(lent(&other, &by2, (u8)(2 + below(200)), window, 1 + below(9), 5, amount), "T", &by, end) == 1;    // from another account, with another number
         ok &= !deliveries(lent(&other, &by2, 1, window, 0, 5, amount + 1), "T", &by, end);
-        ok &= !deliveries(lent(&other, &by2, 1, window, 0, 6, amount), "T", &by, end);
+        ok &= deliveries(lent(&other, &by2, 1, window, 0, 6, amount), "T", &by, end) == !amount;                           // but of two changes of keys only one can count
         ok &= !deliveries(lent(&other, &by2, 1, window + 1, 0, 5, amount), "T", &by, end) && deliveries(r_over(tx_envelope(&other), tx_size(&other)), "T", &by, end + WINDOW) == 1;
         // It ends with the last ledger that the transaction is good for, so before anything made for the next window begins.
         u8 start[40] = {0, 0, 0, 2, 0, 0, 0, 1};

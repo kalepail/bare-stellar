@@ -1,51 +1,90 @@
-// The client of pq.wat, all of it that is its own. src/core.c does the rest. test.py attacks both.
+// The client of pq.wat and maker.wat, all of it that is its own. src/core.c does the rest. test.py attacks all three.
 //
-// The wallet has no function for paying. The asset contract asks it, and it wants an ML-DSA-65 signature over exactly that call.
-// Its address stands for its code and its key, because a contract that can create nothing else creates it: the first instance of
-// the same code, whose salt is the hash of the code. So money can arrive before the wallet exists, and nobody can take its place.
+// The wallet has no function for paying. The asset contract asks it, and it wants an ML-DSA-65 signature by one of its keys over exactly
+// that call. Its address stands for its code and its first key, because the maker, which creates it, does nothing else. So money can
+// arrive before the wallet exists, and nobody can take its place. The keys can change later, the address does not.
 #include "../src/core.c"
 
-// The bytes and not the source are the wallet: its address follows from their hash.
-static const u8 PQ[199] = {
-    0, 97, 115, 109, 1, 0, 0, 0, 1, 31, 5, 96, 3, 126, 126, 126, 1, 126, 96, 4, 126, 126, 126, 126, 1, 126, 96, 1, 126, 1,
-    126, 96, 2, 126, 126, 1, 126, 96, 0, 1, 126, 2, 43, 7, 1, 108, 1, 51, 0, 0, 1, 99, 1, 66, 0, 1, 1, 99, 1, 95, 0, 2, 1,
-    108, 1, 97, 0, 3, 1, 120, 1, 55, 0, 4, 1, 120, 1, 48, 0, 3, 1, 109, 1, 49, 0, 3, 3, 3, 2, 0, 0, 7, 19, 2, 12, 95, 95, 99,
-    104, 101, 99, 107, 95, 97, 117, 116, 104, 0, 7, 0, 0, 8, 10, 53, 2, 36, 0, 32, 1, 66, 2, 16, 6, 34, 2, 32, 0, 32, 1, 16,
-    4, 32, 1, 66, 1, 16, 6, 32, 2, 16, 2, 16, 3, 16, 5, 16, 6, 32, 0, 16, 1, 11, 14, 0, 32, 0, 32, 1, 16, 3, 32, 1, 32, 2, 16,
-    0, 11, 0, 30, 17, 99, 111, 110, 116, 114, 97, 99, 116, 101, 110, 118, 109, 101, 116, 97, 118, 48, 0, 0, 0, 0, 0, 0, 0, 30,
-    0, 0, 0, 0,
+// The bytes and not the sources are the contracts: their addresses follow from the hashes.
+static const u8 PQ[209] = {
+    0, 97, 115, 109, 1, 0, 0, 0, 1, 31, 5, 96, 3, 126, 126, 126, 1, 126, 96, 4, 126, 126, 126, 126, 1, 126, 96, 2, 126, 126,
+    1, 126, 96, 1, 126, 1, 126, 96, 0, 1, 126, 2, 43, 7, 1, 99, 1, 66, 0, 1, 1, 108, 1, 95, 0, 0, 1, 108, 1, 49, 0, 2, 1,
+    109, 1, 49, 0, 2, 1, 99, 1, 95, 0, 3, 1, 97, 1, 48, 0, 3, 1, 120, 1, 55, 0, 4, 3, 3, 2, 3, 0, 7, 35, 3, 13, 95, 95, 99,
+    111, 110, 115, 116, 114, 117, 99, 116, 111, 114, 0, 1, 0, 0, 7, 12, 95, 95, 99, 104, 101, 99, 107, 95, 97, 117, 116, 104,
+    0, 8, 10, 47, 2, 12, 0, 16, 6, 16, 5, 32, 0, 66, 2, 16, 1, 11, 32, 0, 32, 1, 66, 2, 16, 3, 34, 2, 32, 0, 32, 1, 66, 0,
+    16, 3, 66, 2, 66, 2, 16, 2, 32, 2, 16, 4, 16, 3, 16, 0, 11, 0, 30, 17, 99, 111, 110, 116, 114, 97, 99, 116, 101, 110,
+    118, 109, 101, 116, 97, 118, 48, 0, 0, 0, 0, 0, 0, 0, 30, 0, 0, 0, 0,
+};
+static const u8 MAKER[123] = {
+    0, 97, 115, 109, 1, 0, 0, 0, 1, 20, 3, 96, 4, 126, 126, 126, 126, 1, 126, 96, 2, 126, 126, 1, 126, 96, 1, 126, 1, 126, 2,
+    25, 4, 1, 108, 1, 101, 0, 0, 1, 98, 1, 95, 0, 2, 1, 98, 1, 101, 0, 1, 1, 99, 1, 95, 0, 2, 3, 2, 1, 0, 7, 4, 1, 0, 0, 4,
+    10, 22, 1, 20, 0, 32, 0, 32, 1, 32, 2, 16, 1, 32, 1, 16, 2, 16, 3, 32, 2, 16, 0, 11, 0, 30, 17, 99, 111, 110, 116, 114,
+    97, 99, 116, 101, 110, 118, 109, 101, 116, 97, 118, 48, 0, 0, 0, 0, 0, 0, 0, 30, 0, 0, 0, 0,
 };
 static const holder MADE_THE_MAKER = {false, { // the account that created it, GBU3VYB3TDQXFQZGB5YGIBP4YCHDMZFWVDIY2NSNQO7UVF5DRZPK3VQI. It has no power over it
     105, 186, 224, 59, 152, 225, 114, 195, 38, 15, 112, 100, 5, 252, 192, 142, 54, 100, 182, 168, 209, 141, 54, 77, 131, 191, 74, 151, 163, 142, 94, 173}};
-// Instructions, bytes and fees are declared beforehand. Measured: 3,289,635 for a payment, 181,016 to fund, 413,236 to create. What is not used of the fee
+// Instructions, bytes and fees are declared beforehand. test.py compares them with what is used. What is not used of the fee
 // comes back, and too few instructions make it fail, which costs the fee and moves nothing.
-enum { PAY_WORK = 3350000, FUND_WORK = 250000, MAKE_WORK = 500000, FEE = 1000000 };
+enum { ASK_WORK = 3350000, FUND_WORK = 250000, MAKE_WORK = 600000, FEE = 1000000 };
+enum { MANY = 8 };                // keys that this program lets a wallet have. The contract takes more
 
-typedef struct { u8 seed[32], code[32], salt[32]; mldsa_key key; holder maker, at; } wallet;
-static void wallet_of(wallet *m, const u8 network[32], const keypair *owner) {
-    u8 a[32];
+// The keys that count, as the wallet keeps them: a map, and under the SHA-256 of each key nothing. In order, and each only once.
+static bool after(const u8 *a, const u8 *b) { int i = 0; while (i < 31 && a[i] == b[i]) i++; return a[i] > b[i]; }
+static bool w_keys(writer *w, u8 ids[][32], u32 n) {
+    for (u32 i = 1; i < n; i++) for (u32 k = i; k && !after(ids[k], ids[k - 1]); k--) {
+        u8 x[32]; copy(x, ids[k], 32); copy(ids[k], ids[k - 1], 32); copy(ids[k - 1], x, 32);
+        if (equal(ids[k], ids[k - 1], 32)) return false;
+    }
+    w_u32(w, SCV_MAP); w_u32(w, 1); w_u32(w, n);
+    for (u32 i = 0; i < n; i++) { w_u32(w, SCV_BYTES); w_var(w, ids[i], 32); w_u32(w, SCV_BYTES); w_u32(w, 0); }
+    return true;
+}
+// id: what the wallet knows this key by. made: what its constructor gets, if this is its first key. Otherwise it was told where it is.
+typedef struct { u8 seed[32], code[32], id[32], made[80]; bool first; mldsa_key key; holder maker, at; } wallet;
+static void wallet_of(wallet *m, const u8 network[32], const keypair *owner, const u8 *at) {
+    u8 a[32], b[sizeof m->made + 32], ids[1][32];                // the salt: the hash of what the constructor gets, and the code
+    writer w = {.p = m->made, .cap = sizeof m->made};
     copy(m->seed, owner->seed, 32);
     hmac256(a, owner->seed, "bare ML-DSA-65", 14, null, 0); mldsa_from_seed(&m->key, a); wipe(a, sizeof a);
-    sha256(m->code, PQ, sizeof PQ); sha256(m->salt, m->key.pub, sizeof m->key.pub);
-    m->maker.is_contract = m->at.is_contract = true;
-    contract_id(m->maker.key, network, &MADE_THE_MAKER, m->code);
-    contract_id(m->at.key, network, &m->maker, m->salt);
+    sha256(m->code, PQ, sizeof PQ); sha256(m->id, m->key.pub, sizeof m->key.pub);
+    m->maker.is_contract = m->at.is_contract = true; m->first = !at;
+    sha256(a, MAKER, sizeof MAKER); contract_id(m->maker.key, network, &MADE_THE_MAKER, a);
+    copy(ids[0], m->id, 32);
+    w_u32(&w, SCV_VEC); w_u32(&w, 1); w_u32(&w, 3); w_u32(&w, SCV_VOID); w_keys(&w, ids, 1); w_u32(&w, SCV_VOID);
+    copy(b, m->made, sizeof m->made); copy(b + sizeof m->made, m->code, 32); sha256(a, b, sizeof b);
+    if (at) copy(m->at.key, at, 32); else contract_id(m->at.key, network, &m->maker, a);
 }
 
-// ---- XLM: a contract with a fixed address, which has an entry for every contract that holds some ----------------------
+// ---- what the wallet is asked: a payment, or to take other keys --------------------------------------------------------
 
-typedef struct { const wallet *m; holder from, to; u8 xlm[32], b[128]; writer args; permission by; } payment; // by: what the owner agrees to, see permission_number
-static bool payment_of(payment *x, const u8 network[32], const wallet *m, const holder *from, const holder *to, i64 stroops) {
-    static u8 b[512];
+typedef struct { const wallet *m; holder from, to; u8 xlm[32], b[MANY * 48 + 12]; writer args; invocation call; permission by; } request; // by: what the owner agrees to, see permission_number
+static bool ask(request *x, const u8 *contract, const char *function, u32 argc, bool one) {
+    static u8 b[1024];
     writer w = {.p = b, .cap = sizeof b};
+    x->call = (invocation){contract, function, argc, &x->args};
+    w_agreed(&w, &x->call);
+    copy(x->by.wallet, x->m->at.key, 32); hmac256(x->by.request, x->m->seed, "bare permission", 15, b, one ? 0 : w.len); x->by.one = one;
+    return !w.bad;
+}
+// XLM is a contract with a fixed address, which has an entry for every contract that holds some.
+static bool payment_of(request *x, const u8 network[32], const wallet *m, const holder *from, const holder *to, i64 stroops) {
     if (stroops <= 0 || (from->is_contract == to->is_contract && equal(from->key, to->key, 32))) return false;
-    *x = (payment){.m = m, .from = *from, .to = *to};
+    *x = (request){.m = m, .from = *from, .to = *to};
     xlm_contract(x->xlm, network);
     x->args = (writer){.p = x->b, .cap = sizeof x->b};
     w_holder(&x->args, from); w_holder(&x->args, to); w_u32(&x->args, SCV_I128); w_u64(&x->args, 0); w_u64(&x->args, (u64)stroops);
-    w_agreed(&w, &(invocation){x->xlm, "transfer", 3, &x->args});
-    copy(x->by.wallet, m->at.key, 32); hmac256(x->by.request, m->seed, "bare permission", 15, b, w.len);
-    return !w.bad;
+    return ask(x, x->xlm, "transfer", 3, false);
+}
+// From now on the key that signs this and those in others, up to MANY - 1, and no more. The one that signs stays, whatever is asked for,
+// and it has just shown that somebody has it. So this program cannot lock a wallet, however wrong the others are.
+// Of all the changes that this key signs in one window, only one can count. Otherwise somebody who held one back could undo the next with it.
+static bool keys_of(request *x, const wallet *m, u8 others[][32], u32 n) {
+    u8 ids[MANY][32];
+    if (n >= MANY) return false;
+    *x = (request){.m = m};
+    x->args = (writer){.p = x->b, .cap = sizeof x->b};
+    copy(ids[0], m->id, 32); copy(ids[1], others, n * 32);
+    return w_keys(&x->args, ids, n + 1) && ask(x, m->at.key, "", 1, true);
 }
 static void touch_balance(footprint *f, tx_resources *r, const u8 xlm[32], const holder *h) {
     writer *w = footprint_add(f, true);
@@ -60,156 +99,186 @@ static void touch_balance(footprint *f, tx_resources *r, const u8 xlm[32], const
     }
 }
 
-// What the wallet is given to look at, for something with this hash: a map. false: the signature, true: whoever created it, void: the key.
-static bool w_given(writer *w, const wallet *m, const holder *creator, const u8 hash[32]) {
+// What the wallet is given to look at, for something with this hash: a map. false: the signature, void: the key.
+static bool w_given(writer *w, const wallet *m, const u8 hash[32]) {
     static u8 sig[MLDSA_SIGNATURE];
-    u8 msg[66] = {0, 32}, random[32];                          // the context is the hash as well
-    copy(msg + 2, hash, 32); copy(msg + 34, hash, 32);
+    u8 msg[34] = {0, 0}, random[32];                           // no context
+    copy(msg + 2, hash, 32);
     if (!sys_random(random, 32)) return false;
     mldsa_sign(sig, &m->key, msg, sizeof msg, random); wipe(random, sizeof random);
-    w_u32(w, SCV_MAP); w_u32(w, 1); w_u32(w, 3);
+    w_u32(w, SCV_MAP); w_u32(w, 1); w_u32(w, 2);
     w_u32(w, SCV_BOOL); w_u32(w, 0); w_u32(w, SCV_BYTES); w_var(w, sig, sizeof sig);
-    w_u32(w, SCV_BOOL); w_u32(w, 1); w_holder(w, creator);
     w_u32(w, SCV_VOID); w_u32(w, SCV_BYTES); w_var(w, m->key.pub, sizeof m->key.pub);
     return mldsa_verify(sig, m->key.pub, msg, sizeof msg);     // a signature from a computer that made a mistake can give the key away
 }
 
 // ---- the transactions ------------------------------------------------------------------------------------------------
 
-// From the wallet. The payer only sends it. What the owner signs has the wallet's address in it, a number that works once, and an end.
-static bool tx_pay_from(transaction *t, const u8 network[32], const tx_params *p, const keypair *payer, const void *what) {
+// To the wallet. The payer only sends it. What the owner signs has the wallet's address in it, a number that works once, and an end.
+static bool tx_ask(transaction *t, const u8 network[32], const tx_params *p, const keypair *payer, const void *what) {
     static footprint f;
-    static u8 b[512];
-    const payment *x = what; const wallet *m = x->m;
-    const invocation call = {x->xlm, "transfer", 3, &x->args};
+    static u8 b[1024];
+    const request *x = what; const wallet *m = x->m;
+    const bool keys = x->call.contract == m->at.key;
     const u64 number = permission_number(&x->by, p->max_ledger);
     const u32 last = p->max_ledger - 1;
-    tx_resources r = {.instructions = PAY_WORK, .write_bytes = 72, .fee = FEE};
+    tx_resources r = {.instructions = ASK_WORK, .write_bytes = 72, .fee = FEE};
     u8 hash[32];
     writer s = {.p = b, .cap = sizeof b}, *w;
 
     footprint_begin(&f);
-    w_instance_key(footprint_add(&f, false), x->xlm); w_code_key(footprint_add(&f, false), m->code); w_instance_key(footprint_add(&f, false), m->at.key);
-    touch_balance(&f, &r, x->xlm, &x->from); touch_balance(&f, &r, x->xlm, &x->to);
+    w_code_key(footprint_add(&f, false), m->code); w_instance_key(footprint_add(&f, keys), m->at.key);
+    if (keys) r.write_bytes += 112 + x->args.len, r.instructions += 1000 * x->args.len;
+    else { w_instance_key(footprint_add(&f, false), x->xlm); touch_balance(&f, &r, x->xlm, &x->from); touch_balance(&f, &r, x->xlm, &x->to); }
     w = footprint_add(&f, true);                               // the network remembers the number until the permission expires
     w_u32(w, KEY_CONTRACT_DATA); w_contract(w, m->at.key); w_u32(w, SCV_NONCE_KEY); w_u64(w, number); w_u32(w, TEMPORARY);
 
-    w_u32(&s, 10); w_raw(&s, network, 32); w_u64(&s, number); w_u32(&s, last); w_contract(&s, m->at.key); w_agreed(&s, &call);
+    w_u32(&s, 10); w_raw(&s, network, 32); w_u64(&s, number); w_u32(&s, last); w_contract(&s, m->at.key); w_agreed(&s, &x->call);
     sha256(hash, b, s.len);
 
     w = tx_begin(t, network, p, r.fee, OP_INVOKE_HOST_FUNCTION);
-    w_invocation(w, &call);
+    w_invocation(w, &x->call);
     w_u32(w, 1); w_u32(w, 2); w_contract(w, m->at.key); w_u64(w, number); w_u32(w, last); // one permission, of the kind that covers the address
-    if (s.bad || !w_given(w, m, &m->maker, hash)) return false;
-    w_agreed(w, &call);
+    if (s.bad || !w_given(w, m, hash)) return false;
+    w_agreed(w, &x->call);
     w_soroban_data(w, &f, &r);
     return tx_sign(t, payer);
 }
 // From the payer's account.
 static bool tx_fund(transaction *t, const u8 network[32], const tx_params *p, const keypair *payer, const void *what) {
     static footprint f;
-    const payment *x = what;
+    const request *x = what;
     tx_resources r = {.instructions = FUND_WORK, .fee = FEE};
     footprint_begin(&f);
     w_instance_key(footprint_add(&f, false), x->xlm); touch_balance(&f, &r, x->xlm, &x->from); touch_balance(&f, &r, x->xlm, &x->to);
-    return tx_invoke(t, network, p, payer, &(invocation){x->xlm, "transfer", 3, &x->args}, true, &f, r);
+    return tx_invoke(t, network, p, payer, &x->call, true, &f, r);
 }
-// The maker creates it for anybody who asks. Its code is there, because the maker has the same.
+// The maker creates it for anybody who asks.
 static bool tx_make(transaction *t, const u8 network[32], const tx_params *p, const keypair *payer, const void *what) {
     static footprint f;
     const wallet *m = what;
-    u8 b[128];
+    u8 b[256], h[32];
     writer args = {.p = b, .cap = sizeof b};
+    sha256(h, MAKER, sizeof MAKER);
     footprint_begin(&f);
-    w_code_key(footprint_add(&f, false), m->code); w_instance_key(footprint_add(&f, true), m->at.key); w_instance_key(footprint_add(&f, false), m->maker.key);
-    w_holder(&args, &MADE_THE_MAKER); w_u32(&args, SCV_BYTES); w_var(&args, m->code, 32); w_u32(&args, SCV_BYTES); w_var(&args, m->salt, 32);
-    return tx_invoke(t, network, p, payer, &(invocation){m->maker.key, "", 3, &args}, false, &f, (tx_resources){.instructions = MAKE_WORK, .write_bytes = 104, .fee = FEE});
+    w_code_key(footprint_add(&f, false), m->code); w_code_key(footprint_add(&f, false), h); w_instance_key(footprint_add(&f, false), m->maker.key);
+    w_instance_key(footprint_add(&f, true), m->at.key);
+    w_holder(&args, &m->maker); w_u32(&args, SCV_BYTES); w_var(&args, m->code, 32); w_raw(&args, m->made, sizeof m->made); w_u32(&args, SCV_VOID);
+    return m->first && tx_invoke(t, network, p, payer, &(invocation){m->maker.key, "", 4, &args}, false, &f, (tx_resources){.instructions = MAKE_WORK, .write_bytes = 172, .fee = FEE});
 }
-// Once for each network and each version of the code, by MADE_THE_MAKER: the code, and then its first instance.
+// By MADE_THE_MAKER: the maker once for each network, and the wallet's code once for each version of it.
+typedef struct { const u8 *p; usize len; } code;
 static bool tx_code(transaction *t, const u8 network[32], const tx_params *p, const keypair *payer, const void *what) {
-    (void)what; u8 hash[32];
-    return tx_upload(t, network, p, payer, PQ, sizeof PQ, hash, (tx_resources){.instructions = 1500000 + 900 * sizeof PQ, .fee = 10000000 + 600 * sizeof PQ});
+    const code *c = what; u8 hash[32];
+    return tx_upload(t, network, p, payer, c->p, c->len, hash, (tx_resources){.instructions = 1500000 + 900 * (u32)c->len, .fee = 10000000 + 600 * (i64)c->len});
 }
 static bool tx_maker(transaction *t, const u8 network[32], const tx_params *p, const keypair *payer, const void *what) {
     static footprint f;
-    const wallet *m = what;
+    const wallet *m = what; u8 h[32];
+    sha256(h, MAKER, sizeof MAKER);
     footprint_begin(&f);
-    w_code_key(footprint_add(&f, false), m->code); w_instance_key(footprint_add(&f, true), m->maker.key);
-    return tx_create_contract(t, network, p, payer, m->code, m->code, 0, &(writer){0}, &f, (tx_resources){.instructions = 1000000, .write_bytes = 104, .fee = 5000000});
+    w_code_key(footprint_add(&f, false), h); w_instance_key(footprint_add(&f, true), m->maker.key);
+    return tx_create_contract(t, network, p, payer, h, h, 0, &(writer){0}, &f, (tx_resources){.instructions = 1000000, .write_bytes = 104, .fee = 5000000});
 }
-// The code, the wallet and its XLM. days 0 brings back what was archived.
-typedef struct { const wallet *m; u8 xlm[32]; u32 days; } renewal;
+// The code, the wallet and its XLM. Or, for new wallets, the code and the maker. days 0 brings back what was archived.
+typedef struct { const wallet *m; u8 xlm[32]; u32 days; bool maker; } renewal;
 static bool tx_keep(transaction *t, const u8 network[32], const tx_params *p, const keypair *payer, const void *what) {
     static footprint f;
     const renewal *x = what;
     tx_resources r = {0};
     footprint_begin(&f);
-    w_code_key(footprint_add(&f, false), x->m->code); w_instance_key(footprint_add(&f, false), x->m->at.key); touch_balance(&f, &r, x->xlm, &x->m->at);
+    w_code_key(footprint_add(&f, false), x->m->code); w_instance_key(footprint_add(&f, false), x->maker ? x->m->maker.key : x->m->at.key);
+    if (x->maker) { u8 h[32]; sha256(h, MAKER, sizeof MAKER); w_code_key(footprint_add(&f, false), h); } else touch_balance(&f, &r, x->xlm, &x->m->at);
     return tx_renew(t, network, p, payer, &f, x->days ? x->days * 17280 - 1 : 0,
                     x->days ? (tx_resources){.fee = 10000000 + 500000 * (i64)x->days} : (tx_resources){.disk_read_bytes = 4096, .write_bytes = 4096, .fee = 10000000});
 }
 
 #ifndef TESTING
-static const struct { const char *name, *takes; int words; bool owner; const char *about; } COMMANDS[] = {
-    {"keygen", "KEYFILE", 1, false, "make a key, in a new file"},
-    {"address", "KEYFILE", 1, false, "the account that pays the fees, and the wallet. Money can arrive before the wallet exists"},
-    {"wallet", "KEYFILE", 1, true, "create it"},
-    {"fund", "KEYFILE STROOPS", 2, true, "from the account to the wallet"},
-    {"pay", "KEYFILE ADDRESS STROOPS", 3, true, "from the wallet to an account or a contract"},
-    {"renew", "KEYFILE DAYS", 2, true, "keep the wallet for 1 to 180 days from now, or bring it back"},
-    {"result", "LEDGER HEADER-HASH TX-HASH", 3, false, "prove what came of a transaction. The command that sent it said what to put here"},
-    {"moved", "ADDRESS FIRST LAST", 3, false, "prove what was paid to and from an address in the ledgers of the last minutes"},
-    {"maker", "KEYFILE", 1, false, "once for each network, before any wallet"},
+static const struct { const char *name, *takes; int words, more; bool owner; const char *about; } COMMANDS[] = {
+    {"keygen", "KEYFILE [WALLET]", 1, 1, false, "make a key, in a new file. With WALLET, for one that exists"},
+    {"address", "KEYFILE", 1, 0, false, "the account that pays the fees, the key, and the wallet. Money can arrive before the wallet exists"},
+    {"wallet", "KEYFILE [OWNER]", 1, 1, true, "create it"},
+    {"fund", "KEYFILE STROOPS [OWNER]", 2, 1, true, "from the account to the wallet"},
+    {"pay", "KEYFILE ADDRESS STROOPS [OWNER]", 3, 1, true, "from the wallet to an account or a contract"},
+    {"allow", "KEYFILE [KEY ...]", 1, MANY - 1, false, "from now on the wallet obeys this key and these, and no others"},
+    {"renew", "KEYFILE DAYS [OWNER]", 2, 1, true, "keep the wallet for 1 to 180 days from now, or bring it back"},
+    {"result", "LEDGER HEADER-HASH TX-HASH", 3, 0, false, "prove what came of a transaction. The command that sent it said what to put here"},
+    {"moved", "ADDRESS FIRST LAST", 3, 0, false, "prove what was paid to and from an address in the ledgers of the last minutes"},
+    {"maker", "KEYFILE [DAYS]", 1, 1, false, "once for each network, before any wallet. With DAYS, keep it, or bring it back"},
 };
 static void usage(usize i) {
-    const usize used = str_len(COMMANDS[i].takes) + (COMMANDS[i].owner ? 8 : 0);
-    print("pq "); print(COMMANDS[i].name); print(&"        "[str_len(COMMANDS[i].name)]); print(COMMANDS[i].takes); print(COMMANDS[i].owner ? " [OWNER]" : "");
-    print(&"                                 "[used]); print(COMMANDS[i].about); print("\n");
+    print("pq "); print(COMMANDS[i].name); print(&"        "[str_len(COMMANDS[i].name)]); print(COMMANDS[i].takes);
+    print(&"                                 "[str_len(COMMANDS[i].takes)]); print(COMMANDS[i].about); print("\n");
 }
 static int help(const char *cmd) {
     if (*cmd) { print("there is no command "); print(cmd); print("\n\n"); }
-    print("pq: a wallet on Stellar's testnet that obeys one ML-DSA-65 key and stores nothing\n\n");
+    print("pq: a wallet on Stellar's testnet that obeys ML-DSA-65 keys, one or more\n\n");
     for (usize i = 0; i < countof(COMMANDS); i++) { print("  "); usage(i); }
     print("\nOWNER is another key file, whose wallet it is. Then KEYFILE only sends and pays the fee.\n"
+          "KEY is what address says about another key file, X and 55 more characters. Make that one with WALLET, and it is a backup.\n"
           "10,000,000 stroops are 1 XLM.\n"
           "Repeating a command within 30 seconds of its last try never does it twice. Later it is a new one.\n"
           "It ends with 0 if all worked, 1 if not, 2 if it was not understood, and 3 if that is not known: look before you repeat it.\n");
     return 2;
 }
+// The second line of a key file, if there is one: the wallet that the key is for. Without it, it is the wallet that follows from the key.
+static bool told(u8 at[32], const char *path) {
+    u8 text[120];
+    i64 n = read_file(path, text, sizeof text - 1), i = 56;
+    while (i < n && text[i] <= ' ') i++;
+    const bool more = i < n;
+    text[more && i + 56 < n ? i + 56 : n < 0 ? 0 : n] = 0;
+    if (more && !strkey_decode(at, STRKEY_CONTRACT, (char *)text + i)) die("the second line of that key file is not the address of a wallet");
+    wipe(text, sizeof text);
+    return more;
+}
 ENTRY {
-    static wallet m; static payment x;
+    static wallet m; static request x;
     const char *cmd = argc > 1 ? argv[1] : "";
-    u8 net[32];
+    u8 net[32], at[32];
     u64 n = 0;
     keypair payer, owner;
     usize i = 0;
     while (i < countof(COMMANDS) && !str_eq(cmd, COMMANDS[i].name)) i++;
     if (i == countof(COMMANDS)) return help(cmd);
     const int words = 2 + COMMANDS[i].words;
-    if (argc != words && !(COMMANDS[i].owner && argc == words + 1)) { print("it is "); usage(i); return 2; }
+    if (argc < words || argc > words + COMMANDS[i].more) { print("it is "); usage(i); return 2; }
     if (str_eq(cmd, "result")) return result(argv[2], argv[3], argv[4]);
     if (str_eq(cmd, "moved")) return moved(argv[2], argv[3], argv[4]);
-    if (str_eq(cmd, "keygen")) new_key(&payer, argv[2]); else load_key(&payer, argv[2]);
-    if (argc > words) load_key(&owner, argv[words]); else owner = payer;
+    if (str_eq(cmd, "keygen")) {
+        if (argc > 3 && !strkey_decode(at, STRKEY_CONTRACT, argv[3])) die("WALLET is the address of one, C and 55 more characters");
+        new_key(&payer, argv[2], argc > 3 ? argv[3] : null);
+    } else load_key(&payer, argv[2]);
+    const char *whose = argv[COMMANDS[i].owner && argc > words ? words : 2];
+    load_key(&owner, whose);
     network_id(net, ON->passphrase);
-    wallet_of(&m, net, &owner);
+    wallet_of(&m, net, &owner, told(at, whose) ? at : null);
     const holder me = account_of(payer.pub);
-    if (str_eq(cmd, "keygen") || str_eq(cmd, "address")) { print("account "); print_key(STRKEY_ACCOUNT, payer.pub); }
-    else if (str_eq(cmd, "wallet")) deliver(null, &payer, null, tx_make, &m);
-    else if (str_eq(cmd, "maker")) {
+    if (str_eq(cmd, "keygen") || str_eq(cmd, "address")) { print("account "); print_key(STRKEY_ACCOUNT, payer.pub); print("\nkey     "); print_key(STRKEY_HASH, m.id); }
+    else if (str_eq(cmd, "wallet")) {
+        if (!m.first) die("this key is for a wallet that exists already");
+        deliver(null, &payer, null, tx_make, &m);
+    }
+    else if (str_eq(cmd, "maker") && argc == words) {
         if (!equal(payer.pub, MADE_THE_MAKER.key, 32)) die("only the account whose address is in this program can do that");
-        deliver("the code", &payer, null, tx_code, null); deliver("the maker", &payer, null, tx_maker, &m);
-    } else if (str_eq(cmd, "renew")) {
+        deliver("the wallet's code", &payer, null, tx_code, &(code){PQ, sizeof PQ});
+        deliver("the maker's code", &payer, null, tx_code, &(code){MAKER, sizeof MAKER}); deliver("the maker", &payer, null, tx_maker, &m);
+    } else if (str_eq(cmd, "renew") || str_eq(cmd, "maker")) {
         static renewal k;
         if (!parse_u64(&n, argv[3]) || !n || n > 180) die("DAYS is 1 to 180, which is as long as the network allows");
-        payment_of(&x, net, &m, &me, &m.at, 1); k.m = &m; copy(k.xlm, x.xlm, 32);
+        payment_of(&x, net, &m, &me, &m.at, 1); k.m = &m; k.maker = words == 3; copy(k.xlm, x.xlm, 32);
         deliver("bringing it back", &payer, null, tx_keep, &k); k.days = (u32)n; deliver("extending it", &payer, null, tx_keep, &k);
     } else {
-        const bool pay = words == 5;
+        const bool pay = words == 5, keys = words == 3;
         holder to = m.at;
+        u8 others[MANY - 1][32];
+        if (keys) {
+            for (int k = 3; k < argc; k++) if (!strkey_decode(others[k - 3], STRKEY_HASH, argv[k])) die("KEY is what `pq address` says about another key file, X and 55 more characters");
+            if (!keys_of(&x, &m, others, (u32)argc - 3)) die("name every key once, and not the one in KEYFILE, which stays");
+        }
         if (pay) { to.is_contract = argv[3][0] == 'C'; if (!strkey_decode(to.key, to.is_contract ? STRKEY_CONTRACT : STRKEY_ACCOUNT, argv[3])) die("that address is not valid"); }
-        if (!parse_u64(&n, argv[words - 1]) || n >> 63 || !payment_of(&x, net, &m, pay ? &m.at : &me, &to, (i64)n)) die("STROOPS is a number above 0, and the wallet cannot pay itself");
-        if (!deliver(null, &payer, pay ? &x.by : null, pay ? tx_pay_from : tx_fund, &x)) { print("nothing new was sent. To do it once more on purpose, wait about a minute\n"); return unproven ? UNSURE : 1; }
+        if (!keys && (!parse_u64(&n, argv[words - 1]) || n >> 63 || !payment_of(&x, net, &m, pay ? &m.at : &me, &to, (i64)n))) die("STROOPS is a number above 0, and the wallet cannot pay itself");
+        if (!deliver(null, &payer, pay || keys ? &x.by : null, pay || keys ? tx_ask : tx_fund, &x)) { print("nothing new was sent. To do it once more on purpose, wait about a minute\n"); return unproven ? UNSURE : 1; }
     }
     print("\nwallet  "); print_key(STRKEY_CONTRACT, m.at.key); print("\n");
     return unproven ? UNSURE : 0;

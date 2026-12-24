@@ -2,8 +2,8 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>How it works: a Stellar wallet in 108 characters</title>
-<meta name="description" content="A whole Stellar wallet in 108 characters: its source, how it is made, and where a payment goes.">
+<title>How it works: a Stellar wallet in 107 characters</title>
+<meta name="description" content="A whole Stellar wallet in 107 characters: its source, how it is made, and where a payment goes.">
 <meta name="theme-color" content="#ffffff">
 <link rel="icon" href="icon.svg">
 <link rel="preload" href="overpass.woff2" as="font" type="font/woff2" crossorigin>
@@ -16,18 +16,19 @@
   <section>
     <div>
       <h2>The whole wallet fits in a tweet.</h2>
-      <p>These 108 characters are the contract that guards your money. Undo Base2048 and they are 148 bytes. Undo Brotli and they are the 199 bytes that run on Stellar.</p>
+      <p>These 107 characters are the contract that guards your money. Undo Base2048 and they are 146 bytes. Undo Brotli and they are the 209 bytes that run on Stellar.</p>
       <button type="button" class="line" data-copy="tweet">Copy</button>
     </div>
-    <p id="tweet" translate="no">రటͳͼϫ૮सаݽဂشࠄ༨ച௱ԲಈٲߙචLɜؿШeðೠෆຈՊߛಠඵఉϣɊɲԡϟࡏԄ௩ϡԊ٥QݬࡈҀݾϡ౯Tߦࡑλစ၀Ѣ၀ऋପǁਢʚঠݡЗஃڋဖഎږZʖԮඣƙϿອԘຕߌҒƇӠఖපρඕr३ࢢદضෂշɝ༳іచൺศ߆Ʒ8ɂĐ</p>
+    <p id="tweet" translate="no">OഔΧПऌЂಥԔঌѪրยءߔࢽഇನԳAജɋޝϺင۶ٳԀʈমЉജߐரߗѢൕǶߩɮҸۉࢽCɝϛѩȺ၂ԨߓЬݖұྊμൻयৼݜƅધՓਪပཚཡඖཤΑ٠घત໕هධʎڧ६ݩɧઢԯvୱढʂಌਵథɼӏΦԞНટhɪසƢଓཞဇஷภࢳƷ5</p>
   </section>
 
   <section>
     <div>
       <h2>This is what it says.</h2>
       <p>It is WebAssembly, the code that Stellar runs, written out by hand. The seven <code>import</code> lines name what the wallet uses from Stellar.</p>
-      <p><code>__check_auth</code> runs whenever money is about to leave. It checks that the key belongs to this address, and then the signature, which is <span class="whole">ML-DSA-65</span>.</p>
-      <p>The other function makes new wallets. The last line is a mark that every contract has to carry.</p>
+      <p>The wallet keeps a list of the keys it obeys. It doesn’t store the keys, only the SHA-256 of each. <code>__constructor</code> puts the first one there.</p>
+      <p><code>__check_auth</code> runs whenever money is about to leave. It looks the key up in the list and then checks the signature, which is <span class="whole">ML-DSA-65</span>.</p>
+      <p>The function without a name replaces the list, if one of the keys has signed that. The last line is a mark that every contract has to carry.</p>
       <button type="button" class="line" data-copy="source">Copy</button>
     </div>
     <pre id="source" tabindex="0" aria-label="The wallet’s source" translate="no">(module
@@ -35,18 +36,25 @@
   (param i64 i64 i64) (result i64)))
  (type $4 (func
   (param i64 i64 i64 i64) (result i64)))
- (type $1 (func (param i64) (result i64)))
  (type $2 (func
   (param i64 i64) (result i64)))
+ (type $1 (func (param i64) (result i64)))
  (type $0 (func (result i64)))
 
- (import "l" "3" (func $create (type $3)))
  (import "c" "B" (func $verify (type $4)))
- (import "c" "_" (func $sha256 (type $1)))
- (import "l" "a" (func $id (type $2)))
- (import "x" "7" (func $self (type $0)))
- (import "x" "0" (func $cmp (type $2)))
+ (import "l" "_" (func $save (type $3)))
+ (import "l" "1" (func $load (type $2)))
  (import "m" "1" (func $get (type $2)))
+ (import "c" "_" (func $sha256 (type $1)))
+ (import "a" "0" (func $ask (type $1)))
+ (import "x" "7" (func $self (type $0)))
+
+ (export "__constructor" (func $save))
+
+ (func (export "") (type $1)
+  (param $keys i64) (result i64)
+  (call $save (call $ask (call $self))
+   (local.get $keys) (i64.const 2)))
 
  (func (export "__check_auth") (type $3)
   (param $hash i64) (param $given i64)
@@ -56,21 +64,12 @@
     (call $get
      (local.get $given) (i64.const 2)))
    (local.get $hash)
-   (call $get (local.get $given)
-    (call $cmp (call $self)
-     (call $id
-      (call $get
-       (local.get $given) (i64.const 1))
-      (call $sha256 (local.get $calls)))))
-   (local.get $hash)))
-
- (func (export "") (type $3)
-  (param $by i64) (param $code i64)
-  (param $salt i64) (result i64)
-  (call $create
-   (call $id
-    (local.get $by) (local.get $code))
-   (local.get $code) (local.get $salt)))
+   (call $get
+    (local.get $given) (i64.const 0))
+   (call $get
+    (call $load
+     (i64.const 2) (i64.const 2))
+    (call $sha256 (local.get $calls)))))
 
  (@custom "contractenvmetav0"
   "\00\00\00\00\00\00\00\1e\00\00\00\00"))</pre>
@@ -78,14 +77,14 @@
 
   <section>
     <div>
-      <h2>One contract, one program.</h2>
+      <h2>A contract and a program.</h2>
       <p>We wrote both for this, from nothing. Neither has anybody else’s code in it.</p>
     </div>
     <ol role="list" class="made">
       <li class="thing"><h3>The wallet’s source</h3><p>The lines above. No other language is involved.</p></li>
       <li class="down"><h3>wat2wasm packs it</h3><p>A standard tool. It turns each line into its bytes and adds nothing.</p></li>
-      <li class="thing yellow"><h3>The wallet</h3><p>199 bytes on Stellar. They hold the money and obey only your key.</p></li>
-      <li class="up"><h3>pq signs and sends</h3><p>Our program, 65 KB. It makes your key, signs your payments and talks to Stellar. The wallet page runs it in your browser.</p></li>
+      <li class="thing yellow"><h3>The wallet</h3><p>209 bytes on Stellar. They hold the money and obey only your key.</p></li>
+      <li class="up"><h3>pq signs and sends</h3><p>Our program, 67 KB. It makes your key, signs your payments and talks to Stellar. The wallet page runs it in your browser.</p></li>
       <li class="thing"><h3>Your key</h3><p>Only in your browser.</p></li>
     </ol>
   </section>
@@ -111,7 +110,9 @@
       <li>When you open a wallet from its secret key, or come back after more than about 8 minutes, this site looks up the balance in Stellar’s public archive. Your browser doesn’t check that one again.</li>
       <li>A second, ordinary account made from the same key pays the fees. Its signature is the older kind, because Stellar accepts nothing else there. It can’t touch the money in the wallet.</li>
       <li>Stellar clears its test network a few times a year, and every wallet on it.</li>
-      <li>Every wallet made here has the same code. Its SHA-256 is <code class="hash">e3cb715902ec76d20a091c9f0e9430f92d6f629a3e56a57449bb17cbfd1e96a3</code></li>
+      <li>A wallet can have several keys, and any of them can take the others away. Its address stays the same. This page uses only one key. The program pq can add more.</li>
+      <li>New wallets are created by another contract of ours, 123 bytes, the same one for everybody. It has no power over them.</li>
+      <li>Every wallet made here has the same code. Its SHA-256 is <code class="hash">9dd9a13e9a5cd50e6c9eb3a20cf7ed0e7a81d77b721c87ec2d2946f967f0da0a</code></li>
     </ul>
   </section>
 

@@ -1,25 +1,29 @@
 # bare-stellar
 
-The smallest usable post-quantum wallet on Stellar, from raw bytes: a contract of **199 bytes** and a client that talks to validators directly. No RPC, no Horizon, no SDK, no libraries, no C standard library.
+The smallest usable post-quantum wallet on Stellar, from raw bytes: a contract of **209 bytes** and a client that talks to validators directly. No RPC, no Horizon, no SDK, no libraries, no C standard library.
 
 It runs on testnet, also [from a web page](https://wallet.stellar.buzz).
 
 ```
 pq/build.sh                                            # needs clang, and on Linux lld
 mkdir -p keys                                          # git ignores it. A key has no other copy
-build/pq keygen  keys/me                               # says the account that pays the fees, and the wallet
+build/pq keygen  keys/me                               # says the account that pays the fees, the key's name, and the wallet
 curl "https://friendbot.stellar.org/?addr=G..."        # give that account testnet money
 build/pq wallet  keys/me                               # create it
 build/pq fund    keys/me 50000000                      # put XLM in, in stroops
 build/pq pay     keys/me G... 1000000                  # pay any account or contract from the wallet
 build/pq renew   keys/me 30                            # everything the wallet needs, for 30 more days, or bring it back
+
+build/pq keygen  keys/spare C...                       # a second key for the same wallet, and its name, X...
+build/pq allow   keys/me X...                          # from now on the wallet obeys keys/me and that one
+build/pq allow   keys/spare                            # from now on only keys/spare, for example when keys/me is lost
 ```
 
 Every command that sends something says what came of it, proven, about 12 seconds after sending. It ends with 0 if all worked, 1 if not, and 3 if that is not known: then look before you repeat it.
 
 | | |
 |---|---|
-| [`pq/`](pq/) | the wallet: [contract](pq/pq.wat), [client](pq/pq.c), and what attacks both |
+| [`pq/`](pq/) | the wallet: [contract](pq/pq.wat), [the one that creates it](pq/maker.wat), [client](pq/pq.c), and what attacks all three. And [three smaller wallets](pq/examples/), as examples |
 | [`token/`](token/) | the [published token](https://x.com/kalepail/status/2136113908167365118), 676 bytes in 279 characters, and a revised 280-character version that checks the `approve` spender and `burn_from` source |
 | [`src/`](src/) | what every client needs and what is expensive to get right. Each contract gets a client of its own on top of it, and nothing generic |
 | [`wallet/`](wallet/), [`site/`](site/) | the web pages of the two |
@@ -30,19 +34,21 @@ The posted token is a size experiment with an [oversized-storage finding](spec/1
 
 ## The wallet
 
-It obeys one ML-DSA-65 key (FIPS 204) and stores nothing, not even whose it is: its address already says so. The address follows from the key, so there is nothing to remember, money can arrive before the wallet exists, and nobody can take its place. A payment costs about 22,110 stroops, or 0.0022 XLM. Nearly all of that is for the size of the signature and the key.
+It obeys ML-DSA-65 keys (FIPS 204), one or several, and stores nothing but the SHA-256 of each. The address follows from the first key, so money can arrive before the wallet exists, and nobody can take its place. A payment costs about 22,006 stroops, or 0.0022 XLM. Nearly all of that is for the size of the signature and the key.
+
+**Keys can be replaced, and the address stays.** Any one of the keys can add others and take others away. So make a second key, keep it somewhere else, and add it before you need it: with only one, a lost key is a lost wallet. A stolen key can also take yours away, so whoever is first wins. This client always keeps the key that signs, so no command can lock a wallet. Each key file has an account of its own that pays the fees, so the second one needs a little XLM too.
 
 It answers through `__check_auth`, the standard way for a contract to hold funds like an account. So it can hold and send any Stellar asset and be asked from deep inside other contracts, though this client only sends XLM.
 
 **Everything rests on ML-DSA.** It is young. If it is ever broken, so is this wallet, and there is nothing behind it. A wallet that needs only SHA-256 is in [`legacy/`](legacy/): five times the code, and two thirds more for each payment.
 
-**Ed25519 is still there where Stellar insists on it:** the account that pays the fees, the connection, and the votes of validators. None of them can move what is in the wallet. What else is safe, what is not, and what only Stellar can change: [spec/14](spec/14-quantum.md). How the wallet came to be 199 bytes: [spec/17](spec/17-pq.md).
+**Ed25519 is still there where Stellar insists on it:** the account that pays the fees, the connection, and the votes of validators. None of them can move what is in the wallet. What else is safe, what is not, and what only Stellar can change: [spec/14](spec/14-quantum.md). How the wallet came to be 209 bytes: [spec/17](spec/17-pq.md).
 
-A contract has to be paid for in advance, and using it does not extend that. When the time runs out it is archived, and nothing is lost: `renew` brings it back. 30 days cost about 0.25 XLM on testnet, nearly all of it for the code, which all wallets share. If someone else has paid for that, yours costs 0.005.
+A contract has to be paid for in advance, and using it does not extend that. When the time runs out it is archived, and nothing is lost: `renew` brings it back. 30 days cost a wallet about 0.007 XLM on testnet. What all wallets share, the code and the contract that creates them, costs about 0.7 XLM for 30 days and is paid for until June 2027.
 
 ## In a browser
 
-[wallet.stellar.buzz](https://wallet.stellar.buzz) makes a `pq` wallet on testnet and pays from it. It runs the same program as `build/pq`, compiled to WebAssembly: 65 KB, 28 KB to download. The key stays in the browser, which does all of the signing and talks to the validators itself.
+[wallet.stellar.buzz](https://wallet.stellar.buzz) makes a `pq` wallet on testnet and pays from it. It runs the same program as `build/pq`, compiled to WebAssembly: 67 KB, 29 KB to download. The key stays in the browser, which does all of the signing and talks to the validators itself.
 
 | `wallet/` | |
 |---|---|
@@ -63,7 +69,9 @@ wallet/build.sh                                        # needs LLVM with lld, bi
 (cd wallet && wrangler deploy)
 ```
 
-The tweet is the contract in Brotli and Base2048, 108 characters: `wat2wasm pq/pq.wat -o pq.wasm && brotli -q 11 -w 16 -o pq.br pq.wasm && node token/tweet.mjs pq.br pq.txt`. The build says so when `how.html` no longer shows the current contract.
+The tweet is the contract in Brotli and Base2048, 107 characters: `wat2wasm pq/pq.wat -o pq.wasm && brotli -q 10 -w 16 -o pq.br pq.wasm && node token/tweet.mjs pq.br pq.txt`. The build says so when `how.html` no longer shows the current contract.
+
+The page uses one key for each wallet. Adding another is only in `build/pq` so far.
 
 It is a demo and only goes forward. A wallet kept in a browser is dropped without a word, and the page starts from the beginning, when the contract is a new one, testnet was cleared, or the page cannot read what it kept.
 
@@ -99,13 +107,14 @@ Kill a payment and run it again, and it signs the very same transaction. Run it 
 
 - Every file is `#include`d into one unit and built with `-nostdinc`, so importing a header is a compile error.
 - `sys.c` is the only file that knows about the operating system. macOS insists on going through its system library, so its functions are declared by hand. Linux uses system calls directly.
-- Contracts are written in WebAssembly's own text and assembled by `wat2wasm`. The wallet's address follows from the bytes, so they are fixed in `pq.c`, and the test compares.
+- Contracts are written in WebAssembly's own text and assembled by `wat2wasm`. The wallet's address follows from the bytes of both, so they are fixed in `pq.c`, and the test compares.
 
 ## Tests
 
 ```
 ./build.sh && build/selftest && build/txvectors && build/overlayvectors && build/prooftest && build/mldsatest && build/storetest
 python3 pq/test.py                                     # the wallet in the real contract host, and its client against liars. Then both broken on purpose
+python3 pq/attacks.py bytes                            # the wallet and the three examples: who gets in, and is every changed byte noticed?
 python3 pq/testnet.py                                  # live
 python3 pq/archival.py                                 # a private network, the real Stellar Core, where everything expires: does renew bring it back?
 python3 token/test.py                                  # the token against a model, crafted calls, and every byte changed

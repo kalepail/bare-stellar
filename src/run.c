@@ -63,7 +63,7 @@ static bool deliver(const char *step, const keypair *payer, const permission *by
         if (ledgers >= (accepted || r.overtaken ? 3 * WINDOW : WINDOW / 2)) die(problem);
     }
     if (step) { print(step); print(": "); }
-    print(before ? "the same was already included in ledger " : "included in ledger "); print_u64(r.ledger); print("\n");
+    print(!before ? "included in ledger " : by && by->one ? "only one of these counts at a time, and one was already included in ledger " : "the same was already included in ledger "); print_u64(r.ledger); print("\n");
     if (anchor(&LINE, &r)) {
         print("to check it later: pq result "); print_u64(r.ledger); print(" "); print_hex(r.header_hash, 32); print(" "); print_hex(TX.hash, 32); print("\n");
         known = outcome(&LINE, &r, TX.hash, &t);
@@ -124,23 +124,26 @@ static int moved(const char *address, const char *first, const char *last) {
 }
 
 static void load_key(keypair *k, const char *path) {
-    u8 text[80], seed[32];
+    u8 text[120], seed[32];                                    // the secret is the first line. See new_key
     i64 n = read_file(path, text, sizeof text - 1);
     text[56] = 0;
     if (n < 56 || !strkey_decode(seed, STRKEY_SEED, (char *)text)) die("that file does not hold a secret key");
     keypair_from_seed(k, seed);
     wipe(text, sizeof text); wipe(seed, sizeof seed);
 }
-static void new_key(keypair *k, const char *path) {
-    u8 seed[32], saved[58];
-    char s[57];
+// more: a second line, 56 characters that say what the key is for, or null.
+static void new_key(keypair *k, const char *path, const char *more) {
+    u8 seed[32], saved[115];
+    char s[114];
+    const usize n = more ? 114 : 57;
     if (!sys_random(seed, 32)) die("no randomness");
     int fd = sys_create_private(path);                         // refuses to replace an existing file
     if (fd < 0) die("cannot create that file (it may already exist)");
-    strkey_encode(s, STRKEY_SEED, seed);
-    bool written = put_all(fd, s, 56) && put_all(fd, "\n", 1);
+    strkey_encode(s, STRKEY_SEED, seed); s[56] = '\n';
+    if (more) { copy(s + 57, more, 56); s[113] = '\n'; }
+    bool written = put_all(fd, s, n);
     sys_close(fd);
-    if (!written || read_file(path, saved, sizeof saved) != 57 || !equal(saved, s, 56)) die("the key could not be saved, so do not use that file");
+    if (!written || read_file(path, saved, sizeof saved) != (i64)n || !equal(saved, s, n)) die("the key could not be saved, so do not use that file");
     keypair_from_seed(k, seed);
     wipe(s, sizeof s); wipe(seed, sizeof seed); wipe(saved, sizeof saved);
 }

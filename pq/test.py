@@ -1,18 +1,22 @@
 #!/usr/bin/env python3
 """Everything that has to hold for pq.wat and pq.c. Offline, about a minute. testnet.py does it for real.
 
-contract  who gets in and who does not, in Stellar's own contract host. Then every byte is changed, one more and one less: is it noticed?
+contract  attacks.py: who gets in and who does not, in Stellar's own contract host. Then every byte is changed, one more and one less: is it noticed?
+client    each command would send what it was told, signed for that alone, to the right wallet, and never a list of keys that would lock it
 host      what a transaction says it touches is what the host touches, and what it declares is enough
 games     seqtest.c, liars.c and tests/storetest.c: repeated commands, and validators and a store that lie, also against whole commands
-mutants   the protection against paying twice is broken in 36 ways, one at a time. Is each noticed?
+mutants   the protection against paying twice and against losing the wallet is broken in 50 ways, one at a time. Is each noticed?
 
-Needs wat2wasm, tests/hostcheck, and for one check an OpenSSL that knows ML-DSA. test.py NAME... runs only those.
+Needs wat2wasm, tests/hostcheck, and for one check an OpenSSL that knows ML-DSA. test.py NAME... runs only those, and several can run at once.
 """
-import base64, concurrent.futures, hashlib, os, random, re, shutil, subprocess, sys
+import base64, concurrent.futures, hashlib, hmac, os, random, re, shutil, subprocess, sys
 
 os.chdir(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 DIR = os.environ.setdefault("PQ_DIR", "build/pqclient" + "".join("-" + a for a in sys.argv[1:]))                          # so that parts can run at once
-HOST = "tests/hostcheck/target/release/hostcheck"
+os.environ["ATTACKS"] = os.path.abspath(f"{DIR}/attacks")
+sys.dont_write_bytecode = True
+import attacks
+WALLET = f"{attacks.BUILD}/pq"
 FLAGS = "-std=c11 -Oz -ffreestanding -nostdinc -fno-stack-protector -Wno-unused-function -Wl,-dead_strip".split()
 def cc(out, src, *more): subprocess.run(["clang", *FLAGS, *more, "-o", out, src], check=True)
 def out(*a, **k): return subprocess.run(a, capture_output=True, text=True, **k)
@@ -23,111 +27,118 @@ def swap(text, *pairs):
     return text
 
 
-# ---- the contract ------------------------------------------------------------------------------------------------------
-OPENSSL = next((t for t in (os.environ.get("OPENSSL"), "/opt/homebrew/opt/openssl@3/bin/openssl", shutil.which("openssl")) if t and b"ML-DSA-65" in out(t, "list", "-signature-algorithms").stdout.encode()), None)
-PROBE, ACCOUNT = f"{DIR}/probe", "05" * 32                                      # ACCOUNT creates wallets without a maker
-F, T, V = bytes(8), bytes(7) + b"\1", bytes(3) + b"\1"                           # false, true and void
-def n4(n): return n.to_bytes(4, "big")
-def blob(b): return n4(13) + n4(len(b)) + b + bytes(-len(b) % 4)
-def by_contract(k): return n4(18) + n4(1) + k
-def by_account(k): return n4(18) + n4(0) + n4(0) + k
-def table(*kv): return n4(17) + n4(1) + n4(len(kv)) + b"".join(k + v for k, v in kv)
-def contract_id(by, salt): return hashlib.sha256(n4(8) + hashlib.sha256(b"hostcheck").digest() + n4(0) + (n4(1) if by[7] else n4(0)) + by[8:] + salt).digest()
-def hashed(b): return hashlib.sha256(b).digest()
-def open_given(v): return v[20:20 + 8 + 3312], v[20 + 3320 + 8:20 + 3320 + 8 + 40], v[-1960:]       # signature, creator, key: whole values
-
-# What somebody could give the wallet instead of what the owner gives. The first two have to work, or the rest would prove nothing.
-CRAFTED = {
-    "what the owner gives": lambda s, c, k, o: table((F, s), (T, c), (V, k)), "an entry more": lambda s, c, k, o: table((F, s), (T, c), (V, k), (n4(3) + n4(7), blob(b"x"))),
-    "a key whose wallet is higher": lambda s, c, k, o: table((F, s), (T, c), (V, o(True))), "a key whose wallet is lower": lambda s, c, k, o: table((F, s), (T, c), (V, o(False))),
-    "that, and a signature as the creator": lambda s, c, k, o: table((F, s), (T, s), (V, o(True))), "the signature only where 1 leads": lambda s, c, k, o: table((T, s), (V, o(True))),
-    "entries in another order": lambda s, c, k, o: table((V, k), (T, c), (F, s)), "two signatures": lambda s, c, k, o: table((F, s), (F, s), (T, c), (V, k)), "two creators": lambda s, c, k, o: table((F, s), (T, c), (T, c), (V, k)),
-    "no signature": lambda s, c, k, o: table((T, c), (V, k)), "no creator": lambda s, c, k, o: table((F, s), (V, k)), "no key": lambda s, c, k, o: table((F, s), (T, c)), "nothing": lambda s, c, k, o: table(),
-    "a list": lambda s, c, k, o: n4(16) + n4(1) + n4(3) + s + c + k, "void": lambda s, c, k, o: V, "only the signature": lambda s, c, k, o: s, "an account as the creator": lambda s, c, k, o: table((F, s), (T, by_account(c[8:])), (V, k)),
-    "key and signature changed over": lambda s, c, k, o: table((F, k), (T, c), (V, s)), "text as the key": lambda s, c, k, o: table((F, s), (T, c), (V, n4(14) + k[4:])), "text as the signature": lambda s, c, k, o: table((F, n4(14) + s[4:]), (T, c), (V, k)),
-}
-def sign(how, *a):
-    """What a wallet is given by somebody who is not simply its owner. The host calls this, with the payload last."""
-    payload = bytes.fromhex(a[-1])
-    if how == "openssl":                                                        # a[0]: its key, a[1]: the context
-        path = f"{DIR}/openssl-{os.getpid()}"
-        open(path, "wb").write(payload)
-        context = {"payload": ["-pkeyopt", "hexcontext-string:" + payload.hex()], "none": [], "other": ["-pkeyopt", "hexcontext-string:" + "00" * 32]}[a[1]]
-        s = subprocess.run([OPENSSL, "pkeyutl", "-sign", "-rawin", "-inkey", a[0], "-in", path, *context], check=True, capture_output=True).stdout
-        return table((F, blob(s)), (T, by_account(bytes.fromhex(ACCOUNT))), (V, blob(open(a[0] + ".pub", "rb").read())))
-    seed, wasm, makers = a[:3]                                                  # the wallet of seed, whose code is wasm
-    code, account = open(wasm, "rb").read(), by_account(bytes.fromhex(makers))
-    maker = by_contract(contract_id(account, hashed(code)))
-    s, c, k = open_given(bytes.fromhex(out(PROBE, seed, "c" + maker[8:].hex(), a[-1]).stdout))
-    if how == "maker": return table((F, s), (T, account), (V, blob(code)))        # the only key and creator that lead to the first instance: its own code, and the account
-    def other(higher):
-        pub = k[8:]
-        return next(blob(p) for p in (pub[:-1] + bytes([i]) for i in range(256)) if p != pub and (contract_id(maker, hashed(p)) > contract_id(maker, hashed(pub))) == higher)
-    return list(CRAFTED.values())[int(how)](s, c, k, other)
-
-def call_host(who, signer, *calls, more=()):
-    r = out(HOST, f"{DIR}/pq.wasm", "--xlm", "0", *who, "--signs", f"W={signer}", *more, "xlm.transfer", "source", "W", "i128:1000000", *[x for c in calls for x in ("--", *c.split())])
-    lines = [l for l in r.stdout.split("\n") if l.startswith("invoke") and " hold " not in l and "simulation reports" not in l]
-    return [": ok" in l or (": undamaged accepted" in l and " 0 of them" in l) for l in lines][1:], r.stdout + r.stderr
-def attack(wasm, seed, others, damaged):
-    """What is wrong with this code as a wallet, or None."""
-    pay, me = "xlm.transfer W acct:9 i128:", f"python3 -I {os.path.abspath(__file__)} sign"
-    code = hashed(open(wasm, "rb").read()).hex()
-    key, makers = out(PROBE, seed).stdout.split(",")
-    maker = "c" + contract_id(by_account(bytes.fromhex(makers)), bytes.fromhex(code)).hex()
-    who, owner = ["--with", f"M={wasm}#{code},{makers}", "--with", f"W={wasm}#{key},M"], f"{PROBE} {seed} {maker}"
-    def want(what, results, signer, *calls, **k):
-        got, text = call_host(who, signer, *calls, **k)
-        return None if got == results else f"{what}: {got} {text[-300:] if len(got) != len(results) else ''}"
-    # The owner, and what a signature is good for: this call, from this wallet, once, until it ends. V is a second wallet of the same key.
-    wrong = want("the owner", [True] * 3, owner, *[f"agreed {pay}{n}" for n in (1, 2, 3)]) or want("damaged signatures", [True], owner, f"fuzz {damaged} {pay}4")
-    wrong = wrong or want("replays", [False] * 5 + [True] + [False] * 4, owner, f"hold {pay}7", f"again {pay}8", "again xlm.transfer W acct:8 i128:7", "again xlm.approve W acct:9 i128:7 1050",
-                          "again:V xlm.transfer W acct:9 i128:7", "again:V xlm.transfer V acct:9 i128:7", f"@8 again {pay}7", f"again {pay}7", f"@8 again {pay}7", "W.__check_auth hex:00 void []",
-                          "W.__check_auth hex:" + "00" * 32 + " [] []", more=["--with", f"V={wasm}#{key},{ACCOUNT}"])
-    # The maker creates this code for anybody, once for each key, and nothing else for anybody.
-    def make(what, by="acct:" + makers, key="ab" * 32): return f"M. {by} hex:{what} hex:{key}"
-    wrong = wrong or want("the maker", [True] + [False] * 8 + [True], owner, "@9 " + make(code, key="cd" * 32), "@9 " + make(code, key="cd" * 32), "@9 " + make(code, key=key), make(hashed(open(f"{DIR}/other.wasm", "rb").read()).hex()),
-                          *[make(code, b) for b in ("acct:9", "source", "self", "M")], make(code, key="ab" * 31), f"agreed {pay}9", more=["--also", f"{DIR}/other.wasm"])
-    # The first instance is a contract like the wallets, so it can be sent money, and nobody can take it out.
-    wrong = wrong or want("the first instance", [True, False, False, False], owner, "xlm.transfer source M i128:1000", "agreed xlm.transfer M acct:9 i128:1", f"W. M hex:{code} hex:{'cd' * 32}", f"W. M hex:{key} hex:{'cd' * 32}",
-                          more=["--signs", f"M={me} maker {seed} {wasm} {makers}"])
-    for o in others: wrong = wrong or want("somebody else's key", [False], f"{PROBE} {o} {maker}", f"agreed {pay}5")
-    for i, name in enumerate(CRAFTED):
-        if wrong: break
-        got, text = call_host(who, f"{me} {i} {seed} {wasm} {makers}", f"agreed {pay}10")
-        if got != [i < 2]: wrong = f"{name}: {got} {text[-300:]}"
+# ---- the client --------------------------------------------------------------------------------------------------------
+PROBE = f"{DIR}/probe"
+def crc16(b):
+    c = 0
+    for x in b:
+        c ^= x << 8
+        for _ in range(8): c = (c << 1 ^ (0x1021 if c & 0x8000 else 0)) & 0xffff
+    return c.to_bytes(2, "little")
+def ml(seed): return hmac.new(bytes.fromhex(seed), b"bare ML-DSA-65", hashlib.sha256).digest()          # of the secret key in the file, the part that signs for the wallet
+def lists(probe):
+    """What is wrong with the lists of keys that the client asks for. A wallet whose list is wrong is lost."""
+    dice, wrong = random.Random(int(os.environ.get("SEED", 1))), []
+    for i in range(60):
+        seed, others = dice.randbytes(32).hex(), [dice.randbytes(32) for _ in range(i % 8)]
+        if i % 3 == 0: others = [dice.randbytes(1) * 31 + o[:1] for o in others[:1]] + [(others[0][:1] * 31 + bytes([k]) if k % 2 else o) for k, o in enumerate(others[1:])]      # nearly the same
+        mine = hashlib.sha256(attacks.public(ml(seed))).digest()
+        def ask(ids): r = out(probe, seed, "keys", *[o.hex() for o in ids]); return r.stdout if r.returncode == 0 else None
+        kept = attacks.table(*[(attacks.raw(k), attacks.raw(b"")) for k in sorted([mine, *others])])
+        if ask(others) != kept.hex(): wrong.append(f"{len(others)} other keys")
+        more = others[:6] + [dice.choice([mine, *others[:6]])]; dice.shuffle(more)
+        if ask(more) is not None: wrong.append("a key twice")
+    if ask([dice.randbytes(32) for _ in range(8)]) is not None: wrong.append("9 keys")
+    return sorted(set(wrong))
+def sender(d, to):
+    """The program in d/src and d/pq, but it prints what it would send. All else is the same, from the words on the command line to the signatures."""
+    for t in "src", "pq": shutil.copytree(f"{d}/{t}", f"{to}/{t}")
+    text = open(f"{to}/src/run.c").read()
+    open(f"{to}/src/run.c", "w").write(swap(text, ("static bool deliver(", "static bool really_deliver(")) + '''
+static bool deliver(const char *step, const keypair *payer, const permission *by, builder build, const void *what) {
+    tx_params p = {.seq = 1, .max_ledger = 1008, .inclusion_fee = 100, .by = by}; u8 net[32];
+    copy(p.source, payer->pub, 32); network_id(net, ON->passphrase);
+    if (!build(&TX, net, &p, payer, what)) die("could not build it");
+    print("tx "); print_hex(tx_envelope(&TX), tx_size(&TX)); print("\\n");
+    return true;
+}''')
+    cc(f"{to}/pq/pq", f"{to}/pq/pq.c")
+    return lambda *a: out(f"{to}/pq/pq", *map(str, a))
+def commands(d):
+    """What is wrong with what the commands would send, compared with what is worked out here. And with key files, whole and damaged."""
+    to = f"{d}/sender"; pq, wrong = sender(d, to), []
+    net, n4 = hashlib.sha256(b"Test SDF Network ; September 2015").digest(), attacks.n4
+    said = lambda r, kind: re.search(rf"\b{kind}[A-Z2-7]{{55}}\b", r.stdout)[0]
+    def check(what, ok):
+        if not ok: wrong.append(what)
+    path = lambda k: f"{to}/{k}"
+    first = pq("keygen", path("a")); at = said(first, "C"); W = bytes.fromhex(strkey(at)); text, public, ids, account = {"a": first}, {}, {}, {}
+    for k in "bcdefgh": text[k] = pq("keygen", path(k), at)
+    if any(r.returncode for r in text.values()): return ["keygen"]
+    for k in text:
+        public[k] = attacks.public(ml(strkey(open(path(k)).read()[:56]))); ids[k] = hashlib.sha256(public[k]).digest(); account[k] = bytes.fromhex(strkey(said(text[k], "G")))
+        check("what keygen says", strkey(said(text[k], "X")) == ids[k].hex() and said(text[k], "C") == at and pq("address", path(k)).stdout == text[k].stdout)
+    names = {k: said(text[k], "X") for k in text}
+    xlm = hashlib.sha256(n4(8) + net + n4(1) + n4(0)).digest(); G, C = bytes([9]) * 32, bytes([8]) * 32
+    key = lambda version, b: (lambda x: base64.b32encode(x + crc16(x)).decode().rstrip("="))(bytes([version << 3]) + b)
+    call = lambda who, name, *args: n4(1) + who + n4(len(name)) + attacks.pad(name.encode()) + n4(len(args)) + b"".join(args)
+    listed = lambda ks: attacks.table(*[(attacks.raw(h), attacks.raw(b"")) for h in sorted(ids[k] for k in ks)])
+    numbers = {}
+    def asked(what, call, signer, payer, *words):
+        """One transaction, from payer, with this call and nothing else, and for this call alone the signature of this key, good until the window ends. Without a key: whether the payer agrees to it."""
+        r = pq(*words); sent = re.findall(r"^tx (\w+)$", r.stdout, re.M); tx = bytes.fromhex(sent[0]) if len(sent) == 1 else b""
+        begins = n4(0) + call + (n4(0) if signer is False else n4(1) + n4(0) + n4(0) + call + n4(0) if signer is True else n4(1) + n4(2) + n4(1) + W)      # call a contract, and permission: none, by the payer, or of the second kind by the wallet
+        if r.returncode or tx.count(begins) != 1 or tx[8:40] != account[payer]: return check(what, False)
+        if signer in (True, False): return
+        i = tx.index(begins) + len(begins); number, last, given = tx[i:i + 8], tx[i + 8:i + 12], tx[i + 12:]
+        sig, tree = given[28:28 + 3309], n4(0) + call + n4(0)
+        whole = attacks.table((attacks.false, attacks.raw(sig)), (attacks.void, attacks.raw(public[signer]))) + tree
+        payload = hashlib.sha256(n4(10) + net + number + last + n4(1) + W + tree).digest()
+        check(what, given.startswith(whole) and last == n4(1007) and attacks.library().ml_verify(sig, public[signer], payload) == 1)
+        numbers[what] = number
+    for ks in "a", "ab", "acb", "abcdefgh", "ba", "h": asked(f"allow {ks}", call(W, "", listed(ks)), ks[0], ks[0], "allow", path(ks[0]), *[names[k] for k in ks[1:]])
+    for name, version, to_ in ("an account", 6, attacks.account(G)), ("a contract", 2, attacks.contract(C)):
+        asked(f"pay {name}", call(xlm, "transfer", attacks.contract(W), to_, attacks.i128(5)), "a", "a", "pay", path("a"), key(version, G if version == 6 else C), 5)
+    asked("pay for somebody", call(xlm, "transfer", attacks.contract(W), attacks.account(G), attacks.i128(6)), "c", "b", "pay", path("b"), key(6, G), 6, path("c"))
+    asked("fund", call(xlm, "transfer", attacks.account(account["b"]), attacks.contract(W), attacks.i128(7)), True, "b", "fund", path("b"), 7)
+    wasm, maker = (hashlib.sha256(open(f"{WALLET}/{n}.wasm", "rb").read()).digest() for n in ("wallet", "maker"))
+    M = hashlib.sha256(n4(8) + net + n4(0) + attacks.account(attacks.ACCOUNT)[4:] + maker).digest(); made = attacks.vec(attacks.void, listed("a"), attacks.void)
+    check("where the wallet is", W == hashlib.sha256(n4(8) + net + n4(0) + n4(1) + M + hashlib.sha256(made + wasm).digest()).digest())
+    asked("wallet", call(M, "", attacks.contract(M), attacks.raw(wasm), made, attacks.void), False, "b", "wallet", path("b"), path("a"))
+    n = [numbers.get(f"allow {k}") for k in ("a", "ab", "acb", "abcdefgh")]
+    check("two changes of keys could count at once", len(set(n)) == 1 and len(set(numbers.values())) == len(numbers) - 3)
+    # What has to be refused, and why.
+    def refused(why, *words): r = pq(*words); check(f"not refused: {' '.join(map(str, words))[:60]}", r.returncode in (1, 2) and why in r.stdout + r.stderr and "tx " not in r.stdout)
+    other = lambda s: s[:-1] + ("A" if s[-1] != "A" else "B")
+    refused("exists already", "wallet", path("b"))
+    for words in (names["a"],), (names["b"], names["b"]), (names["b"], names["a"]): refused("name every key once", "allow", path("a"), *words)
+    for word in at, said(first, "G"), other(names["b"]), names["b"][:-1], "": refused("KEY is what", "allow", path("a"), names["c"], word)
+    refused("it is pq allow", "allow", path("a"), *[names[k] for k in "bcdefghb"]); refused("it is pq allow", "allow")
+    refused("may already exist", "keygen", path("a"))
+    for word in other(at), names["b"], "": refused("WALLET is", "keygen", path("x"), word); check("a file was made for a wrong address", not os.path.exists(path("x")))
+    # A key file with one line is the first key of its own wallet. What follows has to be the address of another, whole.
+    secret, own = open(path("b")).read()[:56], None
+    for more, works in ("", 1), ("\n", 1), (f"\n{at}", 1), (f"\r\n{at}\r\n", 1), (f"\n{at[:-1]}", 0), (f"\n{other(at)}\n", 0), (f"\n{secret}\n", 0), ("\nx", 0), (f"\n{at}\n" + "x" * 80, 0):
+        open(path("x"), "w").write(secret + more); r = pq("address", path("x")); own = own or said(r, "C")
+        check(f"key file {more[:20]!r}", r.returncode == (not works) and (not works or said(r, "C") == (at if at in more else own)) and own != at)
     return wrong
-def openssl():
-    pem = f"{DIR}/openssl.pem"
-    out(OPENSSL, "genpkey", "-algorithm", "ML-DSA-65", "-out", pem)
-    pub = subprocess.run([OPENSSL, "pkey", "-in", pem, "-pubout", "-outform", "DER"], check=True, capture_output=True).stdout[-1952:]
-    open(pem + ".pub", "wb").write(pub)
-    return [call_host(["--with", f"W={DIR}/pq.wasm#{hashed(pub).hex()},{ACCOUNT}"], f"python3 -I {os.path.abspath(__file__)} sign openssl {pem} {c}", "agreed xlm.transfer W acct:9 i128:4")[0] for c in ("payload", "none", "other")] == [[True], [False], [False]]
-def contract():
-    code = open(f"{DIR}/pq.wasm", "rb").read()
+def client():
     dice = random.Random(int(os.environ.get("SEED", 1)))
-    def seeds(n): return [dice.randbytes(32).hex() for _ in range(n)]
-    ok = code.hex() == out(PROBE, "code").stdout
-    print(f"  {len(code)} bytes, {'the same in pq.wat and in the client' if ok else 'and NOT the ones in the client'}")
-    def job(path, *a):
-        wrong = attack(path, *a)
-        if path != f"{DIR}/pq.wasm": os.remove(path)
-        return wrong
-    def changed(name, b):
-        open(f"{DIR}/{name}.wasm", "wb").write(b)
-        return f"{DIR}/{name}.wasm"
-    with concurrent.futures.ThreadPoolExecutor(8) as pool:
-        others = seeds(8)
-        whole = [pool.submit(job, f"{DIR}/pq.wasm", s, others, 250) for s in seeds(8)] + [pool.submit(job, changed("same", code + bytes([0, 2, 1, 120])), seeds(1)[0], others, 60)]
-        two = seeds(3)
-        bytes_ = {(i, d): pool.submit(job, changed(f"{i}{d}", code[:i] + bytes([(code[i] + d) % 256]) + code[i + 1:]), two[0], two[1:], 60) for i in range(len(code)) for d in (1, -1)}
-        for f in whole:
-            if f.result(): ok = False; print("  WRONG", f.result())
-        print(f"  8 wallets: replays, 2,000 damaged signatures, 8 other keys each, the maker, {len(CRAFTED)} ways to put the map together. Code that differs and does the same passes too")
-        missed = [f"{i}{'+' if d > 0 else '-'}" for (i, d), f in bytes_.items() if not f.result()]
-    print(f"  {len(bytes_)} changes to the bytes, " + (f"NOT NOTICED: {' '.join(missed)}" if missed else "all noticed"))
-    if OPENSSL: o = openssl(); ok &= o; print("  OpenSSL's signatures do, with the right context only" if o else "  WRONG: OpenSSL's signatures")
-    return ok and not missed
+    good = out(PROBE, "code").stdout.split() == [open(f"{WALLET}/{n}.wasm", "rb").read().hex() for n in ("wallet", "maker")]
+    print(f"  the contracts in the client are {'those in pq.wat and maker.wat' if good else 'NOT those in pq.wat and maker.wat'}")
+    def job(seeds):
+        """Its wallet is where the maker puts it, obeys what the client signs, and then obeys the key that the client named."""
+        a, b, x = seeds; w = attacks.World("pq", WALLET, ml(a)); by = lambda s: ["--", "signs", f"W={PROBE} {s}"]
+        named = hashlib.sha256(attacks.public(ml(b))).hexdigest(); keys = lambda s, *ids: ["--", "agreed", "W.", "val:" + out(PROBE, s, "keys", *ids).stdout]
+        w.want("the client", [True, False, True, True, True, True, False, True], *by(a), *attacks.pay(1), *by(b), *attacks.pay(2), *by(a), *keys(a, named), *attacks.pay(3), *by(b), *attacks.pay(4), *keys(b), *by(a), *attacks.pay(5), *by(b), *attacks.pay(6))
+        w.want("somebody else", [False], *by(x), *attacks.pay(1))
+        return None if out(PROBE, a).stdout.split() == [w.W.hex(), w.M.hex(), attacks.ACCOUNT.hex()] else "the address", w.wrong
+    with concurrent.futures.ThreadPoolExecutor(8) as pool: wrong = [x for r in pool.map(job, [[dice.randbytes(32).hex() for _ in range(3)] for _ in range(24)]) for x in r if x]
+    print("  24 wallets: " + ("WRONG " + wrong[0] if wrong else "each is where the client says, obeys what it signs, and obeys another key once it was named"))
+    bad, sent = lists(PROBE), commands(f"{DIR}/now")
+    print("  120 lists of keys: " + (f"WRONG {bad}" if bad else "the key that signs is always in them, all are in order, and none is there twice"))
+    print("  the commands: " + (f"WRONG {sent}" if sent else "each would send exactly what it was told, signed for that and nothing else, and refuses what is wrong"))
+    return good and not wrong and not bad and not sent
 
 
 # ---- what is touched ---------------------------------------------------------------------------------------------------
@@ -167,16 +178,15 @@ def touched(text):
                          ("instance", strkey(c[0])) if "Instance" in what else ("nonce", strkey(c[0])) if "Nonce" in what else ("balance", *map(strkey, c)))
     return [sorted(sets["ro"]), sorted(sets["rw"])], int(re.search(r"  cpu (\d+)", text)[1]), sum(map(int, re.findall(r"wrote (\d+) bytes", text)))
 def host():
-    seed, code = "11" * 32, hashed(open(f"{DIR}/pq.wasm", "rb").read())
-    salt, makers = out(PROBE, seed).stdout.split(",")
-    maker = "c" + contract_id(by_account(bytes.fromhex(makers)), code).hex()
-    text = out(HOST, f"{DIR}/other.wasm", "--xlm", "0", "--with", f"M={DIR}/pq.wasm#{code.hex()},{makers}", "--with", f"W={DIR}/pq.wasm#{salt},M", "--signs", f"W={PROBE} {seed} {maker}",
-               "xlm.transfer", "source", "W", "i128:5", "--", "agreed", "xlm.transfer", "W", "acct:9", "i128:2", "--", "agreed", "xlm.transfer", "W", "contract:9", "i128:2").stdout
-    parts = re.split(r"^(?=\w[^\n]*: ok )", text, flags=re.M)
-    ok = True
-    for tx, begins in zip(out(PROBE, seed, "transactions").stdout.split(), ("invoke agreed xlm.transfer W acct:9", "invoke agreed xlm.transfer W contract:9", "invoke xlm.transfer source W", "make W")):
+    seed = "11" * 32; w = attacks.World("pq", WALLET, ml(seed))
+    keys = lambda n: ["--", "agreed", "W.", "val:" + out(PROBE, seed, "keys", *[f"{k:02x}" * 32 for k in range(1, n + 1)]).stdout]
+    w.host("--", "signs", f"W={PROBE} {seed}", *attacks.words("agreed xlm.transfer W acct:9 i128:2"), *attacks.words("agreed xlm.transfer W contract:9 i128:2"), *keys(1), *keys(7))
+    parts, ok, changes = re.split(r"^(?=invoke [^\n]*: ok )", w.text, flags=re.M), True, 0
+    for tx, begins in zip(out(PROBE, seed, "transactions").stdout.split(), ("agreed xlm.transfer W acct:9", "agreed xlm.transfer W contract:9", "agreed W.", "agreed W.", "xlm.transfer source W", "@9 M.")):
         says, work, bytes_ = declared(bytes.fromhex(tx))
-        does, cpu, wrote = touched(next(p for p in parts if p.startswith(begins)))
+        found = [p for p in parts if p.startswith("invoke " + begins)]
+        changes += begins == "agreed W."
+        does, cpu, wrote = touched(found[changes - 1 if begins == "agreed W." else 0])
         ok &= says == does and cpu <= work and wrote <= bytes_
         print(f"  {begins}: {'exactly' if says == does else 'NOT'} what it says it touches, {cpu:,} of {work:,} instructions, {wrote} of {bytes_} bytes written")
     return ok
@@ -199,8 +209,8 @@ MUTANTS = [ # what is broken, the file, what is there, what takes its place
     ("number does not follow the window", "src/tx.c", "store32be(b + 32, max_ledger);", "store32be(b + 32, 0);"),
     ("number follows only the window", "src/tx.c", "copy(b, by->request, 32); store32be", "zero(b, 32); store32be"),
     ("number follows the sequence number", "pq/pq.c", "permission_number(&x->by, p->max_ledger);", "(u64)p->seq;"),
-    ("what is asked for is not in the number", "pq/pq.c", '    w_agreed(&w, &(invocation){x->xlm, "transfer", 3, &x->args});\n    copy', "    copy"),
-    ("anybody can work the number out", "pq/pq.c", 'm->seed, "bare permission"', '(const u8[32]){0}, "bare permission"'),
+    ("what is asked for is not in the number", "pq/pq.c", "    w_agreed(&w, &x->call);\n    copy", "    copy"),
+    ("anybody can work the number out", "pq/pq.c", 'x->m->seed, "bare permission"', '(const u8[32]){0}, "bare permission"'),
     ("second form not known", "src/client.c", "by && form <= 3", "by && form <= 2"),
     ("first form not known", "src/client.c", "u8 form = 2; by", "u8 form = 3; by"),
     ("others not noticed beforehand", "src/client.c", "if (all > ours) c->elsewhere = slot;", ""),
@@ -233,6 +243,18 @@ MUTANTS = [ # what is broken, the file, what is there, what takes its place
     ("deliver: does not wait for the end", "src/run.c", "bool saw = outlast(&LINE, by, &r);", "bool saw = true;"),
     ("deliver: a thief later is not told", "src/run.c", "        if (r.elsewhere) by_somebody_else(r.elsewhere);\n        if (!saw)", "        if (!saw)"),
     ("deliver: not having seen is not told", "src/run.c", 'if (!saw) stop(', 'if (false) stop('),
+    ("keys: the one that signs is left out", "pq/pq.c", "return w_keys(&x->args, ids, n + 1)", "return w_keys(&x->args, ids + 1, n)"),
+    ("keys: one of the others is left out", "pq/pq.c", "return w_keys(&x->args, ids, n + 1)", "return w_keys(&x->args, ids, n ? n : 1)"),
+    ("keys: not in order", "pq/pq.c", "k && !after(ids[k], ids[k - 1]); k--", "false; k--"),
+    ("keys: the last one is not asked for", "pq/pq.c", "keys_of(&x, &m, others, (u32)argc - 3)", "keys_of(&x, &m, others, argc > 3 ? (u32)argc - 4 : 0)"),
+    ("keys: all are read into one place", "pq/pq.c", "strkey_decode(others[k - 3], STRKEY_HASH", "strkey_decode(others[0], STRKEY_HASH"),
+    ("keys: a wrong list is sent all the same", "pq/pq.c", 'die("name every key once', 'print("name every key once'),
+    ("keys: two changes can count at once", "pq/pq.c", "one ? 0 : w.len", "w.len"),
+    ("keys: something else is signed", "pq/pq.c", "w_u32(&s, 10);", "w_u32(&s, 9);"),
+    ("keys: good for longer", "pq/pq.c", "last = p->max_ledger - 1;", "last = p->max_ledger + 100;"),
+    ("keys: a file's second line is not looked at", "pq/pq.c", "told(at, whose) ? at : null", "null"),
+    ("keys: a damaged second line does not matter", "pq/pq.c", "if (more && !strkey_decode(", "if (more && strkey_decode("),
+    ("keys: one can be there twice", "pq/pq.c", "        if (equal(ids[k], ids[k - 1], 32)) return false;\n", ""),
 ]
 def mutant(a):
     i, (what, file, old, new) = a
@@ -240,28 +262,29 @@ def mutant(a):
     for t in "src", "pq": shutil.copytree(t, f"{d}/{t}")
     text = swap(open(f"{d}/{file}").read(), (old, new))
     open(f"{d}/{file}", "w").write(text)
+    if what.startswith("keys"): cc(f"{d}/probe", f"{d}/pq/probe.c"); return what, [n for n, w in (("lists", lists(f"{d}/probe")), ("commands", commands(d))) if w]
     return what, games(d)[0]
 def mutants():
     only = os.environ.get("ONLY", "")                                           # those with this in their description
-    with concurrent.futures.ThreadPoolExecutor(3) as pool: results = list(pool.map(mutant, [m for m in enumerate(MUTANTS) if only in m[1][0]]))
+    with concurrent.futures.ThreadPoolExecutor(6) as pool: results = list(pool.map(mutant, [m for m in enumerate(MUTANTS) if only in m[1][0]]))
     for what, noticed in results: print(f"  noticed by {' and '.join(noticed)}: {what}" if noticed else f"  MISSED: {what}")
     return all(n for _, n in results)
 
 
-if sys.argv[1:2] == ["sign"]: print(sign(*sys.argv[2:]).hex()); sys.exit()
 shutil.rmtree(DIR, ignore_errors=True); os.makedirs(DIR)
-subprocess.run(["wat2wasm", "pq/pq.wat", "-o", f"{DIR}/pq.wasm"], check=True)
-open(f"{DIR}/other.wasm", "wb").write(open(f"{DIR}/pq.wasm", "rb").read() + bytes([0, 2, 1, 121]))   # other code
+attacks.prepare(["pq"])
 cc(PROBE, "pq/probe.c")
+for t in "src", "pq": shutil.copytree(t, f"{DIR}/now/{t}")
+attacks.ACCOUNT = bytes.fromhex(out(PROBE, "00" * 32).stdout.split()[2])        # the maker's, as the client has it
 good = True
-for name in sys.argv[1:] or ["contract", "host", "games", "mutants"]:
+for name in sys.argv[1:] or ["contract", "client", "host", "games", "mutants"]:
     if name == "games":
-        for t in "src", "pq": shutil.copytree(t, f"{DIR}/now/{t}")
         wrong, text = games(f"{DIR}/now")
         if wrong: print("\n".join(l for l in text.split("\n") if "FAIL" in l or "twice" in l))
         print(f"  {text.count('ok    ')} checks against liars, {len(re.findall('ok    whole', text))} of them on whole commands")
         ok = not wrong
-    else: ok = {"contract": contract, "host": host, "mutants": mutants}[name]()
+    elif name == "contract": ok = not subprocess.run([sys.executable, "pq/attacks.py", "pq", "bytes"], env={**os.environ, "ATTACKS": os.environ["ATTACKS"] + "-bytes"}).returncode
+    else: ok = {"client": client, "host": host, "mutants": mutants}[name]()
     print("ok    " if ok else "FAIL  ", name, flush=True); good &= ok
 print("all passed" if good else "FAILED")
 sys.exit(not good)

@@ -202,16 +202,16 @@ static const char *build(tx_params *p) {
     keypair k; u8 seed[32] = {9};
     *p = (tx_params){.inclusion_fee = 100};
     keypair_from_seed(&k, seed); copy(p->source, k.pub, 32);
-    static wallet m; static payment x; static permission by;
+    static wallet m; static request x; static permission by;
     holder to = {false, {0}};
     copy(to.key, theirs, 32);
     if (S.thief) {
-        wallet_of(&m, netid, &k); payment_of(&x, netid, &m, &m.at, &to, 5);
+        wallet_of(&m, netid, &k, null); payment_of(&x, netid, &m, &m.at, &to, 5);
         by = x.by;
         p->by = &by;
     }
     const char *problem = prepare(&C, p);
-    if (!problem && !(S.thief ? tx_pay_from(&T, netid, p, &k, &x) : tx_pay(&T, netid, p, &k, theirs, 5))) return "could not build it";
+    if (!problem && !(S.thief ? tx_ask(&T, netid, p, &k, &x) : tx_pay(&T, netid, p, &k, theirs, 5))) return "could not build it";
     return problem;
 }
 static const char *send_payment(receipt *r) {
@@ -311,23 +311,24 @@ static void send_from_wallet(receipt *r) {
 // The whole command, as somebody would type it: it says success only if it was, says so if it cannot know, and a second time it sends nothing.
 static bool says(const char *text, const char *what) { for (; *text; text++) if (str_starts(text, what)) return true; return false; }
 static void whole(void) {
-    static wallet m; static payment x; static char text[4096];
+    static wallet m; static request x; static char text[4096];
     keypair k; u8 seed[32] = {9}, first[32];
-    keypair_from_seed(&k, seed); wallet_of(&m, netid, &k);
+    keypair_from_seed(&k, seed); wallet_of(&m, netid, &k, null);
     const holder me = account_of(k.pub); holder to = {false, {0}}; copy(to.key, theirs, 32);
     const bool fund = S.thief == NO_WALLET;
     if (!payment_of(&x, netid, &m, fund ? &me : &m.at, fund ? &m.at : &to, 5)) { check(false, "could not ask"); return; }
     ON = &NET;
     const bool worked = S.store == WORKED || S.store == LATE, good = worked || (S.set == INCLUDE && S.thief <= NOBODY && !S.then_different && S.store != FAILED);
-    int status, child, server = 0, l = listen_on(&NET.web_port), out[2];
-    if (S.store && !(server = fork())) store(l);
-    sys_close(l); pipe(out);
+    int status, child, server = 0, l, out[2];
+    if (!S.store) NET.web_port = 1;                                            // refuses. A port that was just given back could become that of another store, which then counts one request too many
+    else { l = listen_on(&NET.web_port); if (!(server = fork())) store(l); sys_close(l); }
+    pipe(out);
     if (!(child = fork())) {
         dup2(out[1], 1);
-        if (!deliver(null, &k, fund ? null : &x.by, fund ? tx_fund : tx_pay_from, &x)) sys_exit(3);
+        if (!deliver(null, &k, fund ? null : &x.by, fund ? tx_fund : tx_ask, &x)) sys_exit(3);
         if (!good) sys_exit(4);                                                // it should have stopped there, and not only the second time
         copy(first, TX.hash, 32);
-        if (deliver(null, &k, fund ? null : &x.by, fund ? tx_fund : tx_pay_from, &x)) sys_exit(5);
+        if (deliver(null, &k, fund ? null : &x.by, fund ? tx_fund : tx_ask, &x)) sys_exit(5);
         if (unproven == worked) sys_exit(7);                                   // pq exits with 0 only if it is proven
         sys_exit(equal(first, TX.hash, 32) ? 0 : 6);
     }

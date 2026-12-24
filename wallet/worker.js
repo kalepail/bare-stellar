@@ -8,7 +8,7 @@ import { zstdDecompressSync } from 'node:zlib';
 const PEERS = ['core-testnet1.stellar.org', 'core-testnet2.stellar.org', 'core-testnet3.stellar.org'];
 const STORE = 'https://aws-public-blockchain.s3.us-east-2.amazonaws.com/', LEDGERS = 'v1.1/stellar/ledgers/testnet/2025-12-18/';
 const ARCHIVE = 'https://history.stellar.org/prd/core-testnet/core_testnet_001/';
-const FIRST = 6420074; // the ledger with the first wallet of this kind, so nothing has to be looked for before it
+const FIRST = 6424283; // the ledger with the first wallet of this kind, so nothing has to be looked for before it
 
 export default {
   async fetch(request, env, ctx) {
