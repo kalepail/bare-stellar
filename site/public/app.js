@@ -692,8 +692,8 @@ const tokenName = () => (state.genuine ? state.token.id : `altered ${state.token
 async function withRunner(label, job) {
   if (state.busy || !state.token) return;
   if (!state.decodedWasm) {
-    setRunner('bad', 'Nothing to test');
-    showReport("There are no bytes to test, because the post doesn't unpack.", 'err');
+    setRunner('bad', 'Revised token required');
+    showReport('Only the verified revised contract can be tested. Reset to restore it.', 'err');
     const fix = el('button', 'btn btn-small', 'Restore revision');
     fix.type = 'button';
     fix.addEventListener('click', restorePost);
@@ -881,7 +881,7 @@ async function boot() {
     fetchLiveTweet().then((live) => {
       state.liveTweet = live;
       const matches = live.text.trim() === token.publishedTweet.trim();
-      logTrace(matches ? 'ok' : 'err', 'HISTORY', `Checked ${live.authorHandle}'s original post`, matches ? 'Archived bytes match. The revised build remains loaded.' : 'The live post differs from the archived original. The revised build remains loaded.');
+      logTrace(matches ? 'ok' : 'err', 'HISTORY', `Checked ${live.authorHandle}'s original post`, matches ? 'Archived bytes match. The X check did not load its code.' : 'The live post differs from the archive. The X check did not load its code.');
     }).catch(() => null);
   } catch (err) {
     setStatus('bad', "Couldn't load the post");
@@ -933,6 +933,8 @@ $('tweet-input').addEventListener('input', () => {
   if (!state.token) return;
   fitTweet();
   measurePost($('tweet-input').value);
+  setStamp('idle', 'Checking', 'revised hash pending');
+  setStatus('idle', 'Checking revised text');
   clearTimeout(liveTimer);
   liveTimer = setTimeout(decodeAndVerify, 500);
 });
@@ -956,7 +958,7 @@ $('btn-fetch-x').addEventListener('click', async () => {
     const live = await fetchLiveTweet({ fresh: true });
     state.liveTweet = live;
     const matches = live.text.trim() === state.token.publishedTweet.trim();
-    logTrace(matches ? 'ok' : 'err', 'HISTORY', `Checked ${live.authorHandle}'s original post`, matches ? 'Archived bytes match. The revised build remains loaded.' : 'The live post differs from the archived original. The revised build remains loaded.');
+    logTrace(matches ? 'ok' : 'err', 'HISTORY', `Checked ${live.authorHandle}'s original post`, matches ? 'Archived bytes match. The X check did not load its code.' : 'The live post differs from the archive. The X check did not load its code.');
     btn.textContent = prev;
     flashLabel(btn, 'Checked');
   } catch (err) {
