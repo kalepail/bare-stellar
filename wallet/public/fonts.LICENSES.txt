@@ -1,4 +1,4 @@
-overpass.woff2 and overpass-mono.woff2: github.com/RedHatOfficial/Overpass, cut down to the letters used here.
+overpass.woff2, overpass-mono.woff2 and overpass-mono-bold.woff2: github.com/RedHatOfficial/Overpass, cut down to the letters used here.
 
 Copyright 2021 The Overpass Project Authors (https://github.com/RedHatOfficial/Overpass)
 

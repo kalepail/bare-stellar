@@ -11,6 +11,13 @@ FLAGS="-std=c11 -Oz -ffreestanding -nostdinc -fno-stack-protector -Wall -Wextra 
 wasm-opt "$OUT.tmp" -Oz --enable-bulk-memory --enable-sign-ext --enable-mutable-globals --enable-nontrapping-float-to-int \
     --asyncify --pass-arg=asyncify-imports@sys.poll --pass-arg=asyncify-ignore-indirect -o "$OUT"
 rm "$OUT.tmp"
-wat2wasm pq/pq.wat -o "$OUT.tmp"
-grep -q "$(shasum -a 256 "$OUT.tmp" | cut -c 1-64)" wallet/public/how.html || echo "wallet/public/how.html shows another contract than pq/pq.wat" >&2
-rm "$OUT.tmp"
+# The contracts, to download. The pages show them too, so say if those show others.
+mkdir -p wallet/public/contracts
+for c in 209:pq 199:examples/nothing-stored 181:examples/whole-key 143:examples/smallest 123:maker; do
+    file=wallet/public/contracts/${c%%:*}.wasm
+    wat2wasm "pq/${c#*:}.wat" -o "$file"
+    test "$(wc -c < "$file")" -eq "${c%%:*}" || echo "pq/${c#*:}.wat does not have ${c%%:*} bytes any more" >&2
+    bytes=$(od -An -v -tx1 "$file" | tr -s ' \n' ' ' | sed 's/^ //; s/ $//')
+    test "${c%%:*}" = 123 || sed 's/<[^>]*>//g' wallet/public/wallets.html | grep -qF "$bytes" || echo "wallet/public/wallets.html shows another contract than pq/${c#*:}.wat" >&2
+done
+grep -q "$(shasum -a 256 wallet/public/contracts/209.wasm | cut -c 1-64)" wallet/public/how.html || echo "wallet/public/how.html shows another contract than pq/pq.wat" >&2

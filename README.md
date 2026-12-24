@@ -48,13 +48,14 @@ A contract has to be paid for in advance, and using it does not extend that. Whe
 
 ## In a browser
 
-[wallet.stellar.buzz](https://wallet.stellar.buzz) makes a `pq` wallet on testnet and pays from it. It runs the same program as `build/pq`, compiled to WebAssembly: 67 KB, 29 KB to download. The key stays in the browser, which does all of the signing and talks to the validators itself.
+[wallet.stellar.buzz](https://wallet.stellar.buzz) makes a `pq` wallet on testnet, pays from it and gives it a backup key. It runs the same program as `build/pq`, compiled to WebAssembly: 67 KB, 29 KB to download. The key stays in the browser, which does all of the signing and talks to the validators itself.
 
 | `wallet/` | |
 |---|---|
 | `public/run.js` | the operating system for the program: files, sockets, clock, randomness |
 | `public/app.js`, `index.html`, `style.css` | the page. Each thing it does is one command of `pq` |
 | `public/how.html`, `how.js` | [how it works](https://wallet.stellar.buzz/how): the contract as a tweet, its source, and where a payment goes |
+| `public/wallets.html` | [all four wallets](https://wallet.stellar.buzz/wallets): every byte, pros and cons, and the contracts to download |
 | `worker.js` | what a browser cannot do, or not cheaply: pass bytes to a validator, list which wallets the newest ledgers touched, and read a balance out of the archive's state files. It keeps nothing |
 
 A payment says Sent after about 5 seconds and Confirmed about 7 seconds later. Money that comes in shows up after about 15. Both are proven in the browser from a public file with everything one ledger did, checked back to what the validators signed: `src/store.c`, [spec/18](spec/18-what-a-ledger-did.md). The files are in [Amazon's open data](https://registry.opendata.aws/aws-public-blockchain/), one for each ledger, about 8 seconds after it closed and sometimes 25. Nobody has to trust them.
@@ -69,9 +70,9 @@ wallet/build.sh                                        # needs LLVM with lld, bi
 (cd wallet && wrangler deploy)
 ```
 
-The tweet is the contract in Brotli and Base2048, 107 characters: `wat2wasm pq/pq.wat -o pq.wasm && brotli -q 10 -w 16 -o pq.br pq.wasm && node token/tweet.mjs pq.br pq.txt`. The build says so when `how.html` no longer shows the current contract.
+The tweet is the contract in Brotli and Base2048, 107 characters: `wat2wasm pq/pq.wat -o pq.wasm && brotli -q 10 -w 16 -o pq.br pq.wasm && node token/tweet.mjs pq.br pq.txt`. The build says so when `how.html` or `wallets.html` no longer show the current contracts.
 
-The page uses one key for each wallet. Adding another is only in `build/pq` so far.
+A backup key is a second key that the wallet obeys, as with `pq allow`. The page shows it once, does not store it, and always leaves the wallet with two keys at most: the one in the browser and the newest backup. So whoever opens the wallet with the backup and makes a new one has turned the lost key off.
 
 It is a demo and only goes forward. A wallet kept in a browser is dropped without a word, and the page starts from the beginning, when the contract is a new one, testnet was cleared, or the page cannot read what it kept.
 

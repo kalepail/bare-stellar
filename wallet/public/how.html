@@ -12,7 +12,7 @@
 <body>
 <header><h1><a href="/">bare wallet</a></h1><p class="sign">Test money only</p></header>
 
-<main id="how">
+<main class="page">
   <section>
     <div>
       <h2>The whole wallet fits in a tweet.</h2>
@@ -110,7 +110,8 @@
       <li>When you open a wallet from its secret key, or come back after more than about 8 minutes, this site looks up the balance in Stellar’s public archive. Your browser doesn’t check that one again.</li>
       <li>A second, ordinary account made from the same key pays the fees. Its signature is the older kind, because Stellar accepts nothing else there. It can’t touch the money in the wallet.</li>
       <li>Stellar clears its test network a few times a year, and every wallet on it.</li>
-      <li>A wallet can have several keys, and any of them can take the others away. Its address stays the same. This page uses only one key. The program pq can add more.</li>
+      <li>A wallet can have several keys, and any of them can take the others away. Its address stays the same. This site can make one backup key. The program pq can add up to seven.</li>
+      <li>There are three smaller wallets, each with a catch. <a href="wallets">See all four</a>, with their pros and cons.</li>
       <li>New wallets are created by another contract of ours, 123 bytes, the same one for everybody. It has no power over them.</li>
       <li>Every wallet made here has the same code. Its SHA-256 is <code class="hash">9dd9a13e9a5cd50e6c9eb3a20cf7ed0e7a81d77b721c87ec2d2946f967f0da0a</code></li>
     </ul>

@@ -1,6 +1,8 @@
 /* Overpass and Overpass Mono, cut down to the letters used here. SIL Open Font License, github.com/RedHatOfficial/Overpass */
 @font-face { font-family: Overpass; src: url(overpass.woff2) format('woff2'); font-weight: 100 900; font-display: swap; }
 @font-face { font-family: 'Overpass Mono'; src: url(overpass-mono.woff2) format('woff2'); font-display: swap; }
+/* Only what bytes are written with */
+@font-face { font-family: 'Overpass Mono'; src: url(overpass-mono-bold.woff2) format('woff2'); font-weight: 700; font-display: swap; unicode-range: U+20, U+30-39, U+61-66; }
 /* Only the characters of the wallet in how.html, from the Noto fonts. SIL Open Font License, github.com/notofonts */
 @font-face { font-family: Tweet; src: url(tweet.woff2) format('woff2'); font-display: swap; }
 :root { --ink: #0f0f0f; --gray: #5c5c5c; --faint: #e4e4e4; --yellow: #fdda24; --red: #b3261e; color-scheme: light; }
@@ -31,8 +33,10 @@ p { text-wrap: pretty; }
 button { font: inherit; color: inherit; background: none; border: 0; border-radius: 10px; min-height: 44px; padding: 3px 16px 0; font-weight: 700; cursor: pointer; user-select: none; touch-action: manipulation; }
 button.dark, button.yellow { width: 100%; min-height: 56px; font-size: 18px; }
 button.dark { background: var(--ink); color: #fff; }
+.row button.dark { width: auto; min-height: 44px; font-size: 16px; }
 button.yellow { background: var(--yellow); font-weight: 800; margin-top: 20px; }
 button.line { border: 2px solid; }
+a.line { display: inline-grid; place-items: center; min-height: 44px; padding: 3px 16px 0; border: 2px solid; border-radius: 10px; font-weight: 700; text-decoration: none; }
 button.plain { width: 100%; font-weight: 600; }
 button.link, a { color: inherit; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
 button.link { position: relative; min-height: 0; padding: 0; font-weight: inherit; border-radius: 3px; }
@@ -42,7 +46,7 @@ button:disabled { cursor: default; background: var(--faint); color: var(--gray);
 @media (hover: hover) {
   button.dark:hover { background: #333; }
   button.yellow:enabled:hover { background: #f2cd0a; }
-  button.line:hover { background: #f3f3f3; }
+  .line:hover { background: #f3f3f3; }
   button.link:hover, a:hover { text-decoration-thickness: 2px; }
 }
 :focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
@@ -80,7 +84,7 @@ input:focus-visible, textarea:focus-visible { outline: 2px solid var(--ink); out
 .balance { display: flex; align-items: baseline; gap: 10px; font-weight: 800; letter-spacing: -.045em; white-space: nowrap;
   font-size: min(80px, calc((100vw - 110px) / (var(--digits, 5) * .56))); line-height: 1; }
 .unit { font-size: clamp(16px, .3em, 32px); font-weight: 600; letter-spacing: 0; }
-#receive, #send, #activity, #key, #how section { border-top: 2px solid var(--ink); padding-top: 16px; }
+#receive, #send, #activity, #backup, #key, .page section { border-top: 2px solid var(--ink); padding-top: 16px; }
 #receive { display: grid; grid-template-columns: 1fr auto; column-gap: 16px; align-items: center; }
 #receive button { grid-area: 1 / 2 / 3; }
 .address { font: 14px/20px 'Overpass Mono', ui-monospace, monospace; color: var(--gray); word-break: break-all; max-width: 28.5ch; margin-top: 4px; }
@@ -100,8 +104,10 @@ input:focus-visible, textarea:focus-visible { outline: 2px solid var(--ink); out
 .state.failed { color: var(--red); }
 .state.failed::before { border-color: var(--red); background: #fff; }
 .row { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 20px; margin-top: 12px; }
-.row .link { font-weight: 600; }
+.row .link { font-weight: 600; padding-top: 3px; }
 #sure { margin-top: 20px; }
+#backup h2, #key h2 { margin-bottom: 12px; }
+#new-key { font: 14px/22px 'Overpass Mono', ui-monospace, monospace; background: #f3f3f3; border-radius: 10px; padding: 14px; margin-top: 12px; white-space: pre-line; word-break: break-all; }
 footer a { display: inline-block; padding: 10px 0; }
 summary { font-weight: 700; padding: 10px 0; width: fit-content; cursor: pointer; }
 pre { font: 13px/20px 'Overpass Mono', ui-monospace, monospace; background: #f3f3f3; border-radius: 10px; padding: 14px; margin-top: 8px; max-height: 320px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -111,17 +117,17 @@ pre, code { font-variant-ligatures: none; }
 /* how it works */
 h1 a { text-decoration: none; }
 .button { display: grid; place-items: center; min-height: 56px; border-radius: 10px; padding: 3px 24px 0; background: var(--ink); color: #fff; font-size: 18px; font-weight: 700; text-decoration: none; }
-#how { display: grid; gap: 48px; padding-top: 32px; }
-#how section { display: grid; gap: 24px; }
-#how section > * { min-width: 0; }
-#how section > :first-child p { margin-top: 12px; }
-#how section button { margin-top: 16px; }
+.page { display: grid; gap: 48px; padding-top: 32px; }
+.page section { display: grid; gap: 24px; }
+.page section > * { min-width: 0; }
+.page section > :first-child p { margin-top: 12px; }
+.page section button { margin-top: 16px; }
 /* Letters of many scripts, some of which run from right to left. Shown in the order they are in. */
 #tweet { background: var(--yellow); border-radius: 10px; padding: 20px; font: 24px/38px Tweet, system-ui, sans-serif; word-break: break-all; text-wrap: wrap; direction: ltr; unicode-bidi: bidi-override; }
-#how pre { margin: 0; max-height: none; font-size: min(13px, (100vw - 68px) / 26); } /* 42 characters fit on a phone */
-#how ol, #how ul { list-style: none; padding: 0; }
-#how ul li + li { margin-top: 12px; }
-#how h3 { margin: 0; font-size: 18px; line-height: 28px; }
+.page pre { margin: 0; max-height: none; font-size: min(13px, (100vw - 68px) / 26); } /* 42 characters fit on a phone */
+.page ol, .page ul { list-style: none; padding: 0; }
+.page ul li + li { margin-top: 12px; }
+.page h3 { margin: 0; font-size: 18px; line-height: 28px; }
 .whole { white-space: nowrap; }
 .made .thing { border: 2px solid var(--ink); border-radius: 10px; padding: 14px 16px 12px; }
 .made .yellow { background: var(--yellow); }
@@ -138,19 +144,43 @@ h1 a { text-decoration: none; }
 .route li:not(:last-child)::after { content: ''; position: absolute; left: 13px; top: 32px; bottom: 4px; width: 2px; background: var(--ink); }
 .hash { word-break: break-all; }
 
+/* the four wallets */
+table { border-collapse: collapse; width: 100%; }
+th, td { text-align: left; vertical-align: baseline; padding: 12px 12px 8px 0; border-bottom: 1px solid var(--faint); line-height: 24px; }
+th:nth-child(n+3), td:nth-child(n+3) { text-align: right; width: 88px; padding-right: 0; }
+th[scope=col] { font-size: 14px; line-height: 20px; font-weight: 400; color: var(--gray); padding-top: 4px; vertical-align: bottom; }
+th[scope=row] { font-size: 20px; font-weight: 800; width: 56px; }
+.size { display: flex; align-items: baseline; gap: 12px; font-weight: 600; letter-spacing: 0; }
+.size b { font-size: 96px; line-height: 1; font-weight: 800; letter-spacing: -.045em; }
+.size + p { font-size: 18px; line-height: 26px; }
+.files { display: flex; align-items: center; gap: 20px; font-weight: 600; }
+.page section > :first-child .files { margin-top: 20px; }
+.files a + a { padding: 13px 0 7px; }
+.bytes { background: #f3f3f3; color: #646464; border-radius: 10px; padding: 14px; font: clamp(12.4px, (100vw - 69px) / 23.5, 15px)/1.6 'Overpass Mono', ui-monospace, monospace; font-variant-ligatures: none; text-wrap: wrap; }
+.bytes b { color: var(--ink); }
+.bytes.yellow { background: var(--yellow); color: #665500; }
+.both { display: grid; gap: 16px; margin-top: 20px; }
+.both h3 { margin-bottom: 4px; }
+.page li { text-wrap: pretty; }
+
 @media (min-width: 900px) {
   body { padding-top: 32px; }
   h1 { font-size: 22px; }
   #wallet { grid-template-columns: 440px 1fr; column-gap: 80px; padding-top: 48px; }
-  #money, #receive, #key, footer { grid-column: 1 / -1; }
+  #money, #receive, footer { grid-column: 1 / -1; }
   .balance { font-size: min(128px, calc((min(100vw, 1080px) - 150px) / (var(--digits, 5) * .56))); gap: 16px; }
   #receive { display: flex; border: 0; padding: 0; margin: -8px 0 16px; }
   .address { font-size: 16px; line-height: 22px; max-width: none; color: inherit; margin-top: 0; }
-  #key { margin-top: 24px; }
-  #how { gap: 72px; padding-top: 48px; }
-  #how section { grid-template-columns: 400px 1fr; column-gap: 80px; align-items: start; }
+  #backup, #key { margin-top: 24px; }
+  .page { gap: 72px; padding-top: 48px; }
+  .page section { grid-template-columns: 400px 1fr; column-gap: 80px; align-items: start; }
   #tweet { font-size: 32px; line-height: 50px; padding: 24px 28px; }
-  #how pre { font-size: 15px; line-height: 23px; padding: 18px 20px; }
+  .page pre { font-size: 15px; line-height: 23px; padding: 18px 20px; }
   .button { justify-self: start; }
+  th:nth-child(n+3), td:nth-child(n+3) { width: 140px; }
+  th[scope=row] { width: 88px; }
+  .size b { font-size: 112px; }
+  .bytes { padding: 18px 20px; }
+  .both { grid-template-columns: 1fr 1fr; column-gap: 32px; }
 }
 @media (prefers-reduced-motion: reduce) { #steps .now::before { animation: none; background: #0008; } }

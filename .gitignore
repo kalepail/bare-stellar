@@ -6,5 +6,6 @@ target/
 .design/
 .wrangler/
 wallet/public/pq.wasm
+wallet/public/contracts/
 site/node_modules/
 .DS_Store

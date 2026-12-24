@@ -80,7 +80,26 @@
     <template id="item"><li><p class="what"><a target="_blank" rel="noopener"></a><span></span></p><p class="state"></p></li></template>
   </section>
 
+  <section id="backup">
+    <h2 class="small">Backup key</h2>
+    <div id="backup-idle">
+      <p><span id="backup-about" role="status"></span> <span id="backup-use" hidden>To use it, choose <strong>I have a secret key</strong> in any browser and paste all of it.</span></p>
+      <p class="error" id="backup-error" role="alert"></p>
+      <div class="row"><button type="button" class="line" id="make-key"></button></div>
+    </div>
+    <div id="backup-new" hidden>
+      <p>Keep all of this somewhere safe outside of this browser. Whoever has it can take the money. <span id="others">Once it’s added, only this one and the key in this browser work.</span></p>
+      <p id="new-key" translate="no" tabindex="-1"></p>
+      <div class="row">
+        <button type="button" class="line" data-copy="backup">Copy</button>
+        <button type="button" class="dark" id="add-key">I’ve kept it, add it</button>
+        <button type="button" class="link" id="drop-key">Cancel</button>
+      </div>
+    </div>
+  </section>
+
   <section id="key">
+    <h2 class="small">Secret key</h2>
     <p>Your secret key is only in this browser. Copy it if you want to open this wallet somewhere else.</p>
     <div class="row" id="key-actions">
       <button type="button" class="line" data-copy="secret">Copy secret key</button>
@@ -94,6 +113,7 @@
 
   <footer>
     <p><a href="how">How it works, and the wallet’s code</a></p>
+    <p><a href="wallets">The three smaller wallets</a></p>
     <p><a id="contract" target="_blank" rel="noopener">This wallet on Stellar</a></p>
     <details>
       <summary>What the program said</summary>

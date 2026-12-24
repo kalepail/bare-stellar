@@ -1,6 +1,6 @@
 # Other wallets like it, to look at
 
-Three smaller ways to do what [`pq.wat`](../pq.wat) does. Each gives up something. They have no client and are not on the website, but `python3 pq/attacks.py` attacks them as hard as `pq` itself: replays, forged and damaged signatures, strangers who call everything, and every byte changed.
+Three smaller ways to do what [`pq.wat`](../pq.wat) does. Each gives up something. They have no client, only [a page on the website](https://wallet.stellar.buzz/wallets) that shows them and has them to download. `python3 pq/attacks.py` attacks them as hard as `pq` itself: replays, forged and damaged signatures, strangers who call everything, and every byte changed.
 
 | | Bytes | On the ledger, for each wallet | Rent for a year, XLM | A payment, stroops | The key |
 |---|---|---|---|---|---|
@@ -12,7 +12,7 @@ Three smaller ways to do what [`pq.wat`](../pq.wat) does. Each gives up somethin
 Costs are what Stellar's own contract host charges for the same payment. On testnet it comes to some 200 stroops more.
 
 - **`nothing-stored`** compares the address that would follow from the key with its own, and the result, 0, is where it looks for the signature. It is also its own maker, so there is no second contract. It is what `pq` was before.
-- **`whole-key`** has the cheapest payments, because the key does not have to come along each time. That makes up for its rent from about 180 payments a month.
-- **`smallest`** is the smallest one that we found. A key that somebody else has seen, or that is lost, cannot be replaced.
+- **`whole-key`** has payments that cost a fifth less than those of `pq`, because the key does not have to come along each time. That makes up for its rent from about 180 payments a month.
+- **`smallest`** is the smallest one that we found, and its payments cost as little. A key that somebody else has seen, or that is lost, cannot be replaced.
 
 All three use the message as the context of its own signature, because an empty context would cost them 6 bytes. That is allowed, but not every program that signs can do it. `pq` uses signatures as everybody makes them.
