@@ -5,11 +5,11 @@ Three smaller ways to do what [`pq.wat`](../pq.wat) does. Each gives up somethin
 | | Bytes | On the ledger, for each wallet | Rent for a year, XLM | A payment, stroops | The key |
 |---|---|---|---|---|---|
 | [`pq`](../pq.wat), the one to use | 209 | 172 bytes: the hash of each key | 0.09 | 21,776 | can be replaced, and there can be several |
-| [`nothing-stored`](nothing-stored.wat) | 199 | 104 bytes, the least there is | 0.05 | 21,882 | for ever |
+| [`nothing-stored`](nothing-stored.wat) | 199 | 104 bytes, the least there is | 0.05 | 21,882 | forever |
 | [`whole-key`](whole-key.wat) | 181 | 2,072 bytes: the key | 1.05 | 17,411 | can be replaced |
-| [`smallest`](smallest.wat) | 143 | 2,072 bytes: the key | 1.05 | 17,407 | for ever |
+| [`smallest`](smallest.wat) | 143 | 2,072 bytes: the key | 1.05 | 17,407 | forever |
 
-Costs are what Stellar's own contract host charges for the same payment. On testnet it comes to some 200 stroops more.
+Costs are what Stellar's own contract host charges for the same payment. On testnet, a payment from `pq` cost 22,006 to an ordinary account and 21,191 to another wallet.
 
 - **`nothing-stored`** compares the address that would follow from the key with its own, and the result, 0, is where it looks for the signature. It is also its own maker, so there is no second contract. It is what `pq` was before.
 - **`whole-key`** has payments that cost a fifth less than those of `pq`, because the key does not have to come along each time. That makes up for its rent from about 180 payments a month.

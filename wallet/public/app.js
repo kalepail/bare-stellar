@@ -111,7 +111,7 @@ function time(at) {
 
 // ---- making a wallet -----------------------------------------------------------------------------
 
-const unreachable = 'Can’t reach Stellar’s test network. Check your connection and that your device’s clock is right, then try again.';
+const unreachable = 'Can’t reach Stellar’s test network. Please check your connection and your device’s clock, then try again.';
 async function ask(path) {
   const r = await fetch(path);
   if (!r.ok) throw new Error(path);
@@ -156,7 +156,7 @@ const setup = () => navigator.locks.request(NAME, async () => { // one browser t
   $('setup-error').textContent = ''; $('again').hidden = true;
   try {
     await Promise.all(['payer', 'address'].filter(who => !load().funded[who]).map(fund));
-  } catch { return failed('The test faucet isn’t answering. Try again in a minute.'); }
+  } catch { return failed('The test faucet isn’t answering. Please try again in a minute.'); }
   working.add(2);
   const made = await new Promise(done => pq(['wallet', 'key'], keyFile(load().secret), said => {
     const now = outcome(said);
@@ -177,13 +177,13 @@ $('back').onclick = () => { $('choose').hidden = false; $('restore').hidden = tr
 $('restore').onsubmit = async e => {
   e.preventDefault();
   const text = $('secret').value.replace(/\s/g, ''), key = text.slice(0, 56), at = text.slice(56); // the field drops the end of a line
-  if (kindOf(key) !== 'S' || (at && kindOf(at) !== 'C')) return wrong('secret', 'That isn’t a complete key. A secret key starts with S and has 56 characters. A backup key has twice as many.');
+  if (kindOf(key) !== 'S' || (at && kindOf(at) !== 'C')) return wrong('secret', 'That isn’t a complete key. A secret key starts with S and has 56 characters. A backup key has 112.');
   wrong('secret', '');
   $('open').disabled = true; $('open').textContent = 'Looking for your wallet…';
   try {
     const w = await open(at ? `${key}\n${at}` : key), read = await look(w.address, 0);
     if (read.stroops === null && [...(await newest()).values()].some(names => touches(names, w.address))) read.stroops = '0'; // it is newer than that
-    if (read.stroops === null) wrong('secret', 'There is no wallet for this key. If it is a backup key, paste all of it. If not, you need to create a new wallet.');
+    if (read.stroops === null) wrong('secret', 'There’s no wallet for this key. If it’s a backup key, please paste all of it. Otherwise, you can create a new wallet.');
     else { if (at) await gift(w.payer); save({ ...w, read, made: true }); refresh(); $('secret').value = ''; $('back').onclick(); scrollTo(0, 0); }
   } catch { wrong('secret', unreachable); }
   $('open').disabled = false; $('open').textContent = 'Open wallet';
@@ -204,7 +204,7 @@ function checkTo() {
 }
 function checkAmount() {
   const n = stroopsOf($('amount').value), most = balance(load());
-  return n === null ? 'Enter an amount like 5 or 2.50, without commas.' : n === 0n ? 'Enter an amount above 0.' : n > most ? `You have ${xlm(most)} XLM.` : '';
+  return n === null ? 'Enter an amount like 5 or 2.50, without commas.' : n === 0n ? 'Enter an amount above 0.' : n > most ? `That’s more than the ${xlm(most)} XLM you have.` : '';
 }
 $('faucet').onclick = () => { $('to').value = FAUCET; wrong('to', ''); $('amount').focus(); };
 $('all').onclick = () => { $('amount').value = plain(balance(load())); wrong('amount', ''); label(); $('amount').focus(); };
@@ -267,7 +267,7 @@ const send = (item, args, sent, twice) => new Promise(done => {
     working.delete(id);
     if (outcome(said).header || /already included/.test(said)) return;
     if (!outcome(said).hash) drop(`${unreachable} Nothing was sent.`);
-    else if (!ledger && code === 1) drop('Stellar’s test network didn’t take it. Nothing was sent, so you can try again.');
+    else if (!ledger && code === 1) drop('Stellar’s test network didn’t accept this, so nothing has changed. You can try again.');
     else { change(w => { const x = w.items.find(x => x.id === id); if (x) cut(x); }); done({ ok: true, text: 'The connection broke while sending. Activity will show whether it went through.' }); }
   });
 });
@@ -289,7 +289,7 @@ $('drop-key').onclick = () => { backup = null; show(); $('make-key').focus(); };
 $('add-key').onclick = async () => {
   $('backup-error').textContent = '';
   adding = true; show();
-  const said = await navigator.locks.request(NAME, () => send({ kind: 'key' }, ['allow', 'key', backup.key], '', 'The keys were changed a moment ago. Wait about a minute, then try again.'));
+  const said = await navigator.locks.request(NAME, () => send({ kind: 'key' }, ['allow', 'key', backup.key], '', 'The keys were changed a moment ago. Please wait about a minute, then try again.'));
   adding = false;
   if (said.ok) backup = null;
   $('backup-error').textContent = said.ok ? '' : said.text;
@@ -359,7 +359,7 @@ function draw() {
   const has = xlm(balance(w));
   $('balance').textContent = $('available').textContent = has;
   $('balance').parentNode.style.setProperty('--digits', Math.max(5, has.length));
-  $('checked').textContent = trouble ? 'Can’t check for new money right now. Trying again.' : 'Money sent to you shows up in about 15 seconds.';
+  $('checked').textContent = trouble ? 'Can’t check for new money right now. Trying again.' : 'Money sent to you usually shows up within 30 seconds.';
   $('address').textContent = w.address;
   $('contract').href = `${EXPLORER}contract/${w.address}`;
   const added = w.items.find(x => x.kind === 'key'), busy = added?.state === 'sending' || added?.state === 'sent';
@@ -368,14 +368,14 @@ function draw() {
   $('backup-idle').hidden = !!backup; $('backup-new').hidden = !backup;
   $('new-key').textContent = backup?.text ?? '';
   $('add-key').disabled = $('drop-key').disabled = adding;
-  $('add-key').textContent = adding ? 'Adding it…' : 'I’ve kept it, add it';
+  $('add-key').textContent = adding ? 'Adding it…' : 'I’ve saved it, add it';
   $('make-key').disabled = busy;
   $('make-key').textContent = added?.state === 'confirmed' ? 'Replace it' : 'Make a backup key';
   $('backup-use').hidden = added?.state !== 'confirmed';
-  $('backup-about').textContent = busy ? 'Adding it. This takes a few seconds.' : added?.state === 'confirmed' ? `Added, ${time(added.at)}.`
-    : added?.state === 'unknown' ? 'It isn’t certain that the last one was added. Make another one.' : added ? 'The last one wasn’t added. Make another one.'
-    : alone ? 'This wallet has only one key. Lose it, and the money is gone. A backup key opens it too.'
-    : 'If you make one, only that and the key in this browser open the wallet. Every other key stops working.';
+  $('backup-about').textContent = busy ? 'Adding it. This usually takes about 10 seconds.' : added?.state === 'confirmed' ? `Added, ${time(added.at)}.`
+    : added?.state === 'unknown' ? 'This page can’t tell whether the last one was added, so please make another.' : added ? 'The last one wasn’t added. You can make another.'
+    : alone ? 'This wallet has only one key. If you lose it, you lose the money. A backup key opens the wallet too.'
+    : 'If you make one, only that key and the one in this browser will open the wallet. Any other key stops working.';
   $('nothing').hidden = w.items.length > 0;
   $('more').hidden = all || w.items.length <= 6;
   $('more').textContent = `Show all ${w.items.length}`;
@@ -387,9 +387,9 @@ function draw() {
     if (n) li.querySelector('.what span').textContent = n > 0n ? `+${xlm(n)}` : `−${xlm(-n)}`;
     state.className = `state ${x.state}`;
     state.textContent = {
-      sending: 'Sending…', sent: 'Sent. Checking that it went through…', confirmed: `Confirmed, ${time(x.at)}`, lost: 'Interrupted. This will say in about a minute whether it went through.',
-      unknown: 'Interrupted, so this can’t say whether it was added.',
-      failed: `Didn’t go through.${x.to?.[0] === 'G' && n > -10000000n ? ' An address that nobody has used yet needs at least 1 XLM.' : ' If another key took the place of yours, it can’t send any more.'}`,
+      sending: 'Sending…', sent: 'Sent. Checking that it went through…', confirmed: `Confirmed, ${time(x.at)}`, lost: 'Interrupted. In about a minute, this will say whether it went through.',
+      unknown: 'Interrupted. This page can’t tell whether it was added.',
+      failed: !x.hash ? 'Interrupted before it was sent.' : `Didn’t go through.${x.to?.[0] === 'G' && n > -10000000n ? ' An address that nobody has used yet needs at least 1 XLM.' : ' If this key has been replaced, it no longer works.'}`,
     }[x.state];
     return li;
   }));
@@ -399,7 +399,7 @@ $('more').onclick = () => { all = true; show(); };
 for (const b of document.querySelectorAll('[data-copy]')) {
   const text = b.textContent;
   b.onclick = async () => {
-    try { await navigator.clipboard.writeText({ ...load(), backup: backup?.text }[b.dataset.copy]); b.textContent = 'Copied'; } catch { b.textContent = 'Can’t copy here'; }
+    try { await navigator.clipboard.writeText({ ...load(), backup: backup?.text }[b.dataset.copy]); b.textContent = 'Copied'; } catch { b.textContent = 'Couldn’t copy'; }
     setTimeout(() => { b.textContent = text; }, 2000);
   };
 }

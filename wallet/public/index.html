@@ -14,15 +14,15 @@
 <main id="start" hidden>
   <div class="pitch">
     <h2>A wallet in 209 bytes.</h2>
-    <p>Its whole contract on Stellar fits in a tweet, and its signatures are built to withstand quantum computers. Try it with 10,000 test XLM. <a href="how">How it works</a></p>
+    <p>Its whole contract on Stellar fits in a tweet, and its signatures are built to withstand quantum computers. Try it with 10,000 test XLM, which are free and worth nothing. <a href="how">How it works</a></p>
   </div>
   <div class="actions" id="choose">
     <button type="button" class="dark" id="create">Create a wallet</button>
-    <button type="button" class="plain" id="have">I have a secret key</button>
+    <button type="button" class="plain" id="have">I already have a key</button>
     <p class="error" id="create-error" role="alert"></p>
   </div>
   <form class="actions" id="restore" hidden novalidate>
-    <label for="secret">Your secret key</label>
+    <label for="secret">Your secret key or backup key</label>
     <input id="secret" type="password" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-describedby="secret-error">
     <p class="error" id="secret-error" role="alert"></p>
     <button class="dark" id="open">Open wallet</button>
@@ -33,7 +33,7 @@
 <main id="setup" hidden>
   <div class="pitch">
     <h2>Making your wallet</h2>
-    <p>This takes up to a minute. If you leave, it carries on when you come back.</p>
+    <p>This usually takes less than 30 seconds, or longer if the test faucet is slow. If you leave, it carries on when you come back.</p>
   </div>
   <div class="actions">
     <ol id="steps" role="list"><li>Make a secret key</li><li>Get 10,000 test XLM</li><li>Put the wallet on Stellar</li></ol>
@@ -60,7 +60,7 @@
       <label for="to">To</label>
       <textarea id="to" rows="2" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="next" aria-describedby="to-error to-hint"></textarea>
       <p class="error" id="to-error" role="alert"></p>
-      <p class="hint" id="to-hint">An address that starts with G or C. <button type="button" class="link" id="faucet">Use the test faucet’s</button></p>
+      <p class="hint" id="to-hint">It starts with G or C. <button type="button" class="link" id="faucet">Use the test faucet’s address</button></p>
 
       <label for="amount">Amount</label>
       <div class="field"><input id="amount" inputmode="decimal" autocomplete="off" enterkeyhint="send" aria-describedby="amount-error amount-hint"><span aria-hidden="true">XLM</span></div>
@@ -83,16 +83,16 @@
   <section id="backup">
     <h2 class="small">Backup key</h2>
     <div id="backup-idle">
-      <p><span id="backup-about" role="status"></span> <span id="backup-use" hidden>To use it, choose <strong>I have a secret key</strong> in any browser and paste all of it.</span></p>
+      <p><span id="backup-about" role="status"></span> <span id="backup-use" hidden>To use it, choose <strong>I already have a key</strong> in any browser and paste all of it.</span></p>
       <p class="error" id="backup-error" role="alert"></p>
       <div class="row"><button type="button" class="line" id="make-key"></button></div>
     </div>
     <div id="backup-new" hidden>
-      <p>Keep all of this somewhere safe outside of this browser. Whoever has it can take the money. <span id="others">Once it’s added, only this one and the key in this browser work.</span></p>
+      <p>Save all of this somewhere safe, outside this browser. Anyone who has it can take the money. <span id="others">Once it’s added, only this key and the one in this browser will work.</span></p>
       <p id="new-key" translate="no" tabindex="-1"></p>
       <div class="row">
         <button type="button" class="line" data-copy="backup">Copy</button>
-        <button type="button" class="dark" id="add-key">I’ve kept it, add it</button>
+        <button type="button" class="dark" id="add-key">I’ve saved it, add it</button>
         <button type="button" class="link" id="drop-key">Cancel</button>
       </div>
     </div>
@@ -100,24 +100,24 @@
 
   <section id="key">
     <h2 class="small">Secret key</h2>
-    <p>Your secret key is only in this browser. Copy it if you want to open this wallet somewhere else.</p>
+    <p>Your secret key is stored in this browser, and this page never sends it anywhere. Copy it if you want to open this wallet somewhere else.</p>
     <div class="row" id="key-actions">
       <button type="button" class="line" data-copy="secret">Copy secret key</button>
       <button type="button" class="link red" id="remove">Remove wallet</button>
     </div>
     <div id="sure" hidden>
-      <p><strong>Remove this wallet from this browser?</strong> Without its secret key, nobody can open it again.</p>
+      <p><strong>Remove this wallet from this browser?</strong> Without its secret key or a backup key, nobody can open it again.</p>
       <div class="row"><button type="button" class="line red" id="really">Remove wallet</button><button type="button" class="link" id="keep">Keep it</button></div>
     </div>
   </section>
 
   <footer>
     <p><a href="how">How it works, and the wallet’s code</a></p>
-    <p><a href="wallets">The three smaller wallets</a></p>
-    <p><a id="contract" target="_blank" rel="noopener">This wallet on Stellar</a></p>
+    <p><a href="wallets">Compare it with three smaller wallets</a></p>
+    <p><a id="contract" target="_blank" rel="noopener">See this wallet on stellar.expert</a></p>
     <details>
-      <summary>What the program said</summary>
-      <pre id="log" tabindex="0" aria-label="Program output">Nothing since this page was opened.</pre>
+      <summary>Program log</summary>
+      <pre id="log" tabindex="0" aria-label="Program log">Nothing since this page was opened.</pre>
     </details>
   </footer>
 </main>

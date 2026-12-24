@@ -34,7 +34,7 @@ The posted token is a size experiment with an [oversized-storage finding](spec/1
 
 ## The wallet
 
-It obeys ML-DSA-65 keys (FIPS 204), one or several, and stores nothing but the SHA-256 of each. The address follows from the first key, so money can arrive before the wallet exists, and nobody can take its place. A payment costs about 22,006 stroops, or 0.0022 XLM. Nearly all of that is for the size of the signature and the key.
+It obeys ML-DSA-65 keys (FIPS 204), one or several, and stores nothing but the SHA-256 of each. The address follows from the first key, so money can arrive before the wallet exists, and nobody can take its place. A payment costs about 22,000 stroops, or 0.0022 XLM. Nearly all of that is for the size of the signature and the key.
 
 **Keys can be replaced, and the address stays.** Any one of the keys can add others and take others away. So make a second key, keep it somewhere else, and add it before you need it: with only one, a lost key is a lost wallet. A stolen key can also take yours away, so whoever is first wins. This client always keeps the key that signs, so no command can lock a wallet. Each key file has an account of its own that pays the fees, so the second one needs a little XLM too.
 
@@ -48,7 +48,7 @@ A contract has to be paid for in advance, and using it does not extend that. Whe
 
 ## In a browser
 
-[wallet.stellar.buzz](https://wallet.stellar.buzz) makes a `pq` wallet on testnet, pays from it and gives it a backup key. It runs the same program as `build/pq`, compiled to WebAssembly: 67 KB, 29 KB to download. The key stays in the browser, which does all of the signing and talks to the validators itself.
+[wallet.stellar.buzz](https://wallet.stellar.buzz) makes a `pq` wallet on testnet, pays from it and gives it a backup key. It runs the same program as `build/pq`, compiled to WebAssembly: 68 KB, 34 KB to download. The key stays in the browser, which does all of the signing and talks to the validators itself.
 
 | `wallet/` | |
 |---|---|
@@ -58,7 +58,7 @@ A contract has to be paid for in advance, and using it does not extend that. Whe
 | `public/wallets.html` | [all four wallets](https://wallet.stellar.buzz/wallets): every byte, pros and cons, and the contracts to download |
 | `worker.js` | what a browser cannot do, or not cheaply: pass bytes to a validator, list which wallets the newest ledgers touched, and read a balance out of the archive's state files. It keeps nothing |
 
-A payment says Sent after about 5 seconds and Confirmed about 7 seconds later. Money that comes in shows up after about 15. Both are proven in the browser from a public file with everything one ledger did, checked back to what the validators signed: `src/store.c`, [spec/18](spec/18-what-a-ledger-did.md). The files are in [Amazon's open data](https://registry.opendata.aws/aws-public-blockchain/), one for each ledger, about 8 seconds after it closed and sometimes 25. Nobody has to trust them.
+A payment says Sent after 2 to 12 seconds, as ledgers close every 5, and is usually Confirmed 5 to 14 seconds later. Money that comes in usually shows up within 30. Both are proven in the browser from a public file with everything one ledger did, checked back to what the validators signed: `src/store.c`, [spec/18](spec/18-what-a-ledger-did.md). The files are in [Amazon's open data](https://registry.opendata.aws/aws-public-blockchain/), one for each ledger, about 8 seconds after it closed and sometimes 25. Nobody has to trust them.
 
 To notice incoming money the browser would have to download every ledger, 50 KB every 5 seconds. So `worker.js` does that once for everybody and publishes which wallets each of the last 100 ledgers touched. That list is only a hint where to look, and it is the same for all, so the site does not learn who asks. If it left your wallet out, the money would not show up until the archive is asked again. It cannot invent any.
 
