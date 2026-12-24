@@ -90,7 +90,7 @@ function setLastCall(status, text, detail = '') {
 function requireContract() {
   if (state.vm) return true;
   replayLanding($('vm-broken'));
-  logTrace('err', 'NO VM', 'Restore the revised contract before making a call.');
+  logTrace('err', 'NO VM', 'Load the token before making a call.');
   return false;
 }
 
@@ -144,7 +144,7 @@ function measurePost(text, note = '') {
   else if (urls.length > 0) bits.push(`${urls.length} link${urls.length === 1 ? '' : 's'}`);
   else if (!isNfc) bits.push('non-NFC');
   else if (edited) bits.push('edited');
-  else bits.push('revised build');
+  else bits.push('token text');
   $('tweet-meta').textContent = bits.join(' · ');
   $('tweet-meta').className = `tweet-meta ${parsed.valid && !note && urls.length === 0 && isNfc ? '' : 'err'}`;
 
@@ -221,20 +221,20 @@ async function decodeAndVerify({ asked = false, note = '' } = {}) {
     setFact('kv-surface', `${info.exports.length} exports / ${info.imports.length} imports`);
     renderSectionBar(info);
     $('tweet-input').classList.toggle('is-invalid', !parsed.valid || !genuine);
-    if (genuine && parsed.valid) setStamp('ok', 'Verified', 'revised SHA-256 match');
+    if (genuine && parsed.valid) setStamp('ok', 'Verified', 'SHA-256 match');
     else if (genuine) setStamp('bad', 'Too long', "won't fit in a post");
     else setStamp('bad', 'Blocked', 'SHA-256 mismatch');
 
-    // Only the reviewed revision may enter the VM or any test runner.
+    // Only the expected hash may enter the VM or any test runner.
     if (!genuine || !parsed.valid) {
       state.vm = null;
       state.lastBalances = null;
       state.expiries.clear();
       resetVerdicts();
       setStage('vm', 'skip', 'blocked', 'Off');
-      setStatus('bad', 'Revised token required');
-      setBroken(true, 'Only the revised 280-character contract can run here. Reset to restore it.');
-      setLastCall('idle', 'Reset to run the revised contract.');
+      setStatus('bad', 'Verified token required');
+      setBroken(true, 'Only the verified 280-character token can run here. Load token to restore it.');
+      setLastCall('idle', 'Load token to run it.');
       for (const person of PEOPLE) {
         $(`bal-${person}`).textContent = '—';
         $(`delta-${person}`).textContent = '';
@@ -246,7 +246,7 @@ async function decodeAndVerify({ asked = false, note = '' } = {}) {
       return;
     }
 
-    // Boot the verified revised bytes that were just decoded.
+    // Boot the verified bytes that were just decoded.
     step = 'vm';
     where = 'Startup';
     const vm = new SorobanTokenVM(wasmBytes);
@@ -259,12 +259,12 @@ async function decodeAndVerify({ asked = false, note = '' } = {}) {
     state.expiries.clear();
     resetVerdicts();
     setStage('vm', 'ok', 'booted', 'On');
-    setStatus('ok', 'Revised token running');
+    setStatus('ok', 'Token running');
     setBroken(false, '');
     logTrace(
       'info',
       'BOOT',
-      `${token.id}, ${wasmBytes.length} B, SHA-256 verified revised build`,
+      `${token.id}, ${wasmBytes.length} B, SHA-256 verified`,
       'The constructor named the admin (CAP-58)'
     );
     setLastCall('idle', 'Nobody owns anything yet. Mint Alice some coins to start.');
@@ -319,7 +319,7 @@ function failFrom(step, where, reason) {
   $('vm-meta').textContent = 'Not running';
   $('allowances-box').replaceChildren(el('p', '', 'Not running'));
   setBroken(true, step === 'vm' ? "The changed post unpacks but won't start." : 'The post was changed, so there is no contract to call.');
-  setLastCall('idle', 'Nothing is running. Restore the revision to use the token.');
+  setLastCall('idle', 'Nothing is running. Load the token to use it.');
   logTrace('err', 'STOPPED', 'The post no longer turns into a contract', `${where}: ${reason}`, true);
 }
 
@@ -691,9 +691,9 @@ const tokenName = () => (state.genuine ? state.token.id : `altered ${state.token
 async function withRunner(label, job) {
   if (state.busy || !state.token) return;
   if (!state.decodedWasm) {
-    setRunner('bad', 'Revised token required');
-    showReport('Only the verified revised contract can be tested. Reset to restore it.', 'err');
-    const fix = el('button', 'btn btn-small', 'Restore revision');
+    setRunner('bad', 'Verified token required');
+    showReport('Only the verified token can be tested. Load token to restore it.', 'err');
+    const fix = el('button', 'btn btn-small', 'Load token');
     fix.type = 'button';
     fix.addEventListener('click', restorePost);
     $('report').append(fix);
@@ -886,8 +886,8 @@ $('tweet-input').addEventListener('input', () => {
   if (!state.token) return;
   fitTweet();
   measurePost($('tweet-input').value);
-  setStamp('idle', 'Checking', 'revised hash pending');
-  setStatus('idle', 'Checking revised text');
+  setStamp('idle', 'Checking', 'hash pending');
+  setStatus('idle', 'Checking token text');
   clearTimeout(liveTimer);
   liveTimer = setTimeout(decodeAndVerify, 500);
 });
@@ -901,7 +901,7 @@ $('btn-corrupt').addEventListener('click', () => {
   decodeAndVerify({ note: `#${idx + 1} is now ${flipped}` });
 });
 
-$('btn-load-revised').addEventListener('click', restorePost);
+$('btn-load-token').addEventListener('click', restorePost);
 $('btn-reset').addEventListener('click', restorePost);
 $('btn-restore-vm').addEventListener('click', restorePost);
 

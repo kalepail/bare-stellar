@@ -1,7 +1,7 @@
 {
   "token": {
-    "id": "revised-token",
-    "label": "revised.wat",
+    "id": "tweet-token",
+    "label": "token.wat",
     "subtitle": "Protocol 30 token in plain WAT: atomic __constructor + CAP-67/CAP-84 MuxedAddress, standard Brotli (zero custom tools)",
     "codec": "brotli-base2048",
     "protocol": 30,
@@ -12,9 +12,9 @@
     "rawBytes": 686,
     "packedBytes": 384,
     "weightedLength": 280,
-    "wasmUrl": "./contracts/revised.wasm",
-    "sourceUrl": "./contracts/revised.wat",
-    "sourceFile": "revised.wat",
+    "wasmUrl": "./contracts/token.wasm",
+    "sourceUrl": "./contracts/token.wat",
+    "sourceFile": "token.wat",
     "importsCount": 14,
     "localsCount": 0
   }

@@ -1,4 +1,4 @@
-;; Revised Protocol 30 Stellar token for the browser demo.
+;; Protocol 30 Stellar token for the browser demo.
 ;; SEP-41 (11 functions) + mint + CAP-58 __constructor(admin) + CAP-67/CAP-84 MuxedAddress.
 ;;
 ;;   wat2wasm token.wat -o token.wasm           686 B, stock WABT
@@ -80,7 +80,7 @@
   ;; Validate spender before storing it to prevent oversized keys.
   ;; Store allowance + expiry, self-debit through $akey/$delta to validate amount & expiry, then restore.
   (func $approve (type $t4) (param $from i64) (param $sp i64) (param $n i64) (param $exp i64) (result i64)
-    ;; Leave K on the stack while checking the original spender, then reuse its slot for K.
+    ;; Leave K on the stack while checking the input spender, then reuse its slot for K.
     (call $pair (local.get $from) (local.get $sp))
     (drop (call $str (local.get $sp)))
     (call $put
