@@ -29,6 +29,7 @@ assert.deepEqual(failed(published), [
   'transfer_from rejects Bytes in an Address position without changing storage',
 ]);
 const manifest = JSON.parse(fs.readFileSync('public/manifest.json', 'utf8'));
+assert.ok(fs.readFileSync('picture.html', 'utf8').includes(manifest.token.tweet), 'picture.html shows another contract: change it there and make share.png again');
 assert.equal(manifest.token.publishedTweet, undefined);
 assert.equal(manifest.token.publishedSha256, undefined);
 assert.equal(manifest.token.tweetUrl, undefined);

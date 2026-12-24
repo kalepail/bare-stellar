@@ -1,0 +1,28 @@
+<!doctype html>
+<!-- The picture that shows when the site is shared, and its icon. npm test says so when it shows another contract. To make them again, in this folder:
+  chrome --headless --hide-scrollbars --window-size=1200,630 --virtual-time-budget=9000 --screenshot=public/share.png "file://$PWD/picture.html"
+  chrome --headless --hide-scrollbars --window-size=192,192 --screenshot=public/icon.png "file://$PWD/picture.html#icon"
+  for p in share icon; do magick public/$p.png -colors 64 -strip PNG8:public/$p.png; done -->
+<html lang="en">
+<meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=IBM+Plex+Mono:wght@400;600&display=block" rel="stylesheet">
+<link rel="stylesheet" href="public/styles.css">
+<style>
+body { width: 1200px; height: 630px; overflow: hidden; background: var(--paper); }
+.ink-strip { height: 20px; border-bottom-width: 4px; }
+main { height: 610px; padding: 0 72px 0 60px; display: flex; justify-content: space-between; align-items: center; }
+h1 { font: 400 122px/118px var(--display); letter-spacing: -.02em; text-shadow: 7px 7px 0 var(--vermilion); }
+h1::before, h1::after { content: none; }
+section { width: 580px; background: var(--sheet); border: 4px solid var(--ink); box-shadow: 10px 10px 0 var(--ink); }
+h2 { background: var(--ink); color: var(--lime); font: 600 26px/32px var(--mono); padding: 14px 22px; }
+#text { font: 400 25px/39px var(--mono); padding: 18px 22px; word-break: break-all; line-break: anywhere; direction: ltr; unicode-bidi: bidi-override; }
+#icon { display: none; }
+#icon:target { display: block; position: fixed; inset: 0; width: 192px; height: 192px; }
+</style>
+<body>
+<div class="ink-strip"><i></i><i></i><i></i><i></i></div>
+<main>
+  <h1>This<br>tweet<br>is a<br>token.</h1>
+  <section><h2>280 characters</h2><p id="text">ߩਇʚจਞծƒࠑৡϟആƭ༥ນҳຖઓɁࢫʬճհࡦ३ϣฅҰ৸אਐઌ໕ඟњಚળƺܕпזฃþநڂOƞџנವഫෆʝټમމԲЋҞຫࢽઈಧŁඐաӀଭӶථಗଖชڔဋॲʐΟཋཙ౭ѰƅਲʧjȾઆबƹല௩Әکಪסҕݺߛঙޚजȣ௯ࡀշʔನҽୟƶఒດʢຕƛଌ߆ұༀގʪတඝຈಌ൯Σಧޡଐٯୠ༱કഫร௯லʧ၉ʭٮಧडʮဤۈtඕՇڊЬՕ২ඬɀŦ૦ҖਓޓхTඥओଫʉཬԔయv೫ဈҺฅஏТஏ๐ߝࡂыھɣϞ৶ϥɛէڡڜ༤ଷԻࡦਗđॺࢬ൚༮ಟࡪƛ೧ɰছԼȡඊඤԜՋਚҨซǤҒຣঋѮປʑјକݐะఽ૮ࡖาȡࠕϸࡃࢼဓޅвƅΝણඝठݏޜØࠈƘಸҺƄবࠓڝхRݍΝৰॲɩΧঽกਪรڼࢥओ౻٤ดбะཔڸලଘ3</p></section>
+</main>
+<svg id="icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><path fill="#17130E" d="M0 0h32v32H0z"/><path fill="#F53" d="M10 10h16v16H10z"/><path fill="#B9F03C" d="M6 6h16v16H6z"/></svg>
