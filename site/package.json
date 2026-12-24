@@ -6,6 +6,7 @@
   "scripts": {
     "bundle": "esbuild vendor-entry.mjs --bundle --format=esm --platform=browser --outfile=public/vendor.js --minify",
     "build": "npm run bundle && node build-static.mjs",
+    "test": "npm run build && node test-audit.mjs",
     "start": "node server.mjs",
     "deploy": "npm run build && wrangler deploy"
   },

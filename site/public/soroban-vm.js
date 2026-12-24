@@ -11,6 +11,7 @@ const TAG_U32 = 4n;
 const TAG_I128_SMALL = 11n;
 const TAG_SYM_SMALL = 14n;
 const TAG_I128_OBJ = 69n;
+const TAG_BYTES_OBJ = 72n;
 const TAG_STRING_OBJ = 73n;
 const TAG_VEC_OBJ = 75n;
 const TAG_MAP_OBJ = 76n;
@@ -166,6 +167,7 @@ export class SorobanTokenVM {
     if (tag >= 64n && tag <= 79n) {
       const objVal = this._getObj(val, tag);
       if (tag === TAG_I128_OBJ) return { kind: 'i128', value: objVal };
+      if (tag === TAG_BYTES_OBJ) return { kind: 'bytes', value: objVal };
       if (tag === TAG_STRING_OBJ) return { kind: 'string', value: objVal };
       if (tag === TAG_VEC_OBJ) return { kind: 'vec', value: objVal };
       if (tag === TAG_MAP_OBJ) return { kind: 'map', value: objVal };
@@ -181,6 +183,7 @@ export class SorobanTokenVM {
       case 'void': return 2n;
       case 'u32': return this._encodeU32(item.value);
       case 'i128': return this._encodeI128(item.value);
+      case 'bytes': return this._allocObj(TAG_BYTES_OBJ, item.value);
       case 'string': return this._allocObj(TAG_STRING_OBJ, item.value);
       case 'addr': return this._allocObj(TAG_ADDR_OBJ, item.value);
       case 'muxed_addr': return this._allocObj(TAG_MUXED_ADDR_OBJ, item.value);
@@ -196,6 +199,7 @@ export class SorobanTokenVM {
     if (item.kind === 'bool') return `bool:${item.value}`;
     if (item.kind === 'void') return 'void';
     if (item.kind === 'string') return `str:${JSON.stringify(item.value)}`;
+    if (item.kind === 'bytes') return `bytes:${Array.from(item.value, (b) => b.toString(16).padStart(2, '0')).join('')}`;
     if (item.kind === 'addr') return `addr:${item.value}`;
     if (item.kind === 'sym') return `sym:${item.value}`;
     if (item.kind === 'vec') return `vec:[${item.value.map((v) => this._canonicalKey(v)).join(',')}]`;
@@ -422,6 +426,10 @@ export class SorobanTokenVM {
   addr(who) {
     const strkey = this.accounts[who]?.strkey || who;
     return this._allocObj(TAG_ADDR_OBJ, strkey);
+  }
+
+  bytes(value) {
+    return this._allocObj(TAG_BYTES_OBJ, Uint8Array.from(value));
   }
 
   muxedAddr(who, id = 42n) {
@@ -700,7 +708,7 @@ export async function runInBrowserFuzzer(wasmBytes, iterations = 1000) {
   };
 }
 
-// 17-row crafted-input adversarial security & SEP-41 audit running live on WebAssembly.Instance.
+// Crafted-input adversarial security & SEP-41 audit running live on WebAssembly.Instance.
 export async function runInBrowserAudit(wasmBytes, expectEvents = false) {
   const t0 = performance.now();
   const rows = [];
@@ -747,6 +755,20 @@ export async function runInBrowserAudit(wasmBytes, expectEvents = false) {
     }
     return true;
   });
+
+  for (const fn of ['approve', 'burn_from', 'transfer_from']) {
+    await check(`${fn} rejects Bytes in an Address position without changing storage`, async () => {
+      const vm = await fresh();
+      const before = [...vm.storage[2].keys()];
+      const r = vm.call(fn, (v) => {
+        const bad = v.bytes(new Uint8Array(32));
+        if (fn === 'approve') return [v.addr('alice'), bad, v.i128(0n), v.u32(0)];
+        if (fn === 'burn_from') return [v.addr('bob'), bad, v.i128(0n)];
+        return [v.addr('bob'), bad, v.addr('alice'), v.i128(0n)];
+      }, sig(vm, fn === 'approve' ? 'alice' : 'bob'));
+      return !r.ok && [...vm.storage[2].keys()].join('|') === before.join('|');
+    });
+  }
 
   await check('negative amounts rejected everywhere (small and 128-bit)', async () => {
     const vm = await fresh();
