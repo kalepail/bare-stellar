@@ -16,7 +16,7 @@ In December 2023, replying to a 66-byte Base64 Soroban contract post (`x.com/kal
 
 `@NewbieBrian`'s token fuzzer is [`brson/soroban-token-fuzzer`](https://github.com/brson/soroban-token-fuzzer) (`6f9a96b`), which tests the 10-method SEP-41 `TokenInterface` plus `mint`, full `i128` arithmetic (including `i128::MIN` and `i128::MAX`), real Account and Contract authorization, allowance expiry, multi-day ledger advances, and zero-amount `transfer_from` temporary-storage TTL invariants.
 
-All artifacts live in `legacy/tweet-token/`, verification harnesses in `legacy/tweet-token/tests/`, and an interactive browser verifier in `site/`.
+The current contract is in `token/` and its page in `site/`. The earlier builds compared below are in `legacy/tweet-token/`, and their test harnesses in `legacy/tweet-token/tests/`.
 
 ## Result
 
@@ -62,7 +62,7 @@ All state lives in instance storage (`StorageType = 2`), so a single `l.8` (`ext
 - **Audit scope:** Daybreak Blue's 300-row forged-Val matrix audited **Astra's** larger tokens (`compact.wasm` and `compact-keepzero.wasm`), not Fable's. Fable's `fable-core.wasm` and `fable-full.wasm` were audited by Fable's 17-row `xaudit` crafted-input suite and Opus's 11-row audit + harness.
 - **Unmodified `brson/soroban-token-fuzzer`:** Both `fable-core.wasm` and `fable-full.wasm` pass 20,419 inputs (419 directed + 15,000 model-biased + 5,000 raw-bytes; ~300k method invocations, 90,200 keep-alive hops). `fable-core.wasm` also ran clean under `MODEL=1` libFuzzer. `brson/soroban-token-fuzzer` has no license and is not copied into this repository; clone commit `6f9a96bae084266e1cf9ba735260b7774d1d71f2` (or let Cargo fetch that exact revision via `legacy/tweet-token/tests/harness/Cargo.toml`).
 - **What `fuzz_token` misses:** `fuzz_token` never requires a mutator to succeed (a 278-byte reject-all contract passes vacuously), comments out the unauthorized-mint check, and does not assert events or crafted non-Address inputs. Our harness (`legacy/tweet-token/tests/harness`) flags vacuous passes, runs 11 extra audit checks, and `legacy/tweet-token/tests/xaudit` runs 17 crafted-input adversarial checks.
-- **Do not use for real money:** This is a size experiment. Instance storage bounds holder/allowance count by the instance ledger entry size limit; `""(admin)` is unauthenticated one-shot (deploy and initialize atomically, or use Astra's 908B `compact.wasm` with deployer-bound `i(admin, salt)`); all five have run on testnet ([spec/16](16-testnet.md#the-tweet-sized-tokens), and [the posted one](16-testnet.md#the-posted-tweet-p30-core)), and none on mainnet.
+- **Do not use for real money:** This is a size experiment. The earlier builds keep every balance and approval in instance storage, so the size limit of that one ledger entry caps how many they can hold; `""(admin)` is unauthenticated one-shot (deploy and initialize atomically, or use Astra's 908B `compact.wasm` with deployer-bound `i(admin, salt)`); all five have run on testnet ([spec/16](16-testnet.md#the-tweet-sized-tokens), and [the posted one](16-testnet.md#the-posted-tweet-p30-core)), and none on mainnet.
 
 ## Reproduce
 

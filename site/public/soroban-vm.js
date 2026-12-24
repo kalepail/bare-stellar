@@ -757,17 +757,18 @@ export async function runInBrowserAudit(wasmBytes, expectEvents = false) {
     return true;
   });
 
+  const stored = (vm) => [0, 1, 2].map((kind) => [...vm.storage[kind].keys()].join('|')).join('/');
   for (const fn of ['approve', 'burn_from', 'transfer_from']) {
     await check(`${fn} rejects Bytes in an Address position without changing storage`, async () => {
       const vm = await fresh();
-      const before = [...vm.storage[2].keys()];
+      const before = stored(vm);
       const r = vm.call(fn, (v) => {
         const bad = v.bytes(new Uint8Array(32));
         if (fn === 'approve') return [v.addr('alice'), bad, v.i128(0n), v.u32(0)];
         if (fn === 'burn_from') return [v.addr('bob'), bad, v.i128(0n)];
         return [v.addr('bob'), bad, v.addr('alice'), v.i128(0n)];
       }, sig(vm, fn === 'approve' ? 'alice' : 'bob'));
-      return !r.ok && [...vm.storage[2].keys()].join('|') === before.join('|');
+      return !r.ok && stored(vm) === before;
     });
   }
 
