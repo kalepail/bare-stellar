@@ -17,8 +17,8 @@
     "packedBytes": 383,
     "weightedLength": 279,
     "wasmUrl": "./contracts/token.wasm",
-    "sourceUrl": "./contracts/token.wat",
-    "sourceFile": "token.wat",
+    "sourceUrl": "./contracts/published.wat",
+    "sourceFile": "published.wat",
     "importsCount": 14,
     "localsCount": 0
   }

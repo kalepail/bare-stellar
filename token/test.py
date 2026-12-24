@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """The token in token.wat, in Stellar's own contract host. Offline, about a minute. testnet.py does it for real.
 
-bytes     token.wat, tweet.txt and token.br are the same 676 bytes
+bytes     published.wat, tweet.txt and token.br are the same 676 bytes
 random    random calls, sensible and absurd, against a model in a few lines: what each one returns, and everything that is stored
 crafted   what somebody could pass that is not what it should be, and who has to agree
 changes   every byte is changed, one more and one less. Is it noticed? Seven that do the same are listed
 
 Needs wat2wasm, brotli, tests/hostcheck, and `npm install` in site/ for Base2048. SEED=N, ROUNDS=N. test.py NAME... runs only those.
 """
-import base64, concurrent.futures, os, random, re, subprocess, sys
+import base64, concurrent.futures, json, os, random, re, subprocess, sys
 
 os.chdir(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 DIR, HOST = "build/token-test" + "".join("-" + a for a in sys.argv[1:]), "tests/hostcheck/target/release/hostcheck"
@@ -130,7 +130,6 @@ def crafted(wasm="build/token.wasm"):
         for i in range(1, len(words)):
             for name, odd in [*ODD.items(), ("a muxed address", muxed(WHO[1]))]:
                 if (f, i, name) == ("transfer", 2, "a muxed address"): continue           # the only place for one
-                if (f, i) == ("approve", 2): continue                                     # it takes any spender, and nobody can ever be one that is no address
                 calls.append([*at, "agreed", *words[:i], odd, *words[i + 1:]]); names.append(f"{f} with {name} as argument {i}")
     # Without the agreement of whom it takes: `agreed` is left out, or somebody else sends it.
     for by, f in ("@9", "mint"), ("@9", "transfer"), ("@9", "approve"), ("@9", "burn"), ("@9", "transfer_from"), ("@9", "burn_from"), ("@7", "transfer_from"):
@@ -145,16 +144,29 @@ def crafted(wasm="build/token.wasm"):
     # And what has to work: a muxed receiver of either kind gets it on the address inside.
     got = host(wasm, [first[0], ["agreed", "transfer", WHO[0], muxed(WHO[1]), "i128:7"], ["agreed", "transfer", WHO[0], muxed(WHO[3]), "i128:9"]])
     if got[-1][1][0] != {WHO[0]: 984, WHO[1]: 7, WHO[3]: 9}: wrong.append(f"muxed: {got[-1]}")
-    return wrong, len(jobs) + 3
+    # A near-limit spender occupied 65,528 bytes of the published contract instance.
+    huge = host(wasm, [["@8", "agreed", "approve", WHO[1], "hex:" + "00" * 21704, "i128:0", "u32:0"]])
+    if len(huge) != 1 or huge[0][0] is not None or huge[0][1][1:] != ({}, {}, [("Bool(false)", f"Address({next(x for x, y in TEXT.items() if y == WHO[0])})")]):
+        wrong.append("approve accepted a 21,704-byte spender")
+    # A zero amount can reach the balance write with an arbitrary `from` value.
+    for f, tail in (("burn_from", []), ("transfer_from", [WHO[2]])):
+        huge_from = host(wasm, [["@8", "agreed", f, WHO[1], "hex:" + "00" * 65300, *tail, "i128:0"]])
+        if len(huge_from) != 1 or huge_from[0][0] is not None or huge_from[0][1][0]:
+            wrong.append(f"{f} accepted a 65,300-byte from")
+    return wrong, len(jobs) + 6
 
 
 def bytes_():
-    wasm = open("build/token.wasm", "rb").read()
+    wasm = open("build/token-published.wasm", "rb").read()
     js = "const{decode,encode}=require('base2048'),z=require('zlib'),t=require('fs').readFileSync(0,'utf8').trim(),b=Buffer.from(decode(t));if(encode(b)!==t)throw 1;process.stdout.write(z.brotliDecompressSync(b))"
     tweet = subprocess.run(["node", "-e", js], input=open("token/tweet.txt", "rb").read(), cwd="site", capture_output=True).stdout
-    small = subprocess.run(["brotli", "-q", "11", "-w", "16", "-c", "build/token.wasm"], capture_output=True).stdout
+    small = subprocess.run(["brotli", "-q", "11", "-w", "16", "-c", "build/token-published.wasm"], capture_output=True).stdout
+    safe = subprocess.run(["brotli", "-q", "11", "-w", "16", "-c", "build/token.wasm"], check=True, capture_output=True).stdout
+    measure = "const b=require('base2048'),t=require('twitter-text'),s=b.encode(require('fs').readFileSync(0));console.log(JSON.stringify(t.parseTweet(s)))"
+    post = json.loads(subprocess.run(["node", "-e", measure], input=safe, cwd="site", check=True, capture_output=True).stdout)
     print(f"  {len(wasm)} bytes, {len(small)} with Brotli, {len(open('token/tweet.txt').read().strip())} characters")
-    return tweet == wasm and small == open("token/token.br", "rb").read()
+    print(f"  revised: {len(open('build/token.wasm', 'rb').read())} bytes, {len(safe)} with Brotli, {post['weightedLength']}/280 weighted characters")
+    return tweet == wasm and small == open("token/token.br", "rb").read() and post["valid"] and post["weightedLength"] <= 280
 def random_():
     n, seed = int(os.environ.get("ROUNDS", 300)), int(os.environ.get("SEED", 1)) * 100000
     with concurrent.futures.ThreadPoolExecutor(8) as pool: wrong = [w for w in pool.map(lambda i: differs("build/token.wasm", seed + i), range(n)) if w]
@@ -171,6 +183,10 @@ def random_():
 def crafted_():
     wrong, n = crafted()
     print(f"  {n} crafted calls"); [print("  WRONG", w) for w in wrong[:10]]
+    published = host("build/token-published.wasm", [["@8", "agreed", "approve", WHO[1], "hex:" + "00" * 21704, "i128:0", "u32:0"]])
+    if len(published) != 1 or published[0][0] != "Void" or len(published[0][1][3]) != 3:
+        wrong.append("published attack no longer reproduces")
+    [print("  WRONG", w) for w in wrong[10:]]
     return not wrong
 def changes():
     code = open("build/token.wasm", "rb").read()
@@ -188,14 +204,15 @@ def changes():
     print(f"  {2 * len(code)} changes to the bytes, all noticed but {len(missed)}: {' '.join(f'{i}{d:+}' for i, d in missed)}")
     return set(missed) <= HARMLESS
 HARMLESS = { # these do the same
-    (303, -1), (565, 1), (614, -1),   # signed or not, for numbers that are never negative, or are refused later for being it
-    (461, -1), (640, 1),              # void and void, or 0 and 2: every way to put them together gives 2
-    (637, 1),                         # a sign gives storage type 3 instead of -1, and the host refuses both
-    (671, -1),                        # says it was made for protocol 29
+    (303, -1), (575, 1), (624, -1),   # signed or not, for numbers that are never negative, or are refused later for being it
+    (471, -1), (650, 1),              # void and void, or 0 and 2: every way to put them together gives 2
+    (647, 1),                         # a sign gives storage type 3 instead of -1, and the host refuses both
+    (681, -1),                        # says it was made for protocol 29
 }
 
 
 subprocess.run(["wat2wasm", "token/token.wat", "-o", "build/token.wasm"], check=True)
+subprocess.run(["wat2wasm", "token/published.wat", "-o", "build/token-published.wasm"], check=True)
 good = True
 for name, f in {"bytes": bytes_, "random": random_, "crafted": crafted_, "changes": changes}.items():
     if sys.argv[1:] and name not in sys.argv[1:]: continue

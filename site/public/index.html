@@ -49,6 +49,8 @@
           <p class="lede">
             These 279 characters unpack with standard Brotli into a complete <span class="nb">676-byte</span> Protocol 30 token for Stellar, written in plain WebAssembly text (<code>WAT</code>) and compiled with stock <code>wat2wasm</code>. It passes 20,000+ inputs on our Protocol 30 update to @NewbieBrian's token fuzzer.
           </p>
+          <p><strong>Security finding.</strong> The posted bytes accept malformed <code>approve</code> spenders and zero-amount <code>burn_from</code> sources that can fill contract storage. Even valid addresses can eventually fill the shared instance entry. This verifier preserves the posted bytes. <a href="https://github.com/kalepail/bare-stellar/blob/main/spec/15-tweet-token.md">Read the findings</a>.</p>
+          <p>The <a href="./contracts/revised.txt">revised 280-character contract</a> validates both malformed inputs. <a href="./contracts/revised.wat">Read its source</a>. It remains a size experiment and is unsuitable for unrestricted use.</p>
           <figure class="dare">
             <blockquote cite="https://x.com/tomerweller/status/1738312351345254746">
               <p>“Your next challenge is demonstrate a <span class="nb">tweet-sized</span> token implementation that passes @NewbieBrian's token fuzzer. Godspeed&nbsp;:)”</p>
@@ -307,7 +309,7 @@
           <section class="source" id="read" aria-labelledby="read-title">
             <div class="source-top">
               <div>
-                <h3 id="read-title">token.wat</h3>
+                <h3 id="read-title">published.wat</h3>
                 <p class="source-stats" id="source-stats">676 B · 14 host calls · 0 locals · Protocol 30</p>
               </div>
               <button type="button" class="btn btn-small" id="btn-source-copy">Copy source</button>
@@ -331,7 +333,7 @@
               <li style="--b:210"><span class="scale-label">Room in raw Base64</span><span class="scale-track"><i></i></span><span class="scale-num">210 B</span></li>
               <li class="is-over" style="--b:219"><span class="scale-label">Emptiest possible token (trap.wasm)</span><span class="scale-track"><i></i></span><span class="scale-num"><small>9 B over</small> 219 B</span></li>
               <li class="is-gap" style="--b:385"><span class="scale-label">Room in Base2048</span><span class="scale-track"><i></i></span><span class="scale-num">385 B</span></li>
-              <li class="is-fit" style="--b:383"><span class="scale-label">token.wat, Protocol 30 in plain WAT</span><span class="scale-track"><i></i></span><span class="scale-num"><small>2 B to spare</small> 383 B</span></li>
+              <li class="is-fit" style="--b:383"><span class="scale-label">published.wat, Protocol 30 in plain WAT</span><span class="scale-track"><i></i></span><span class="scale-num"><small>2 B to spare</small> 383 B</span></li>
             </ul>
           </div>
         </div>
@@ -346,7 +348,7 @@
           <article class="finding finding-wat">
             <span class="burst" aria-hidden="true"><span>279<small>ch</small></span></span>
             <h3>Plain WAT on Protocol 30</h3>
-            <p>Compile <code>token.wat</code> with stock <code>wat2wasm</code>—no custom compiler, no optimizer pass—and you get the exact same 676 bytes.</p>
+            <p>Compile <code>published.wat</code> with stock <code>wat2wasm</code>—no custom compiler, no optimizer pass—and you get the exact same 676 bytes.</p>
             <p>A constructor names the admin once, at deploy <span class="nb">(CAP-58).</span> Transfers accept muxed addresses <span class="nb">(CAP-67 / CAP-84).</span> Both are tested in <a href="https://github.com/brson/soroban-token-fuzzer/pull/16" target="_blank" rel="noopener">fuzzer PR&nbsp;#16</a>.</p>
           </article>
         </div>
@@ -372,7 +374,7 @@
             <li>
               <h3>Declaration order is the layout</h3>
               <code class="trick-code">(export "approve" (func $approve))</code>
-              <p>Types, imports, functions, and exports are ordered directly in <code>token.wat</code> for the smallest Brotli stream. Stock <code>wat2wasm</code> emits the final 676 bytes directly—no optimizer pass.</p>
+              <p>Types, imports, functions, and exports are ordered directly in <code>published.wat</code> for the smallest Brotli stream. Stock <code>wat2wasm</code> emits the final 676 bytes directly—no optimizer pass.</p>
             </li>
           </ul>
         </section>

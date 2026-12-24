@@ -397,3 +397,7 @@ In brackets: which account of the test created it.
 | burn | worked | 5,216 | [6421527](https://stellar.expert/explorer/testnet/tx/56c176066d8ae8f6b9a30afb3ed3506e5a9e7f206d76bcf0f9bdcccc9862dcc8) |
 | transfer_from after that minute | refused | 5,641 | [6421531](https://stellar.expert/explorer/testnet/tx/8571ae4b58e2d124f03500c4fd960e00240d827d5b81a32af80e1da35f8fbb4e) |
 | approve until a ledger that is over | refused | 5,450 | [6421533](https://stellar.expert/explorer/testnet/tx/a7d2d4cd979e46f0b9b9044353149c2ed38f7eb68c3eac0f8d383f7487316e0f) |
+
+## Revised 280-character token
+
+`token/build.sh && python3 token/testnet.py`, 2026-12-24. The 686-byte revision with Address checks for the `approve` spender and `burn_from` source was deployed as [CCDLQKI6VGGHJ5WSX56JSB5S64KG4FECV4WKDPN36FJDEMJ3YSADWIXG](https://stellar.expert/explorer/testnet/contract/CCDLQKI6VGGHJ5WSX56JSB5S64KG4FECV4WKDPN36FJDEMJ3YSADWIXG). Its WASM SHA-256 was `d9f8a9e95956dec1081e87e19f018d650dfbfb4d2f5c7dc6cafe365878861474`, matching the build and website artifacts. The client proved 19 testnet transactions, including expected rejections. Final balances were admin 670, holder 265, spender 40, token 10, and thief 0. The malformed large-input regressions were run in the local Protocol 30 host, not submitted to testnet.

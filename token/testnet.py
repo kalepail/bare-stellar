@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""The token for real, on Stellar's testnet: unpacked from the text of the tweet, and used. About three minutes.
+"""The revised token for real, on Stellar's testnet. About three minutes.
 
-Needs token/build.sh and `npm install` in site/. Four new accounts, which friendbot gives money. The client proves what came of each call.
+Needs token/build.sh. Four new accounts, which friendbot gives money. The client proves what came of each call.
 What everybody has at the end is asked of Stellar's own servers, which this project does not otherwise trust or need.
 """
 import base64, concurrent.futures, json, os, re, subprocess, sys, time, urllib.request
@@ -30,8 +30,8 @@ def token(what, *a, works=True, sends=1):
 def raw(strkey): return base64.b32decode(strkey)[1:33]
 def n4(n): return n.to_bytes(4, "big")
 
-WASM, unpack = f"{DIR}/token.wasm", "const{decode}=require('base2048'),z=require('zlib');process.stdout.write(z.brotliDecompressSync(Buffer.from(decode(require('fs').readFileSync(0,'utf8').trim()))))"
-open(WASM, "wb").write(subprocess.run(["node", "-e", unpack], input=open("token/tweet.txt", "rb").read(), cwd="site", capture_output=True, check=True).stdout)
+WASM = f"{DIR}/token.wasm"
+subprocess.run(["wat2wasm", "token/token.wat", "-o", WASM], check=True)
 key = {r: f"{DIR}/{r}" for r in ("admin", "holder", "spender", "thief")}
 who = {r: subprocess.run([TOKEN, "keygen", k], capture_output=True, text=True, check=True).stdout.strip() for r, k in key.items()}
 with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(lambda a: http(f"https://friendbot.stellar.org/?addr={a}"), who.values()))

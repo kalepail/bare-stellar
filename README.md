@@ -20,11 +20,13 @@ Every command that sends something says what came of it, proven, about 12 second
 | | |
 |---|---|
 | [`pq/`](pq/) | the wallet: [contract](pq/pq.wat), [client](pq/pq.c), and what attacks both |
-| [`token/`](token/) | a whole token in [one tweet](https://x.com/kalepail/status/2136113908167365118): 676 bytes, 279 characters |
+| [`token/`](token/) | the [published token](https://x.com/kalepail/status/2136113908167365118), 676 bytes in 279 characters, and a revised 280-character version that checks the `approve` spender and `burn_from` source |
 | [`src/`](src/) | what every client needs and what is expensive to get right. Each contract gets a client of its own on top of it, and nothing generic |
 | [`wallet/`](wallet/), [`site/`](site/) | the web pages of the two |
 | [`spec/`](spec/) | the research: each protocol rule with its source line, and whether it was run or only read |
 | [`legacy/`](legacy/) | what was here before: a hash-based wallet, two contract languages and their compilers, and a client for everything |
+
+The posted token is a size experiment with an [oversized-storage finding](spec/15-tweet-token.md#oversized-storage-finding-december-2026). Its balances and allowances share one bounded instance entry, so it is unsuitable for unrestricted use. The site preserves the posted bytes for verification.
 
 ## The wallet
 
@@ -107,7 +109,7 @@ python3 pq/test.py                                     # the wallet in the real 
 python3 pq/testnet.py                                  # live
 python3 pq/archival.py                                 # a private network, the real Stellar Core, where everything expires: does renew bring it back?
 python3 token/test.py                                  # the token against a model, crafted calls, and every byte changed
-token/build.sh && python3 token/testnet.py             # live, from the text of the tweet
+token/build.sh && python3 token/testnet.py             # live, using the revised token
 python3 tests/mldsa.py                                    # ML-DSA against NIST's and Wycheproof's vectors, and OpenSSL
 python3 tests/ledgers.py                               # the newest real ledgers of both networks, the decoder against zstd, and what worker.js finds
 python3 tests/timing.py                                # whether the time that signing takes depends on the key
@@ -120,7 +122,7 @@ tests/hostcheck/probes/run.sh                          # the evidence behind spe
 They need clang, Python, Node, OpenSSL, `wat2wasm` (wabt), `brotli` and `zstd`. Beyond that:
 
 - `pq/test.py` and `token/test.py` need `tests/hostcheck`.
-- `token/test.py` and `token/testnet.py` need `(cd site && npm ci)`, for Base2048.
+- `token/test.py` needs `(cd site && npm ci)`, for Base2048.
 - `tests/ledgers.py` needs `wallet/build.sh` for its last part.
 - `pq/archival.py`, `tests/linux.sh` and `tests/timing.py` need Apple's `container`, or Docker with `RUN` set as they say.
 

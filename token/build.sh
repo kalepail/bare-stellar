@@ -1,5 +1,5 @@
 #!/bin/sh
-# build/token.wasm, which is what the tweet unpacks to, and build/token, the client that testnet.py uses.
+# build/token.wasm is the revised contract; build/token is the client that testnet.py uses.
 set -eu
 cd "$(dirname "$0")/.."
 mkdir -p build
