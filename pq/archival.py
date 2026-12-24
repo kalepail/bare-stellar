@@ -129,7 +129,7 @@ def start():
     change("pq/pq.c", (r"static const holder MADE_THE_MAKER = \{.*?\}\};", f"static const holder MADE_THE_MAKER = {{false, {key_of(root)}}};"),
            # reading an entry costs 59,052 instructions on a new network, and 331 where validators voted for it
            *[(rf"{n} = \d+", f"{n} = {w}") for n, w in (("PAY_WORK", 6000000), ("FUND_WORK", 2000000), ("MAKE_WORK", 2000000))],
-           (r"argc != words && argc != words \+ 1\)", 'argc != words && argc != words + 1 && !str_eq(cmd, "create-xlm"))'),
+           (r'    \{"maker", ', '    {"create-xlm", "KEYFILE", 1, false, ""},\n    {"maker", '),
            (r"    wallet_of\(&m, net, &owner\);\n    const holder me", XLM_CONTRACT + "    wallet_of(&m, net, &owner);\n    const holder me"))
     r = run("clang", *FLAGS, "-DPROOF_MS=0", "-o", DIR + "/bin", DIR + "/pq/pq.c")   # nobody publishes these ledgers. The entries themselves tell
     assert r.returncode == 0, r.stderr

@@ -308,7 +308,7 @@ static void send_from_wallet(receipt *r) {
         check(S.thief == AT_ONCE || is_final(&C.seen, LAST), "because it looks until the permission has expired");
     }
 }
-// The whole command, as somebody would type it: it says success only if it was, and a second time it sends nothing.
+// The whole command, as somebody would type it: it says success only if it was, says so if it cannot know, and a second time it sends nothing.
 static bool says(const char *text, const char *what) { for (; *text; text++) if (str_starts(text, what)) return true; return false; }
 static void whole(void) {
     static wallet m; static payment x; static char text[4096];
@@ -324,17 +324,18 @@ static void whole(void) {
     sys_close(l); pipe(out);
     if (!(child = fork())) {
         dup2(out[1], 1);
-        if (!deliver("sent", &k, fund ? null : &x.by, fund ? tx_fund : tx_pay_from, &x)) sys_exit(3);
+        if (!deliver(null, &k, fund ? null : &x.by, fund ? tx_fund : tx_pay_from, &x)) sys_exit(3);
         if (!good) sys_exit(4);                                                // it should have stopped there, and not only the second time
         copy(first, TX.hash, 32);
-        if (deliver("again", &k, fund ? null : &x.by, fund ? tx_fund : tx_pay_from, &x)) sys_exit(5);
+        if (deliver(null, &k, fund ? null : &x.by, fund ? tx_fund : tx_pay_from, &x)) sys_exit(5);
+        if (unproven == worked) sys_exit(7);                                   // pq exits with 0 only if it is proven
         sys_exit(equal(first, TX.hash, 32) ? 0 : 6);
     }
     sys_close(out[1]);
     for (i64 n = 0, got; (got = sys_read(out[0], text + n, (usize)(sizeof text - 1 - (usize)n))) > 0; ) n += got;
     waitpid(child, &status, 0); status = status >> 8 & 255;
     if (server) { kill(server, 9); waitpid(server, null, 0); }
-    check(status == (good ? 0 : 1), good ? "sends it once, and not again" : "does not call it done");
+    check(status == (good ? 0 : S.then_different || S.thief > NOBODY ? UNSURE : 1), good ? "sends it once, and not again" : "does not call it done");
     check(says(text, "succeeded") == worked && says(text, "failed") == (S.store == FAILED), "says what came of it if that is proven, and only then");
 }
 static void run(void) {

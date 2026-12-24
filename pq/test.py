@@ -220,6 +220,8 @@ MUTANTS = [ # what is broken, the file, what is there, what takes its place
     ("deliver: waits although it worked", "src/run.c", "if (say(known, &t)) return !before;", "say(known, &t);"),
     ("deliver: asks the store once", "src/run.c", "if (s == RESULT_OK || now_ms() - began >= PROOF_MS) return s;", "return s;"),
     ("a failure is a success", "src/run.c", "return !r->code;", "return true;"),
+    ("deliver: not proven counts as done", "src/run.c", "    unproven = true;\n", ""),
+    ("deliver: may still be included counts as over", "src/run.c", "stop(UNSURE, problem);", "die(problem);"),
     ("the header can be any", "src/store.c", "if (!equal(h, header_hash, 32)) return RESULT_BAD;", ""),
     ("the results can be any", "src/store.c", "r.bad || !equal(h, want, 32) ?", "r.bad ?"),
     ("the events can be any", "src/store.c", "if (!equal(h, t.success_hash, 32)) return false;", ""),
@@ -230,7 +232,7 @@ MUTANTS = [ # what is broken, the file, what is there, what takes its place
     ("the file can be another ledger's", "src/store.c", "r_u32(&r) != ledger || r_u32(&r) != ledger ||", "!r_u32(&r) || !r_u32(&r) ||"),
     ("deliver: does not wait for the end", "src/run.c", "bool saw = outlast(&LINE, by, &r);", "bool saw = true;"),
     ("deliver: a thief later is not told", "src/run.c", "        if (r.elsewhere) by_somebody_else(r.elsewhere);\n        if (!saw)", "        if (!saw)"),
-    ("deliver: not having seen is not told", "src/run.c", 'if (!saw) die("', 'if (false) die("'),
+    ("deliver: not having seen is not told", "src/run.c", 'if (!saw) stop(', 'if (false) stop('),
 ]
 def mutant(a):
     i, (what, file, old, new) = a

@@ -59,9 +59,9 @@ ENTRY {
     if (!takes) {
         x.at.is_contract = true; contract_id(x.at.key, net, &me, (const u8[32]){0});
         x.argc = 1; w_holder(&x.args, &me);
-        deliver("code", &k, null, tx_code, &x); deliver("token", &k, null, tx_create, &x);
+        deliver("the code", &k, null, tx_code, &x); deliver("the token", &k, null, tx_create, &x);
         print("token "); print_key(STRKEY_CONTRACT, x.at.key); print("\n");
-        return 0;
+        return unproven ? UNSURE : 0;
     }
     if (!strkey_decode(x.at.key, STRKEY_CONTRACT, argv[3])) die("CONTRACT is not valid");
     x.function = cmd; x.agree = true; x.argc = (u32)str_len(takes);
@@ -72,5 +72,6 @@ ENTRY {
         if (takes[i] == 'n') { w_u32(&x.args, SCV_I128); w_u64(&x.args, 0); w_u64(&x.args, n); }
         else { if (n >> 32) die("that is no ledger"); w_u32(&x.args, SCV_U32); w_u32(&x.args, (u32)n); }
     }
-    return !deliver(cmd, &k, null, tx_call, &x);
+    const bool sent = deliver(null, &k, null, tx_call, &x);
+    return unproven ? UNSURE : !sent;
 }

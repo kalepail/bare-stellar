@@ -80,7 +80,7 @@ with concurrent.futures.ThreadPoolExecutor(8) as pool:
 ledgers = [int(r[1][0]) for r in rows]
 for k in A, B:                                                                  # the wallets are new, so all they have must have come in these ledgers
     r = subprocess.run([PQ, "moved", wallet[k], str(min(ledgers)), str(max(ledgers))], capture_output=True, text=True)
-    lines = re.findall(r"^(received|sent) (\d+) (?:from|to) [GC][A-Z2-7]{55} \w{64}$", r.stdout, re.M)
+    lines = re.findall(r"^(received|sent) (\d+) stroops (?:from|to) [GC][A-Z2-7]{55} in transaction \w{64}$", r.stdout, re.M)
     left = sum(int(n) if way == "received" else -int(n) for way, n in lines)
     whole = r.stdout.count("that is all of ledger") == max(ledgers) - min(ledgers) + 1
     check(f"proven: all {len(lines)} transfers of {k[-1]}'s wallet add up", not r.returncode and whole and left == has(wallet[k]), f"{left}\n{r.stdout[-300:]}{r.stderr}")

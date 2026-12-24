@@ -150,53 +150,68 @@ static bool tx_keep(transaction *t, const u8 network[32], const tx_params *p, co
 }
 
 #ifndef TESTING
+static const struct { const char *name, *takes; int words; bool owner; const char *about; } COMMANDS[] = {
+    {"keygen", "KEYFILE", 1, false, "make a key, in a new file"},
+    {"address", "KEYFILE", 1, false, "the account that pays the fees, and the wallet. Money can arrive before the wallet exists"},
+    {"wallet", "KEYFILE", 1, true, "create it"},
+    {"fund", "KEYFILE STROOPS", 2, true, "from the account to the wallet"},
+    {"pay", "KEYFILE ADDRESS STROOPS", 3, true, "from the wallet to an account or a contract"},
+    {"renew", "KEYFILE DAYS", 2, true, "keep the wallet for 1 to 180 days from now, or bring it back"},
+    {"result", "LEDGER HEADER-HASH TX-HASH", 3, false, "prove what came of a transaction. The command that sent it said what to put here"},
+    {"moved", "ADDRESS FIRST LAST", 3, false, "prove what was paid to and from an address in the ledgers of the last minutes"},
+    {"maker", "KEYFILE", 1, false, "once for each network, before any wallet"},
+};
+static void usage(usize i) {
+    const usize used = str_len(COMMANDS[i].takes) + (COMMANDS[i].owner ? 8 : 0);
+    print("pq "); print(COMMANDS[i].name); print(&"        "[str_len(COMMANDS[i].name)]); print(COMMANDS[i].takes); print(COMMANDS[i].owner ? " [OWNER]" : "");
+    print(&"                                 "[used]); print(COMMANDS[i].about); print("\n");
+}
+static int help(const char *cmd) {
+    if (*cmd) { print("there is no command "); print(cmd); print("\n\n"); }
+    print("pq: a wallet on Stellar's testnet that obeys one ML-DSA-65 key and stores nothing\n\n");
+    for (usize i = 0; i < countof(COMMANDS); i++) { print("  "); usage(i); }
+    print("\nOWNER is another key file, whose wallet it is. Then KEYFILE only sends and pays the fee.\n"
+          "10,000,000 stroops are 1 XLM.\n"
+          "Repeating a command within 30 seconds of its last try never does it twice. Later it is a new one.\n"
+          "It ends with 0 if all worked, 1 if not, 2 if it was not understood, and 3 if that is not known: look before you repeat it.\n");
+    return 2;
+}
 ENTRY {
     static wallet m; static payment x;
     const char *cmd = argc > 1 ? argv[1] : "";
     u8 net[32];
     u64 n = 0;
     keypair payer, owner;
-    if (str_eq(cmd, "result") && argc == 5) return result(argv[2], argv[3], argv[4]);
-    if (str_eq(cmd, "moved") && argc == 5) return moved(argv[2], argv[3], argv[4]);
-    const int words = str_eq(cmd, "pay") ? 5 : str_eq(cmd, "fund") || str_eq(cmd, "renew") ? 4 : str_eq(cmd, "keygen") || str_eq(cmd, "address") || str_eq(cmd, "wallet") || str_eq(cmd, "maker") ? 3 : 99;
-    if (argc != words && argc != words + 1) {
-        print("pq: a wallet on Stellar's testnet that obeys one ML-DSA-65 key and stores nothing\n\n"
-              "  pq keygen  KEYFILE\n"
-              "  pq address KEYFILE                    the account that pays the fees, and the wallet. Money can arrive before the wallet exists\n"
-              "  pq wallet  KEYFILE [OWNER]            create it\n"
-              "  pq fund    KEYFILE STROOPS [OWNER]    from the account to the wallet\n"
-              "  pq pay     KEYFILE ADDRESS STROOPS [OWNER]   from the wallet to an account or a contract\n"
-              "  pq renew   KEYFILE DAYS [OWNER]       keep the wallet for 1 to 180 days from now, or bring it back\n"
-              "  pq result  LEDGER HEADER-HASH TX-HASH prove what happened, if a command was cut short. It said what to put here\n"
-              "  pq moved   ADDRESS FIRST LAST         prove what was paid to and from an address in the ledgers of the last minutes\n"
-              "  pq maker   KEYFILE                    once for each network, before any wallet\n\n"
-              "OWNER is another key file, whose wallet it is. Then KEYFILE only sends and pays the fee.\n"
-              "Repeating a command within 30 seconds of its last try never does it twice. Later it is a new one.\n");
-        return 2;
-    }
+    usize i = 0;
+    while (i < countof(COMMANDS) && !str_eq(cmd, COMMANDS[i].name)) i++;
+    if (i == countof(COMMANDS)) return help(cmd);
+    const int words = 2 + COMMANDS[i].words;
+    if (argc != words && !(COMMANDS[i].owner && argc == words + 1)) { print("it is "); usage(i); return 2; }
+    if (str_eq(cmd, "result")) return result(argv[2], argv[3], argv[4]);
+    if (str_eq(cmd, "moved")) return moved(argv[2], argv[3], argv[4]);
     if (str_eq(cmd, "keygen")) new_key(&payer, argv[2]); else load_key(&payer, argv[2]);
     if (argc > words) load_key(&owner, argv[words]); else owner = payer;
     network_id(net, ON->passphrase);
     wallet_of(&m, net, &owner);
     const holder me = account_of(payer.pub);
     if (str_eq(cmd, "keygen") || str_eq(cmd, "address")) { print("account "); print_key(STRKEY_ACCOUNT, payer.pub); }
-    else if (str_eq(cmd, "wallet")) deliver("wallet", &payer, null, tx_make, &m);
+    else if (str_eq(cmd, "wallet")) deliver(null, &payer, null, tx_make, &m);
     else if (str_eq(cmd, "maker")) {
         if (!equal(payer.pub, MADE_THE_MAKER.key, 32)) die("only the account whose address is in this program can do that");
-        deliver("code", &payer, null, tx_code, null); deliver("maker", &payer, null, tx_maker, &m);
+        deliver("the code", &payer, null, tx_code, null); deliver("the maker", &payer, null, tx_maker, &m);
     } else if (str_eq(cmd, "renew")) {
         static renewal k;
         if (!parse_u64(&n, argv[3]) || !n || n > 180) die("DAYS is 1 to 180, which is as long as the network allows");
         payment_of(&x, net, &m, &me, &m.at, 1); k.m = &m; copy(k.xlm, x.xlm, 32);
-        deliver("restored", &payer, null, tx_keep, &k); k.days = (u32)n; deliver("extended", &payer, null, tx_keep, &k);
+        deliver("bringing it back", &payer, null, tx_keep, &k); k.days = (u32)n; deliver("extending it", &payer, null, tx_keep, &k);
     } else {
         const bool pay = words == 5;
         holder to = m.at;
         if (pay) { to.is_contract = argv[3][0] == 'C'; if (!strkey_decode(to.key, to.is_contract ? STRKEY_CONTRACT : STRKEY_ACCOUNT, argv[3])) die("that address is not valid"); }
         if (!parse_u64(&n, argv[words - 1]) || n >> 63 || !payment_of(&x, net, &m, pay ? &m.at : &me, &to, (i64)n)) die("STROOPS is a number above 0, and the wallet cannot pay itself");
-        if (!deliver(pay ? "paid" : "funded", &payer, pay ? &x.by : null, pay ? tx_pay_from : tx_fund, &x)) { print("nothing new was sent. To do it once more on purpose, wait about a minute\n"); return 1; }
+        if (!deliver(null, &payer, pay ? &x.by : null, pay ? tx_pay_from : tx_fund, &x)) { print("nothing new was sent. To do it once more on purpose, wait about a minute\n"); return unproven ? UNSURE : 1; }
     }
     print("\nwallet  "); print_key(STRKEY_CONTRACT, m.at.key); print("\n");
-    return 0;
+    return unproven ? UNSURE : 0;
 }
 #endif

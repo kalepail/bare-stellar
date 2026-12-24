@@ -161,7 +161,8 @@ static void print_hex(const void *p, usize n) {
         b += k; n -= k;
     }
 }
-static _Noreturn void die(const char *why) { put_all(2, "error: ", 7); put_all(2, why, str_len(why)); put_all(2, "\n", 1); sys_exit(1); }
+static _Noreturn void stop(int code, const char *why) { put_all(2, "error: ", 7); put_all(2, why, str_len(why)); put_all(2, "\n", 1); sys_exit(code); }
+static _Noreturn void die(const char *why) { stop(1, why); }
 
 static i64 read_file(const char *path, u8 *buf, usize cap) { // whole file, or -1 if missing or larger than cap
     int fd = sys_open_read(path);

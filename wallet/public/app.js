@@ -5,27 +5,27 @@ const LEDGER_MS = 5000;
 
 // ---- the program -------------------------------------------------------------------------------
 
-const program = new Worker('run.js', { type: 'module' }), running = new Map();
-let runs = 0, log = '';
+const program = new Worker('run.js', { type: 'module' }), running = new Map(), log = []; // log: what each command said, by its number
+const working = new Set(); // items whose own command is still proving what came of them
 program.onmessage = ({ data: { id, said, code, disk } }) => {
   const r = running.get(id);
   if (said === undefined) { running.delete(id); return r.done({ code, disk, said: r.said }); }
-  r.said += said; log += said;
-  $('log').textContent = log;
+  r.said += said; log[id] += said;
+  $('log').textContent = log.join('\n');
   r.hear?.(r.said);
 };
 // Runs a command to its end. hear gets everything it has said so far, whenever it says more.
 const pq = (args, disk, hear) => new Promise(done => {
-  log += `${log && '\n'}$ pq ${args.join(' ')}\n`;
-  running.set(++runs, { said: '', done, hear });
-  program.postMessage({ id: runs, args, disk });
+  const id = log.push(`$ pq ${args.join(' ')}\n`) - 1;
+  running.set(id, { said: '', done, hear });
+  program.postMessage({ id, args, disk });
 });
 const keyFile = secret => ({ key: new TextEncoder().encode(secret + '\n') });
 const last = (said, pattern) => [...said.matchAll(pattern)].at(-1);
 // What became of the last transaction that a command sent. until: the last ledger it can be in.
 function outcome(said) {
-  const [, hash, until] = last(said, /^sending ([0-9a-f]{64}), good until ledger (\d+)\n/gm) ?? [], ledger = last(said, /(?:: |already sent, )in ledger (\d+)/g)?.[1];
-  const check = last(said, /: result \d+ ([0-9a-f]{64}) ([0-9a-f]{64})/g);
+  const [, hash, until] = last(said, /^sending ([0-9a-f]{64}), good until ledger (\d+)\n/gm) ?? [], ledger = last(said, /included in ledger (\d+)/g)?.[1];
+  const check = last(said, /: pq result \d+ ([0-9a-f]{64}) ([0-9a-f]{64})/g);
   return { ...hash && { hash, until: +until }, ...ledger && { ledger: +ledger }, ...check && { header: check[1], hash: check[2] } };
 }
 const proven = said => /^succeeded,/m.test(said) ? 'confirmed' : /^failed,/m.test(said) ? 'failed' : null;
@@ -50,7 +50,7 @@ const balance = w => BigInt(w.read.stroops) + total(w.items.filter(x => counts(x
 function take(w, said, last) {
   let lines = [];
   for (const text of said.split('\n')) {
-    const line = text.match(/^(received|sent) (\d+) (?:from|to) (\S+) ([0-9a-f]{64})$/), end = text.match(/^that is all of ledger (\d+)$/);
+    const line = text.match(/^(received|sent) (\d+) stroops (?:from|to) (\S+) in transaction ([0-9a-f]{64})$/), end = text.match(/^that is all of ledger (\d+)$/);
     if (line) lines.push(line);
     if (!end) continue;
     for (const [i, [, kind, n, who, hash]] of lines.entries()) {
@@ -152,6 +152,7 @@ const setup = () => navigator.locks.request(NAME, async () => { // one browser t
   try {
     await Promise.all(['payer', 'address'].filter(who => !load().funded[who]).map(fund));
   } catch { return failed('The test faucet isn’t answering. Try again in a minute.'); }
+  working.add(2);
   const made = await new Promise(done => pq(['wallet', 'key'], keyFile(load().secret), said => {
     const now = outcome(said);
     if (now.hash) change(w => { w.tried ??= now.hash; });
@@ -159,7 +160,7 @@ const setup = () => navigator.locks.request(NAME, async () => { // one browser t
     if (!load().made) change(w => { w.made = true; w.items.unshift({ id: 2, kind: 'made', at: Date.now(), state: 'sent', ...now }); });
     became(2, proven(said));
     done(true);
-  }).then(() => done(false)));
+  }).then(() => { working.delete(2); done(false); }));
   if (!made) return failed(unreachable);
   scrollTo(0, 0);
   function failed(why) { $('setup-error').textContent = why; $('again').hidden = false; show(); }
@@ -236,7 +237,6 @@ function became(id, state) {
   save(w);
 }
 // Resolves when it is in a ledger, or never will be. The program goes on until it has proven what came of it.
-const working = new Set();
 const pay = (to, n) => new Promise(done => {
   const id = Date.now(), { secret } = load();
   const set = fields => change(w => { const x = w.items.find(x => x.id === id); if (x && x.state !== 'confirmed') Object.assign(x, fields); });
@@ -246,7 +246,7 @@ const pay = (to, n) => new Promise(done => {
   change(w => w.items.unshift({ id, kind: 'sent', to, amount: String(-n), at: id, state: 'sending' }));
   pq(['pay', 'key', to, String(n)], keyFile(secret), said => {
     const now = outcome(said);
-    if (/the same was already sent/.test(said)) return drop('You sent exactly this a moment ago, so it wasn’t sent again. To repeat it, wait about a minute.');
+    if (/the same was already included/.test(said)) return drop('You sent exactly this a moment ago, so it wasn’t sent again. To repeat it, wait about a minute.');
     if (now.hash && !ledger) { set(now); if (sending) { sending = 'Sending…'; label(); } } // kept before it is sent
     if (now.ledger && !ledger) {
       ledger = now.ledger;
@@ -256,9 +256,9 @@ const pay = (to, n) => new Promise(done => {
     became(id, proven(said));
   }).then(({ code, said }) => {
     working.delete(id);
-    if (outcome(said).header || /the same was already sent/.test(said)) return;
+    if (outcome(said).header || /the same was already included/.test(said)) return;
     if (!outcome(said).hash) drop(`${unreachable} Nothing was sent.`);
-    else if (!ledger && code > 0 && !/may still be included|somebody else/.test(said)) drop('Stellar’s test network didn’t take the payment. Nothing was sent, so you can try again.');
+    else if (!ledger && code === 1) drop('Stellar’s test network didn’t take the payment. Nothing was sent, so you can try again.');
     else { set({ state: 'lost' }); done({ ok: true, text: 'The connection broke while sending. Activity will show whether it went through.' }); }
   });
 });

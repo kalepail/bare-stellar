@@ -15,7 +15,7 @@ build/pq pay     keys/me G... 1000000                  # pay any account or cont
 build/pq renew   keys/me 30                            # everything the wallet needs, for 30 more days, or bring it back
 ```
 
-Every command that sends something says what came of it, proven, about 12 seconds after sending.
+Every command that sends something says what came of it, proven, about 12 seconds after sending. It ends with 0 if all worked, 1 if not, and 3 if that is not known: then look before you repeat it.
 
 | | |
 |---|---|
