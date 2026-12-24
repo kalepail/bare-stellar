@@ -1,6 +1,6 @@
 # bare-stellar
 
-The smallest usable post-quantum wallet on Stellar, from raw bytes: a contract of **209 bytes** and a client that talks to validators directly. No RPC, no Horizon, no SDK, no libraries, no C standard library.
+A post-quantum wallet on Stellar, from raw bytes: a contract of **209 bytes** and a client that talks to validators directly. No RPC, no Horizon, no SDK, no libraries, no C standard library.
 
 It runs on testnet, also [from a web page](https://wallet.stellar.buzz).
 
