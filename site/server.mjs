@@ -9,7 +9,6 @@ import os from 'node:os';
 import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import worker from './worker.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(__dirname, '..');
@@ -102,11 +101,6 @@ function runCommand(cmd, args, opts = {}) {
 const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
-
-    if (req.method === 'GET' && url.pathname === '/api/tweet') {
-      const answer = await worker.fetch(new Request(url), {}); // as on the public site
-      return sendJson(res, answer.status, await answer.json());
-    }
 
     if (req.method === 'GET' && url.pathname === '/api/status') {
       const tools = getToolPaths();

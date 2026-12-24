@@ -20,12 +20,8 @@ const PUB_CONTRACTS = path.join(PUBLIC, 'contracts');
 const sha256 = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
 
 fs.mkdirSync(PUB_CONTRACTS, { recursive: true });
-const COPIED = ['token.wat', 'token.wasm', 'token.br', 'tweet.txt', 'published.wat', 'published.wasm', 'published.br', 'published.txt', 'revised.wat', 'revised.wasm', 'revised.br', 'revised.txt'];
-fs.copyFileSync(path.join(REPO, 'token', 'published.wat'), path.join(PUB_CONTRACTS, 'published.wat'));
-fs.copyFileSync(path.join(REPO, 'token', 'token.br'), path.join(PUB_CONTRACTS, 'published.br'));
-fs.copyFileSync(path.join(REPO, 'token', 'tweet.txt'), path.join(PUB_CONTRACTS, 'published.txt'));
+const COPIED = ['token.wat', 'token.wasm', 'token.br', 'tweet.txt', 'revised.wat', 'revised.wasm', 'revised.br', 'revised.txt'];
 fs.copyFileSync(path.join(REPO, 'token', 'token.wat'), path.join(PUB_CONTRACTS, 'revised.wat'));
-execFileSync('wat2wasm', [path.join(REPO, 'token', 'published.wat'), '-o', path.join(PUB_CONTRACTS, 'published.wasm')]);
 execFileSync('wat2wasm', [path.join(REPO, 'token', 'token.wat'), '-o', path.join(PUB_CONTRACTS, 'revised.wasm')]);
 const revisedWasm = fs.readFileSync(path.join(PUB_CONTRACTS, 'revised.wasm'));
 const revisedPacked = zlib.brotliCompressSync(revisedWasm, { params: {
@@ -44,12 +40,6 @@ for (const existing of fs.readdirSync(PUB_CONTRACTS)) {
   if (!COPIED.includes(existing)) fs.unlinkSync(path.join(PUB_CONTRACTS, existing));
 }
 
-const tweet = fs.readFileSync(path.join(PUB_CONTRACTS, 'published.txt'), 'utf8').trim();
-const wasm = fs.readFileSync(path.join(PUB_CONTRACTS, 'published.wasm'));
-const packed = fs.readFileSync(path.join(PUB_CONTRACTS, 'published.br'));
-
-if (!zlib.brotliDecompressSync(packed).equals(wasm)) throw new Error('published.wat is not what was posted');
-if (!Buffer.from(decodeBase2048(tweet)).equals(packed) || !twitterText.parseTweet(tweet).valid) throw new Error('posted text does not match the packed token');
 if (!Buffer.from(decodeBase2048(revisedText)).equals(revisedPacked) || !zlib.brotliDecompressSync(revisedPacked).equals(revisedWasm)) throw new Error('revised token does not round-trip');
 if (!fs.readFileSync(path.join(PUB_CONTRACTS, 'token.wasm')).equals(revisedWasm) || fs.readFileSync(path.join(PUB_CONTRACTS, 'tweet.txt'), 'utf8') !== revisedText) throw new Error('default contract aliases do not match the revision');
 
@@ -62,14 +52,8 @@ const manifest = {
     protocol: 30,
     hasEvents: false,
     tweet: revisedText,
-    publishedTweet: tweet,
     tweetUrl: 'https://x.com/kalepail/status/2136113908167365118',
-    tweetId: '2136113908167365118',
-    tweetAuthor: 'Tyler van der Hoeven',
-    tweetHandle: '@kalepail',
-    tweetDate: 'December 24, 2026',
     expectedSha256: sha256(revisedWasm),
-    publishedSha256: sha256(wasm),
     rawBytes: revisedWasm.length,
     packedBytes: revisedPacked.length,
     weightedLength: twitterText.parseTweet(revisedText).weightedLength,
@@ -82,4 +66,4 @@ const manifest = {
 };
 
 fs.writeFileSync(path.join(PUBLIC, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
-console.log(`Static manifest built: posted token (${wasm.length} B -> ${packed.length} B -> ${manifest.token.weightedLength}/280 chars), revised token (${revisedWasm.length} B -> ${revisedPacked.length} B -> ${twitterText.parseTweet(revisedText).weightedLength}/280 chars).`);
+console.log(`Static manifest built: revised token (${revisedWasm.length} B -> ${revisedPacked.length} B -> ${manifest.token.weightedLength}/280 chars).`);

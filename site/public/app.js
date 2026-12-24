@@ -24,7 +24,6 @@ const SECTION_FILLS = {
 
 const state = {
   token: null,
-  liveTweet: null,
   decodedWasm: null,
   genuine: false,
   vm: null,
@@ -224,7 +223,7 @@ async function decodeAndVerify({ asked = false, note = '' } = {}) {
     $('tweet-input').classList.toggle('is-invalid', !parsed.valid || !genuine);
     if (genuine && parsed.valid) setStamp('ok', 'Verified', 'revised SHA-256 match');
     else if (genuine) setStamp('bad', 'Too long', "won't fit in a post");
-    else setStamp('bad', 'Blocked', digest === token.publishedSha256 ? 'original post is vulnerable' : 'SHA-256 mismatch');
+    else setStamp('bad', 'Blocked', 'SHA-256 mismatch');
 
     // Only the reviewed revision may enter the VM or any test runner.
     if (!genuine || !parsed.valid) {
@@ -798,47 +797,6 @@ async function showSource() {
 
 /* ── Boot ──────────────────────────────── */
 
-async function fetchLiveTweet({ fresh = false } = {}) {
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 4500);
-  try {
-    try {
-      const resp = await fetch(`/api/tweet${fresh ? '?fresh=1' : ''}`, {
-        signal: ctrl.signal,
-        cache: fresh ? 'no-store' : 'default',
-      });
-      if (resp.ok && (resp.headers.get('content-type') || '').includes('application/json')) {
-        const data = await resp.json();
-        if (data?.ok && data.text) return data;
-      }
-    } catch {
-      // Fall through to CORS-enabled mirror if /api/tweet is unavailable.
-    }
-    const id = state.token?.tweetId || '2136113908167365118';
-    const resp = await fetch(`https://api.fxtwitter.com/kalepail/status/${id}`, { signal: ctrl.signal });
-    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-    const data = await resp.json();
-    const raw = data?.tweet?.raw_text;
-    const range = raw?.display_text_range;
-    const text = Array.isArray(range) && range.length === 2
-      ? Array.from(String(raw.text || '')).slice(range[0], range[1]).join('').trim()
-      : String(data?.tweet?.text || '').trim();
-    if (!text) throw new Error('empty tweet text');
-    return {
-      ok: true,
-      source: 'FxTwitter mirror',
-      url: `https://x.com/kalepail/status/${id}`,
-      id,
-      authorName: data?.tweet?.author?.name || 'Tyler van der Hoeven',
-      authorHandle: '@kalepail',
-      postedAt: 'December 24, 2026',
-      text,
-    };
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
 function showToken(token) {
   state.token = token;
   const size = `${token.rawBytes} B`;
@@ -878,11 +836,6 @@ async function boot() {
     const { token, hostcheck } = await loadToken();
     $('btn-hostcheck').hidden = !hostcheck;
     showToken(token);
-    fetchLiveTweet().then((live) => {
-      state.liveTweet = live;
-      const matches = live.text.trim() === token.publishedTweet.trim();
-      logTrace(matches ? 'ok' : 'err', 'HISTORY', `Checked ${live.authorHandle}'s original post`, matches ? 'Archived bytes match. The X check did not load its code.' : 'The live post differs from the archive. The X check did not load its code.');
-    }).catch(() => null);
   } catch (err) {
     setStatus('bad', "Couldn't load the post");
     setStamp('bad', 'Offline', 'refresh to retry');
@@ -948,27 +901,7 @@ $('btn-corrupt').addEventListener('click', () => {
   decodeAndVerify({ note: `#${idx + 1} is now ${flipped}` });
 });
 
-$('btn-fetch-x').addEventListener('click', async () => {
-  const btn = $('btn-fetch-x');
-  if (!state.token || btn.disabled) return;
-  btn.disabled = true;
-  const prev = btn.textContent;
-  btn.textContent = 'Pulling…';
-  try {
-    const live = await fetchLiveTweet({ fresh: true });
-    state.liveTweet = live;
-    const matches = live.text.trim() === state.token.publishedTweet.trim();
-    logTrace(matches ? 'ok' : 'err', 'HISTORY', `Checked ${live.authorHandle}'s original post`, matches ? 'Archived bytes match. The X check did not load its code.' : 'The live post differs from the archive. The X check did not load its code.');
-    btn.textContent = prev;
-    flashLabel(btn, 'Checked');
-  } catch (err) {
-    btn.textContent = prev;
-    flashLabel(btn, 'X failed');
-    logTrace('err', 'LIVE X', 'Could not fetch live post from X', messageOf(err), true);
-  } finally {
-    btn.disabled = false;
-  }
-});
+$('btn-load-revised').addEventListener('click', restorePost);
 $('btn-reset').addEventListener('click', restorePost);
 $('btn-restore-vm').addEventListener('click', restorePost);
 

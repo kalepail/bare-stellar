@@ -1,4 +1,4 @@
-;; Revised Protocol 30 Stellar token. published.wat is the exact X post.
+;; Revised Protocol 30 Stellar token for the browser demo.
 ;; SEP-41 (11 functions) + mint + CAP-58 __constructor(admin) + CAP-67/CAP-84 MuxedAddress.
 ;;
 ;;   wat2wasm token.wat -o token.wasm           686 B, stock WABT

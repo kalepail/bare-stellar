@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>This tweet is a token</title>
-  <meta name="description" content="Run the revised, hash-verified 280-character Protocol 30 token. The original X post is retained as historical evidence." />
+  <meta name="description" content="Run a revised, hash-verified 280-character Protocol 30 token in a browser demo." />
   <meta name="theme-color" content="#17130E" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%2317130E' d='M0 0h32v32H0z'/%3E%3Cpath fill='%23FF5533' d='M10 10h16v16H10z'/%3E%3Cpath fill='%23B9F03C' d='M6 6h16v16H6z'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -49,8 +49,8 @@
           <p class="lede">
             These 280 characters unpack with standard Brotli into a revised <span class="nb">686-byte</span> Protocol 30 token for Stellar, written in plain WebAssembly text (<code>WAT</code>) and compiled with stock <code>wat2wasm</code>.
           </p>
-          <p><strong>Security finding.</strong> The <a href="https://x.com/kalepail/status/2136113908167365118">original X post</a> accepts malformed <code>approve</code> spenders and zero-amount <code>burn_from</code> sources. This page checks that historical post but runs only the hash-verified <a href="./contracts/revised.txt">revised contract</a>. <a href="https://github.com/kalepail/bare-stellar/blob/main/spec/15-tweet-token.md">Read the findings</a>.</p>
-          <p>The revision validates those malformed inputs. Valid addresses can still eventually fill its shared instance entry, so this remains a size experiment and is unsuitable for unrestricted use. <a href="./contracts/revised.wat">Read its source</a>.</p>
+          <p>The <a href="https://x.com/kalepail/status/2136113908167365118" target="_blank" rel="noopener">post on X</a> is a reference. This demo loads the revised 280-character text locally; it does not fetch or run the post's contents. <a href="https://github.com/kalepail/bare-stellar/blob/main/spec/15-tweet-token.md">Read the security notes</a>.</p>
+          <p>Valid addresses can still eventually fill the contract's shared instance entry, so this remains a size experiment and is unsuitable for unrestricted use. <a href="./contracts/revised.wat">Read its source</a>.</p>
           <figure class="dare">
             <blockquote cite="https://x.com/tomerweller/status/1738312351345254746">
               <p>“Your next challenge is demonstrate a <span class="nb">tweet-sized</span> token implementation that passes @NewbieBrian's token fuzzer. Godspeed&nbsp;:)”</p>
@@ -63,7 +63,7 @@
         <section class="tweet-card" id="tweet-card" aria-labelledby="tweet-title">
           <p class="card-bar">
             <span><b id="bar-name">revised-token</b> · <span id="bar-size">686 B</span> · <span id="bar-protocol">Protocol 30</span></span>
-            <a class="bar-post" id="bar-post" href="https://x.com/kalepail/status/2136113908167365118" target="_blank" rel="noopener">Original on X ↗</a>
+            <a class="bar-post" id="bar-post" href="https://x.com/kalepail/status/2136113908167365118" target="_blank" rel="noopener">Post on X ↗</a>
           </p>
           <div class="card-body">
             <h2 class="card-title" id="tweet-title">The revised 280-character contract</h2>
@@ -77,7 +77,7 @@
               <button type="button" class="btn btn-primary" id="btn-decode">Decode &amp; Verify</button>
               <button type="button" class="btn" id="btn-corrupt">Corrupt 1 char</button>
               <span class="actions-quiet">
-                <button type="button" class="btn-link" id="btn-fetch-x">Check original on X</button>
+                <button type="button" class="btn-link" id="btn-load-revised">Load revised text</button>
                 <button type="button" class="btn-link" id="btn-reset">Reset</button>
                 <button type="button" class="btn-link" id="btn-copy">Copy</button>
                 <button type="button" class="btn-link" id="btn-download">Download .wasm</button>
@@ -387,7 +387,7 @@
       <p><strong>Do not put real money in it.</strong> This is a size experiment, never deployed on mainnet.</p>
       <nav aria-label="Where this came from">
         <ul role="list">
-          <li><a href="https://x.com/kalepail/status/2136113908167365118" target="_blank" rel="noopener">The historical post on X</a></li>
+          <li><a href="https://x.com/kalepail/status/2136113908167365118" target="_blank" rel="noopener">The post on X</a></li>
           <li><a href="https://x.com/kalepail/status/1738301249349472546" target="_blank" rel="noopener">The original 66-byte tweet</a></li>
           <li><a href="https://x.com/tomerweller/status/1738312351345254746" target="_blank" rel="noopener">Tomer Weller's challenge</a></li>
           <li><a href="https://github.com/brson/soroban-token-fuzzer/pull/16" target="_blank" rel="noopener">Protocol 30 token fuzzer PR&nbsp;#16</a></li>
