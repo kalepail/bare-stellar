@@ -57,7 +57,7 @@ a { color: inherit; text-decoration-thickness: 2px; text-underline-offset: 3px; 
 button, input, select, textarea { font: inherit; color: inherit; border-radius: 0; }
 button { cursor: pointer; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
 code, pre { font-family: var(--mono); }
-p { text-wrap: pretty; }
+p, .trace-line span, .trace-line small, .report-rows span { text-wrap: pretty; }
 .nb { white-space: nowrap; }
 
 .wrap { width: 100%; max-width: 1440px; margin: 0 auto; padding: 0 var(--gutter); }

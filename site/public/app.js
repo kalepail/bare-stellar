@@ -90,7 +90,7 @@ function setLastCall(status, text, detail = '') {
 function requireContract() {
   if (state.vm) return true;
   replayLanding($('vm-broken'));
-  logTrace('err', 'NO VM', 'Load the token before making a call.');
+  logTrace('err', 'STOPPED', 'The token isn’t running. Reset the text first.');
   return false;
 }
 
@@ -142,7 +142,7 @@ function measurePost(text, note = '') {
   const bits = [`${parsed.weightedLength} / 280`];
   if (note) bits.push(note);
   else if (urls.length > 0) bits.push(`${urls.length} link${urls.length === 1 ? '' : 's'}`);
-  else if (!isNfc) bits.push('non-NFC');
+  else if (!isNfc) bits.push('non-NFC Unicode');
   else if (edited) bits.push('edited');
   else bits.push('token text');
   $('tweet-meta').textContent = bits.join(' · ');
@@ -232,7 +232,7 @@ async function decodeAndVerify({ asked = false, note = '' } = {}) {
       state.expiries.clear();
       resetVerdicts();
       setStage('vm', 'skip', 'blocked', 'Off');
-      setStatus('bad', 'Verified token required');
+      setStatus('bad', 'Token stopped');
       setBroken(true, 'Only the verified 280-character token can run here. Reset the text to restore it.');
       setLastCall('idle', 'Reset the text to run it.');
       for (const person of PEOPLE) {
@@ -265,7 +265,7 @@ async function decodeAndVerify({ asked = false, note = '' } = {}) {
       'info',
       'BOOT',
       `${token.id}, ${wasmBytes.length} B, SHA-256 verified`,
-      'The constructor named the admin (CAP-58)'
+      'The constructor set the admin'
     );
     setLastCall('idle', 'Nobody owns anything yet. Mint Alice some coins to start.');
     refreshVmUI({ showDelta: false });
@@ -305,7 +305,7 @@ function failFrom(step, where, reason) {
     else if (i > at) setStage(id, 'skip', 'skipped', id === 'vm' ? 'Off' : '—');
   });
   $('tweet-input').classList.add('is-invalid');
-  setStamp('bad', 'Busted', step === 'vm' ? "won't boot" : "won't unpack");
+  setStamp('bad', 'Broken', step === 'vm' ? "won't boot" : "won't unpack");
   setStatus('bad', 'Token stopped');
   for (const p of PEOPLE) {
     $(`bal-${p}`).textContent = '—';
@@ -318,9 +318,9 @@ function failFrom(step, where, reason) {
   resetVerdicts();
   $('vm-meta').textContent = 'Not running';
   $('allowances-box').replaceChildren(el('p', '', 'Not running'));
-  setBroken(true, step === 'vm' ? "The changed post unpacks but won't start." : 'The post was changed, so there is no contract to call.');
-  setLastCall('idle', 'Nothing is running. Reset the text to use it.');
-  logTrace('err', 'STOPPED', 'The post no longer turns into a contract', `${where}: ${reason}`, true);
+  setBroken(true, step === 'vm' ? 'The token unpacked but didn’t start. Reset the text to try again.' : 'This text doesn’t unpack, so there is no token to call.');
+  setLastCall('idle', 'Nothing is running. Reset the text to start the token again.');
+  logTrace('err', 'STOPPED', 'There is no token to run', `${where}: ${reason}`, true);
 }
 
 function setBroken(on, text) {
@@ -365,7 +365,7 @@ function refreshVmUI({ showDelta = true } = {}) {
   const snap = state.vm.readSnapshot();
   $('vm-meta').replaceChildren(
     el('span', '', `Ledger #${fmt(snap.ledgerSeq)}`),
-    el('span', '', `stored to #${fmt(snap.instanceLiveUntil)}`),
+    el('span', '', `kept until #${fmt(snap.instanceLiveUntil)}`),
   );
 
   for (const p of PEOPLE) {
@@ -382,7 +382,7 @@ function refreshVmUI({ showDelta = true } = {}) {
 
   const box = $('allowances-box');
   box.replaceChildren();
-  if (snap.allowances.length === 0) box.appendChild(el('p', '', 'None yet'));
+  if (snap.allowances.length === 0) box.appendChild(el('p', '', 'None'));
   for (const a of snap.allowances) {
     const row = el('p', 'allowance-row');
     const until = state.expiries.get(`${a.from}:${a.spender}`);
@@ -415,7 +415,7 @@ function callApprove(label, from, spender, amount, exp, sigs) {
   reportCall(label, res);
 }
 
-const muxedNote = (who) => `In ${nameOf(who)}'s balance. The ID is just a tag.`;
+const muxedNote = (who) => `The coins are in ${nameOf(who)}'s balance. The ID is only a tag.`;
 
 function runVmQuickAction(action) {
   if (action === 'reset-vm') return void (state.vm ? decodeAndVerify() : requireContract());
@@ -630,8 +630,8 @@ function runCustomCall(event) {
   const label = callLabel(form);
   const sigs = activeSigners();
   if (amt < -(1n << 127n) || amt > I128_MAX) {
-    logTrace('err', 'REFUSED', label, 'Bigger than an i128 can hold, so it never reached the contract.', true);
-    setLastCall('bad', 'That amount is bigger than an i128 can hold.');
+    logTrace('err', 'REFUSED', label, 'It doesn’t fit in an i128, so it never reached the contract.', true);
+    setLastCall('bad', 'That amount doesn’t fit in an i128, the number type for amounts.');
     return;
   }
   if (fn === 'approve') return callApprove(label, a, b, amt, exp, sigs);
@@ -661,7 +661,7 @@ function setRunner(status, text) {
 
 function clearReport() {
   const empty = el('div', 'report-empty');
-  empty.append(el('strong', '', 'Results print here.'), el('p', '', 'A fuzz run fires random calls at the token and checks every balance against a model. The audit tries hand-made tricks.'));
+  empty.append(el('strong', '', 'Results appear here.'), el('p', '', 'Random steps are calls with random amounts and signers, and jumps ahead in time. After every 10, all balances and permissions are compared with a model. The security checks try inputs made to break the token.'));
   $('report').replaceChildren(empty);
   setRunner('idle', 'Ready');
 }
@@ -691,7 +691,7 @@ const tokenName = () => (state.genuine ? state.token.id : `altered ${state.token
 async function withRunner(label, job) {
   if (state.busy || !state.token) return;
   if (!state.decodedWasm) {
-    setRunner('bad', 'Verified token required');
+    setRunner('bad', 'Token stopped');
     showReport('Only the verified token can be tested. Reset the text to restore it.', 'err');
     const fix = el('button', 'btn btn-small', 'Reset text');
     fix.type = 'button';
@@ -717,19 +717,19 @@ async function withRunner(label, job) {
 
 function runBrowserFuzzN(iters) {
   const name = tokenName();
-  return withRunner(`${fmt(iters)} random calls on ${name}`, async () => {
+  return withRunner(`${fmt(iters)} random steps on ${name}`, async () => {
     const r = await runInBrowserFuzzer(state.decodedWasm, iters);
     const names = ['mint', 'approve', 'transfer', 'transfer_from', 'burn', 'burn_from'];
     const rows = names.map((n) => ['OK', `${n}: ${fmt(r.stats[n][0])} tried, ${fmt(r.stats[n][1])} accepted, the rest refused`]);
-    rows.push(['OK', `ledger moved forward ${fmt(r.stats.advances)} times`]);
+    rows.push(['OK', `time moved ahead ${fmt(r.stats.advances)} times`]);
     setRunner('ok', `PASS in ${fmt(r.elapsedMs)} ms`);
-    showReport(`PASS: ${name}, ${fmt(r.iterations)} random calls, every balance correct`, 'ok', rows);
+    showReport(`PASS: ${name}, ${fmt(r.iterations)} random steps, all balances matched`, 'ok', rows);
   });
 }
 
 function runAudit() {
   const name = tokenName();
-  return withRunner(`the security audit on ${name}`, async () => {
+  return withRunner(`the security checks on ${name}`, async () => {
     const r = await runInBrowserAudit(state.decodedWasm, state.token.hasEvents);
     const rows = r.rows.map((row) => {
       const check = row.name.replace(/`([^`]+)`/g, '“$1”');
@@ -805,7 +805,7 @@ function showToken(token) {
   $('bar-size').textContent = size;
   $('bar-protocol').textContent = protocol;
   $('read-title').textContent = token.sourceFile;
-  $('source-stats').textContent = [size, `${token.importsCount} host calls`, `${token.localsCount} locals`, protocol].join(' · ');
+  $('source-stats').textContent = [size, `${token.importsCount} host functions`, `${token.localsCount} locals`, protocol].join(' · ');
   $('tweet-input').value = token.tweet;
   decodeAndVerify();
   showSource();
@@ -836,9 +836,9 @@ async function boot() {
     $('btn-hostcheck').hidden = !hostcheck;
     showToken(token);
   } catch (err) {
-    setStatus('bad', "Couldn't load the post");
+    setStatus('bad', "Couldn't load the text");
     setStamp('bad', 'Offline', 'refresh to retry');
-    logTrace('err', 'OFFLINE', 'The post did not load. Refresh to try again.', messageOf(err), true);
+    logTrace('err', 'OFFLINE', 'The text did not load. Refresh to try again.', messageOf(err), true);
   }
 }
 
@@ -915,7 +915,7 @@ async function copyText(btn, text) {
     await navigator.clipboard.writeText(text);
     flashLabel(btn, 'Copied');
   } catch {
-    flashLabel(btn, 'Copy blocked');
+    flashLabel(btn, "Couldn't copy");
   }
 }
 $('btn-copy').addEventListener('click', () => copyText($('btn-copy'), $('tweet-input').value));
@@ -928,7 +928,7 @@ $('btn-download').addEventListener('click', () => {
   a.href = url;
   a.download = `${state.genuine ? '' : 'altered-'}${state.token.id}.wasm`;
   a.click();
-  flashLabel($('btn-download'), 'Saved');
+  flashLabel($('btn-download'), 'Download started');
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 });
 
@@ -962,7 +962,7 @@ $('btn-browser-audit').addEventListener('click', runAudit);
 $('btn-hostcheck').addEventListener('click', runHostcheck);
 
 $('btn-clear-trace').addEventListener('click', () => {
-  $('trace-box').replaceChildren(el('p', 'trace-empty', 'Log cleared. Press anything and it shows up here.'));
+  $('trace-box').replaceChildren(el('p', 'trace-empty', 'Log cleared. New calls show up here.'));
 });
 
 // Mark the sheet you are reading in the header.
