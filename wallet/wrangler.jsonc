@@ -1,0 +1,14 @@
+{
+  "name": "bare-stellar-wallet",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-23",
+  "assets": { "directory": "./public" },
+  "limits": { "cpu_ms": 120000 }, // a wallet that was idle for long means reading old, large files
+  "ratelimits": [ // for each visitor
+    { "name": "LIMIT", "namespace_id": "207", "simple": { "limit": 200, "period": 60 } },
+    { "name": "LARGE", "namespace_id": "208", "simple": { "limit": 60, "period": 60 } }
+  ],
+  "routes": [{ "pattern": "wallet.stellar.buzz", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": false
+}

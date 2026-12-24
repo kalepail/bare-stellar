@@ -1,0 +1,11 @@
+# A contract that holds tokens, obeys only whoever created it, and stores nothing, not even who that is.
+#
+# Its address already says so: an address is a hash of the creator and a salt. The caller says who that was, `id` works
+# out the address again, and the call can only be "from" that address. A wrong name gives another contract's address, and
+# the token refuses to move someone else's money.
+use auth  a 0 1   # who: they must have agreed to this exact call
+use call  d _ 3   # contract, function, arguments
+use id    l a 2   # creator, salt: the address of the contract they made
+use front v 4 2   # list, item
+
+pub "" owner salt token fn rest = auth owner; call token fn (front rest (id owner salt))

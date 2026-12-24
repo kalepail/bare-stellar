@@ -1,0 +1,137 @@
+# bare-stellar
+
+The smallest usable post-quantum wallet on Stellar, from raw bytes: a contract of **199 bytes** and a client that talks to validators directly. No RPC, no Horizon, no SDK, no libraries, no C standard library.
+
+It runs on testnet, also [from a web page](https://wallet.stellar.buzz).
+
+```
+pq/build.sh                                            # needs clang, and on Linux lld
+mkdir -p keys                                          # git ignores it. A key has no other copy
+build/pq keygen  keys/me                               # says the account that pays the fees, and the wallet
+curl "https://friendbot.stellar.org/?addr=G..."        # give that account testnet money
+build/pq wallet  keys/me                               # create it
+build/pq fund    keys/me 50000000                      # put XLM in, in stroops
+build/pq pay     keys/me G... 1000000                  # pay any account or contract from the wallet
+build/pq renew   keys/me 30                            # everything the wallet needs, for 30 more days, or bring it back
+```
+
+Every command that sends something says what came of it, proven, about 12 seconds after sending.
+
+| | |
+|---|---|
+| [`pq/`](pq/) | the wallet: [contract](pq/pq.wat), [client](pq/pq.c), and what attacks both |
+| [`token/`](token/) | a whole token in [one tweet](https://x.com/kalepail/status/2136113908167365118): 676 bytes, 279 characters |
+| [`src/`](src/) | what every client needs and what is expensive to get right. Each contract gets a client of its own on top of it, and nothing generic |
+| [`wallet/`](wallet/), [`site/`](site/) | the web pages of the two |
+| [`spec/`](spec/) | the research: each protocol rule with its source line, and whether it was run or only read |
+| [`legacy/`](legacy/) | what was here before: a hash-based wallet, two contract languages and their compilers, and a client for everything |
+
+## The wallet
+
+It obeys one ML-DSA-65 key (FIPS 204) and stores nothing, not even whose it is: its address already says so. The address follows from the key, so there is nothing to remember, money can arrive before the wallet exists, and nobody can take its place. A payment costs about 22,110 stroops, or 0.0022 XLM. Nearly all of that is for the size of the signature and the key.
+
+It answers through `__check_auth`, the standard way for a contract to hold funds like an account. So it can hold and send any Stellar asset and be asked from deep inside other contracts, though this client only sends XLM.
+
+**Everything rests on ML-DSA.** It is young. If it is ever broken, so is this wallet, and there is nothing behind it. A wallet that needs only SHA-256 is in [`legacy/`](legacy/): five times the code, and two thirds more for each payment.
+
+**Ed25519 is still there where Stellar insists on it:** the account that pays the fees, the connection, and the votes of validators. None of them can move what is in the wallet. What else is safe, what is not, and what only Stellar can change: [spec/14](spec/14-quantum.md). How the wallet came to be 199 bytes: [spec/17](spec/17-pq.md).
+
+A contract has to be paid for in advance, and using it does not extend that. When the time runs out it is archived, and nothing is lost: `renew` brings it back. 30 days cost about 0.25 XLM on testnet, nearly all of it for the code, which all wallets share. If someone else has paid for that, yours costs 0.005.
+
+## In a browser
+
+[wallet.stellar.buzz](https://wallet.stellar.buzz) makes a `pq` wallet on testnet and pays from it. It runs the same program as `build/pq`, compiled to WebAssembly: 65 KB, 28 KB to download. The key stays in the browser, which does all of the signing and talks to the validators itself.
+
+| `wallet/` | |
+|---|---|
+| `public/run.js` | the operating system for the program: files, sockets, clock, randomness |
+| `public/app.js`, `index.html`, `style.css` | the page. Each thing it does is one command of `pq` |
+| `public/how.html`, `how.js` | [how it works](https://wallet.stellar.buzz/how): the contract as a tweet, its source, and where a payment goes |
+| `worker.js` | what a browser cannot do, or not cheaply: pass bytes to a validator, list which wallets the newest ledgers touched, and read a balance out of the archive's state files. It keeps nothing |
+
+A payment says Sent after about 5 seconds and Confirmed about 7 seconds later. Money that comes in shows up after about 15. Both are proven in the browser from a public file with everything one ledger did, checked back to what the validators signed: `src/store.c`, [spec/18](spec/18-what-a-ledger-did.md). The files are in [Amazon's open data](https://registry.opendata.aws/aws-public-blockchain/), one for each ledger, about 8 seconds after it closed and sometimes 25. Nobody has to trust them.
+
+To notice incoming money the browser would have to download every ledger, 50 KB every 5 seconds. So `worker.js` does that once for everybody and publishes which wallets each of the last 100 ledgers touched. That list is only a hint where to look, and it is the same for all, so the site does not learn who asks. If it left your wallet out, the money would not show up until the archive is asked again. It cannot invent any.
+
+The balance to start from, when a wallet is opened from its key or was left alone for more than 8 minutes, comes from the archive's state files. `worker.js` checks those against their hashes, the browser does not. It unpacks files with what Cloudflare's Workers have built in, which is faster than our own code would be.
+
+```
+wallet/build.sh                                        # needs LLVM with lld, binaryen and wabt
+(cd wallet && wrangler dev)                            # try it here
+(cd wallet && wrangler deploy)
+```
+
+The tweet is the contract in Brotli and Base2048, 108 characters: `wat2wasm pq/pq.wat -o pq.wasm && brotli -q 11 -w 16 -o pq.br pq.wasm && node token/tweet.mjs pq.br pq.txt`. The build says so when `how.html` no longer shows the current contract.
+
+It is a demo and only goes forward. A wallet kept in a browser is dropped without a word, and the page starts from the beginning, when the contract is a new one, testnet was cleared, or the page cannot read what it kept.
+
+After a testnet reset it needs `pq maker` once, the store's new folder in `src/consensus.c` and `worker.js`, and a new `FIRST` there.
+
+## What the protocol requires, and nothing else
+
+| To do this | You need | Where |
+|---|---|---|
+| Be heard | TCP to a validator, X25519, HKDF, HMAC-SHA256, one Ed25519 certificate | `overlay.c` |
+| Be valid | XDR bytes, SHA-256, one Ed25519 signature for the fee | `tx.c` |
+| Move the wallet's money | One ML-DSA-65 signature, SHAKE | `mldsa.c` |
+| Call a contract | The exact list of ledger entries it will touch. Known here, because each client knows its contract | `pq/pq.c` |
+| Know you were included | Signed votes from 2 of 3 pinned validators, and the transaction set they name | `consensus.c`, `client.c` |
+| Know what happened | One public file about that ledger, checked by hash back to those votes | `store.c`, `zstd.c` |
+
+## Sequence numbers
+
+A sequence number can be used once per account. That is Stellar's own protection against paying twice: attempts that carry the same number exclude each other. So the client makes sure that attempts which could still be applied do carry the same one, and it stores nothing to do so:
+
+- Ledgers are divided into windows of 8, about 40 seconds. A transaction is valid only inside the window it was made for (`ledgerBounds`), so no clock is involved.
+- Its number is the window's own, or one more than the highest the account already used in that window. The client reads that from the last 8 transaction sets.
+
+Kill a payment and run it again, and it signs the very same transaction. Run it on two computers at once, and one payment is made. If something else took the number first, the next one is used.
+
+**Repeating a command within 30 seconds of its last try never does it twice.** If it was already included, you are told so. After that, a repeated command is a new one.
+
+**With wallets the sequence number is not enough**, because what they sign is good without the transaction around it. Anybody who sees it can send it in one of their own. So there the permission's own number does the work: it follows from what is asked for, the window and the owner's secret, and is the same whoever sends it. The client looks for that in the ledger, not only for its own transaction. Once a payment is proven to have worked, the permission is used up and the command is done. Otherwise it waits until the permission has expired, up to 40 seconds.
+
+`pq/seqtest.c` plays 300,000 games of this against an adversary who holds every signed transaction, and as many against one who holds every permission. `pq/liars.c` runs the client itself against one.
+
+## How it is built
+
+- Every file is `#include`d into one unit and built with `-nostdinc`, so importing a header is a compile error.
+- `sys.c` is the only file that knows about the operating system. macOS insists on going through its system library, so its functions are declared by hand. Linux uses system calls directly.
+- Contracts are written in WebAssembly's own text and assembled by `wat2wasm`. The wallet's address follows from the bytes, so they are fixed in `pq.c`, and the test compares.
+
+## Tests
+
+```
+./build.sh && build/selftest && build/txvectors && build/overlayvectors && build/prooftest && build/pqtest && build/storetest
+python3 pq/test.py                                     # the wallet in the real contract host, and its client against liars. Then both broken on purpose
+python3 pq/testnet.py                                  # live
+python3 pq/archival.py                                 # a private network, the real Stellar Core, where everything expires: does renew bring it back?
+python3 token/test.py                                  # the token against a model, crafted calls, and every byte changed
+token/build.sh && python3 token/testnet.py             # live, from the text of the tweet
+python3 tests/pq.py                                    # ML-DSA against NIST's and Wycheproof's vectors, and OpenSSL
+python3 tests/ledgers.py                               # the newest real ledgers of both networks, the decoder against zstd, and what worker.js finds
+node tests/crosscheck.mjs                              # the other crypto against OpenSSL
+(cd tests/hostcheck && cargo build --release)          # the real contract host, needs reference/
+tests/hostcheck/probes/run.sh                          # the evidence behind spec/05: what the host accepts and charges
+./build.sh linux && tests/linux.sh                     # static Linux builds, run in containers
+```
+
+They need clang, Python, Node, OpenSSL, `wat2wasm` (wabt), `brotli` and `zstd`. Beyond that:
+
+- `pq/test.py` and `token/test.py` need `tests/hostcheck`.
+- `token/test.py` and `token/testnet.py` need `(cd site && npm ci)`, for Base2048.
+- `tests/ledgers.py` needs `wallet/build.sh` for its last part.
+- `pq/archival.py` and `tests/linux.sh` need Apple's `container`, or Docker with `RUN` set as they say.
+
+The tests use Node, Rust and Python as independent judges. The product does not. `tests/hostcheck` builds against the host source in `reference/stellar-core`, which is not checked in: `git clone --recurse-submodules -b v30.0.0 https://github.com/stellar/stellar-core reference/stellar-core`.
+
+## Limits
+
+- **Testnet only**, and only XLM.
+- **No balance.** `pq moved` proves what came and went in the ledgers of the last minutes, but not what was there before. See [spec/06](spec/06-ledger-state-from-archives.md).
+- **Signing was not checked for timing leaks** after building for size. Do that before real money.
+- Validators' addresses and keys, and the store's folder, are fixed in `src/consensus.c`. A testnet reset changes the folder, and needs `pq maker` once.
+
+## License
+
+[Apache-2.0](LICENSE). Bundled with the web pages, under their own licences: [the packages in `vendor.js`](site/public/vendor.LICENSES.txt) and [the fonts](wallet/public/fonts.LICENSES.txt). This is an experiment, not audited, and comes without any warranty.

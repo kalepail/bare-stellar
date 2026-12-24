@@ -1,0 +1,26 @@
+# A token. Whoever creates it gets all of it, and no more can be made.
+#
+# Stellar passes a small amount as one word: the number shifted left by 8, with an 11 at the bottom that says what it is. With a
+# 12 there it is a 256-bit number instead, so adding 1 changes the type. Taking one 256-bit number from another stops everything
+# if it is larger, and that one check refuses whatever is wrong with n: another type, more than there is, or less than nothing,
+# which is enormous as a 256-bit number.
+#
+# It does not check who gets it. What is sent to something that is not an address is lost.
+use put  l _ 3   # key, value, where. 1: an entry of its own for each key
+use get  l 1 2   # key, where
+use has  l 0 2
+use auth a 0 1   # who: they must have agreed to this exact call
+use less i o 2
+
+op + 7c 2   op - 7d 2   op | 84 2
+op one 7b 1          # counts the bits that are 1. A function of the host that returns nothing returns a 2, which has one
+op unless 500d00 2   # if the second is 0, the first is what this function returns
+
+pub __constructor = put   # owner, everything there will ever be (0 to 2^55 - 1), true (which is the number 1)
+
+def held who = | (unless 11 (has who 1)) (get who 1)   # an amount ends in 11 already, so the | leaves it as it is
+pub balance = held
+
+pub transfer from to n =
+  put from (- (less (+ (one (auth from)) (held from)) (+ n 1)) 1) 1;
+  put to (- (+ (held to) n) 11) 1

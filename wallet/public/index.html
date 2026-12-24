@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>bare wallet: 199 bytes on Stellar’s test network</title>
+<meta name="description" content="Try the smallest quantum-safe wallet we could make on Stellar, with 10,000 test XLM.">
+<meta name="theme-color" content="#fdda24">
+<link rel="icon" href="icon.svg">
+<link rel="preload" href="overpass.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<body>
+<header><h1>bare wallet</h1><p class="sign">Test money only</p></header>
+
+<main id="start" hidden>
+  <div class="pitch">
+    <h2>A wallet in 199 bytes.</h2>
+    <p>The smallest one we could make on Stellar with signatures built to withstand quantum computers. Try it with 10,000 test XLM. <a href="how">How it works</a></p>
+  </div>
+  <div class="actions" id="choose">
+    <button type="button" class="dark" id="create">Create a wallet</button>
+    <button type="button" class="plain" id="have">I have a secret key</button>
+    <p class="error" id="create-error" role="alert"></p>
+  </div>
+  <form class="actions" id="restore" hidden novalidate>
+    <label for="secret">Your secret key</label>
+    <input id="secret" type="password" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-describedby="secret-error">
+    <p class="error" id="secret-error" role="alert"></p>
+    <button class="dark" id="open">Open wallet</button>
+    <button type="button" class="plain" id="back">Go back</button>
+  </form>
+</main>
+
+<main id="setup" hidden>
+  <div class="pitch">
+    <h2>Making your wallet</h2>
+    <p>This takes up to a minute. If you leave, it carries on when you come back.</p>
+  </div>
+  <div class="actions">
+    <ol id="steps" role="list"><li>Make a secret key</li><li>Get 10,000 test XLM</li><li>Put the wallet on Stellar</li></ol>
+    <p class="error" id="setup-error" role="alert"></p>
+    <button type="button" class="dark" id="again" hidden>Try again</button>
+  </div>
+</main>
+
+<main id="wallet" hidden>
+  <section id="money" aria-label="Balance">
+    <p class="balance"><span id="balance"></span> <span class="unit">XLM</span></p>
+    <p class="note" id="checked"></p>
+  </section>
+
+  <section id="receive">
+    <h2 class="small">Your address</h2>
+    <p class="address" id="address"></p>
+    <button type="button" class="line" data-copy="address">Copy</button>
+  </section>
+
+  <section id="send">
+    <h2>Send</h2>
+    <form novalidate>
+      <label for="to">To</label>
+      <textarea id="to" rows="2" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="next" aria-describedby="to-error to-hint"></textarea>
+      <p class="error" id="to-error" role="alert"></p>
+      <p class="hint" id="to-hint">An address that starts with G or C. <button type="button" class="link" id="faucet">Use the test faucet’s</button></p>
+
+      <label for="amount">Amount</label>
+      <div class="field"><input id="amount" inputmode="decimal" autocomplete="off" enterkeyhint="send" aria-describedby="amount-error amount-hint"><span aria-hidden="true">XLM</span></div>
+      <p class="error" id="amount-error" role="alert"></p>
+      <p class="hint" id="amount-hint"><span id="available"></span> XLM available. <button type="button" class="link" id="all">Use all</button></p>
+
+      <button class="yellow" id="go">Send</button>
+      <p class="said" id="said" role="status"></p>
+    </form>
+  </section>
+
+  <section id="activity">
+    <h2>Activity</h2>
+    <p class="note" id="nothing">Nothing yet. Money you send and receive will be listed here.</p>
+    <ol id="items" role="list"></ol>
+    <button type="button" class="plain" id="more" hidden></button>
+    <template id="item"><li><p class="what"><a target="_blank" rel="noopener"></a><span></span></p><p class="state"></p></li></template>
+  </section>
+
+  <section id="key">
+    <p>Your secret key is only in this browser. Copy it if you want to open this wallet somewhere else.</p>
+    <div class="row" id="key-actions">
+      <button type="button" class="line" data-copy="secret">Copy secret key</button>
+      <button type="button" class="link red" id="remove">Remove wallet</button>
+    </div>
+    <div id="sure" hidden>
+      <p><strong>Remove this wallet from this browser?</strong> Without its secret key, nobody can open it again.</p>
+      <div class="row"><button type="button" class="line red" id="really">Remove wallet</button><button type="button" class="link" id="keep">Keep it</button></div>
+    </div>
+  </section>
+
+  <footer>
+    <p><a href="how">How it works, and the wallet’s code</a></p>
+    <p><a id="contract" target="_blank" rel="noopener">This wallet on Stellar</a></p>
+    <details>
+      <summary>What the program said</summary>
+      <pre id="log" tabindex="0" aria-label="Program output">Nothing since this page was opened.</pre>
+    </details>
+  </footer>
+</main>
+<noscript><p>This wallet runs in your browser, so it needs JavaScript.</p></noscript>
+<script type="module" src="app.js"></script>
+</body>
+</html>

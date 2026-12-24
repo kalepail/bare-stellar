@@ -1,0 +1,6 @@
+state count: u32
+
+fn increment() -> u32 {
+    count = count + 1
+    return count
+}

@@ -1,0 +1,31 @@
+# A token and a vault in one, by Fable. Created with (owner, supply, true) it is a token. Created through setup.wire with a token
+# it is a vault, and then `transfer` moves deposits from one person to another: a deposit is a token itself.
+# It is 92 bytes less than the two apart, but every call costs more, because all of the code is loaded.
+use call d _ 3
+use put  l _ 3
+use get  l 1 2
+use has  l 0 2
+use auth a 0 1
+use new  v _ 0
+use push v 6 2
+use self x 7 0
+
+op + 7c 2   op - 7d 2   op >> 88 2   op turn 8a 2
+test = 51 2   test > 56 2   test yes a7 1
+op stop 00 0
+
+pub __constructor = put
+
+def held who = if (yes (has who 1)) (get who 1) 11
+pub balance = held
+
+def add who n = put who (+ (held who) n) 1
+pub transfer from to n =
+  auth from;
+  if (> (turn (- n 11) 8) (>> (held from) 8)) stop (add from (- 11 n));
+  add to (- n 11)
+
+def keep who now = auth who; if (= (>> (turn now 8) 55) 22) (put who now 1) stop
+def pay from to n = call (get 2 2) 'transfer (push (push (push new from) to) n)
+pub deposit  who n = keep who (+ (held who) (- n 11)); pay who self n
+pub withdraw who n = keep who (- (held who) (- n 11)); pay self who n

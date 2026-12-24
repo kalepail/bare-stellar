@@ -1,0 +1,134 @@
+# A wallet that a quantum computer cannot open. It checks an SLH-DSA-SHA2-128s signature (FIPS 205), which is made of nothing but
+# SHA-256, does whatever was signed, and stores nothing. See spec/14. This form of it is Astra's, a tenth smaller than ours was.
+#
+# given: whoever created the wallet, and 7888 bytes: R, the public key, the rest of the signature. R is its first 16 bytes
+# The salt of the wallet's address is the public key. So the address stands for it, and nobody can bring another.
+#
+# A signature is a path of about 2,100 hashes that has to end at the key. Its parts: 14 trees of secrets, whose tops are what the
+# lowest of 7 layers signs. A layer signs with 35 chains of hashes, whose ends are one leaf of a tree, and the top of that is what
+# the next layer signs. The last top is the second half of the key.
+#
+# In memory, where every hash starts at 0:
+#   0     the first half of the key, and zeros up to 64
+#   64    where in all this the hash is, 22 bytes: layer 64, tree 65, kind 73, leaf 74, chain or height 78, step or index 82
+#   86    what is hashed: one or two values of 16 bytes, or all that were collected
+#   134   values collected, 16 bytes each. A hash is 32 bytes and only its first half counts: the next one covers the rest
+#   710   what is being signed: at first the message, then every top
+#   742   the 7888 bytes. The key is at 758, and what comes after it is read from 790 on
+
+use words i 9 4
+use wide i b 1
+use sha c _ 1
+use put b 1 4
+use take b 3 2
+use len b 8 1
+use cmp x 0 2
+use self x 7 0
+use id l a 2
+use first v 8 1
+use last v 9 1
+mem memory
+var p
+
+# p is where the next part of the signature is. In the instructions below:
+#   saveN sets parameter N, counted from 0. keepN does too, and is its value
+#   seq, three, four, seven do nothing (01): they only hold several things that are done one after the other
+#   start begins a loop, and what ends in 0d000b goes back to it. 52 is "until they are equal", 58 "while not above"
+#   what begins an `if` ends in 0440, and what ends one is 0b
+#   same and checked divide by zero if something is wrong, which stops everything
+#   what ends in ! stores something at a fixed place. with-kind and step do too, and are their first argument
+test = 51 2
+op + 7c 2   op - 7d 2   op * 7e 2   op & 83 2   op | 84 2   op ^ 85 2   op << 86 2   op >> 88 2
+op u 422086420484 1   op same 50ad80 2   op next 42017c 1   op zero 4100 0   op ptr a7 1
+op copy fc0a0000 3   op move 4110fc0a0000 2   op fill fc0b00 3   op seq 01 2   op three 01 3
+op four 01 4   op seven 01 7   op start 0340 0   op until 520d000b 4   op save0 2100 1
+op save1 2101 1   op save2 2102 1   op save3 2103 1   op keep0 2200 1   op keep1 2201 1
+op keep2 2202 1   op drop 1a 1   op if-equal 510440 2   op shift4 42018350ad420286 1
+op side 420183420486 1   op i86 41d600 0   op kind! 3c0049 2   op index-hi! 3c0054 2
+op height-or-chain! 3c0051 2   op clear 37004e 2   op msg 3100c605 1   op step 3c0055 3
+op tree-kind! 370049 2   op halve 420188 1   op checksum-hi! 3c00d605 2
+op checksum-lo! 3c00d705 2   op stop 0b 2   op if-less 540440 2   op with-kind 3c0049 3
+op advance 230042107c2400 1   op half 4110 0   op header 4130 0   op gap 4121 0   op both 0b 3
+op leave 0b 4   op choose 1b 3   op if-height a70440 1   op branches 0d000b 3
+op if-zero 500440 1   op looprow 520d000b 5   op checked 50ad80 3   op else 05 1
+op endrow 0b 7   op walk-again 580d000b 7   op input 41e605 0   op seed 41f605 0
+op counter! 370040 2
+
+def bytes a n = take (u a) (u n)
+def out obj a = put obj 0u (u a) 32u
+def digest n to = out (sha (take 0u (u n))) to
+def child i = + 86 (side i)
+def slot i = + 134 (<< i 4)
+def part to = seq (advance (move (ptr to) (ptr p))) 0
+
+# Up a tree, from i at height h, to the top. The value is at 86 or 102, as i is even or odd, and the signature has the one beside it.
+# In the trees of secrets it starts at height 0, where the secret is hashed by itself.
+def path i h top to =
+  seq
+    (walk-again start
+        (both (if-height h) (drop (part (child (next i)))) (save0 (halve i)))
+        (height-or-chain! zero h) (index-hi! zero (>> i 8))
+        (drop (digest (step (choose 118 102 (ptr h)) zero i)
+                         (if (= h top) to (child i))))
+      (keep1 (next h)) top)
+    0
+
+# v, followed by n bits of what is signed, from bit i on.
+def bits i n v =
+  seq
+    (branches start
+      (seq (save2 (| (<< v 1) (& (>> (msg (ptr (>> i 3))) (& (^ i 7) 7)) 1)))
+           (save0 (next i)))
+      (ptr (keep1 (- n 1))))
+    v
+
+# Collects 14 tops, or the ends of 35 chains, and leaves them at 86. How far a chain has come is a digit of what is signed, and
+# the last three digits are how far the others still have to go: whoever moves one forward would have to move another one back.
+def row i n d sum =
+  four
+    (looprow start
+        (drop (part 86))
+        (endrow (if-equal n 14)
+          (else (drop (path (bits (* i 12) 12 i) 0 12 (slot i))))
+            (height-or-chain! zero i)
+            (both (if-equal i 32) (checksum-hi! zero (>> sum 4)) (checksum-lo! zero (<< sum 4)))
+            (save3 (- sum (keep2 (& (>> (msg (ptr (halve i))) (shift4 i)) 15))))
+            (stop (if-less d 15)
+              (until start
+                (drop (put (sha (take (step 0u zero d) 102u)) 0u 86u 16u))
+                (keep2 (next d)) 15))
+            (move (ptr (slot i)) i86))
+      (keep0 (next i)) n)
+    (clear zero 0)
+    (copy i86 (ptr 134) (ptr (<< n 4)))
+    0
+
+# The seven layers. The one number written at 49 puts layer, tree and leaf in place. The first layer has the 14 trees before it.
+def run tree leaf layer =
+  checked
+    (until start
+      (three
+        (drop (out (wide (words 0 layer tree (<< leaf 24))) 49))
+        (leave (if-zero layer)
+           (kind! zero 3) (drop (row 0 14 0 0)) (drop (digest (with-kind 310 zero 4) 710)))
+        (seven
+           (kind! zero 0)
+           (drop (row 0 35 0 480))
+           (drop (digest (with-kind 646 zero 1) (child leaf)))
+           (tree-kind! zero 2)
+           (drop (path leaf 1 9 710))
+           (save1 (& tree 511))
+           (save0 (>> tree 9))))
+      (keep2 (next layer)) 7)
+    2 (cmp (bytes 710 16) (bytes 774 16))
+
+# First whose key it is and how long, then what is signed: the hash of R, key, two zeros and the message, and with that a longer one.
+pub __check_auth hash x s =
+  out (same hash
+        (cmp self (id (first x)
+          (put (same (keep2 (last x)) (- (keep1 (len s)) 7888u)) 0u 742u x; bytes 758 32)))) 50;
+  seq (copy zero input header) (digest 82 32);
+  seq (counter! zero 0) (digest 68 710);
+  set p 790;
+  three (move zero seed) (fill half zero gap)
+       (run (bits 170 54 0) (bits 231 9 0) 0)

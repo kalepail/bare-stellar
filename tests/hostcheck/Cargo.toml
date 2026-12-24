@@ -1,0 +1,19 @@
+[package]
+name = "hostcheck"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+# The exact host source stellar-core v30.0.0 links (submodule commit 6e6c4a87).
+# `recording_mode` only adds the simulation entry point used to discover
+# footprints; every number printed comes from the enforcing entry point.
+[dependencies]
+soroban-env-host = { path = "../../reference/stellar-core/src/rust/soroban/p30/soroban-env-host", features = ["recording_mode"] }
+sha2 = "0.10.8"
+ed25519-dalek = "2.0.0" # the same one the host uses, to sign permissions
+
+[profile.release]
+debug = false
+overflow-checks = true
+
+[workspace]

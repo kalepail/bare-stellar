@@ -1,0 +1,21 @@
+# examples/coin.wire, but it refuses to send to anything that is not an address, for 11 bytes more.
+use put  l _ 3   # key, value, where. 1: an entry of its own for each key
+use get  l 1 2   # key, where
+use has  l 0 2
+use auth a 0 1   # who: they must have agreed to this exact call
+use less i o 2
+use text a 2 1   # an address as text. Stops everything if it is not one
+
+op + 7c 2   op - 7d 2   op | 84 2
+op one 7b 1          # counts the bits that are 1. A function of the host that returns nothing returns a 2, which has one
+op then 1a 2         # does both, and is the first
+op unless 500d00 2   # if the second is 0, the first is what this function returns
+
+pub __constructor = put   # owner, everything there will ever be (0 to 2^55 - 1), true (which is the number 1)
+
+def held who = | (unless 11 (has who 1)) (get who 1)   # an amount ends in 11 already, so the | leaves it as it is
+pub balance = held
+
+pub transfer from to n =
+  put from (- (less (+ (one (auth from)) (held from)) (+ n 1)) 1) 1;
+  put (then to (text to)) (- (+ (held to) n) 11) 1

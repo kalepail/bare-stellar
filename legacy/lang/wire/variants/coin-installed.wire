@@ -1,0 +1,18 @@
+# examples/coin.wire without its constructor. 16 bytes less, but it can only be created through setup-any.wire.
+# Created directly it is a token that nobody has any of.
+use put  l _ 3   # key, value, where. 1: an entry of its own for each key
+use get  l 1 2   # key, where
+use has  l 0 2
+use auth a 0 1   # who: they must have agreed to this exact call
+use less i o 2
+
+op + 7c 2   op - 7d 2   op | 84 2
+op one 7b 1          # counts the bits that are 1. A function of the host that returns nothing returns a 2, which has one
+op unless 500d00 2   # if the second is 0, the first is what this function returns
+
+def held who = | (unless 11 (has who 1)) (get who 1)   # an amount ends in 11 already, so the | leaves it as it is
+pub balance = held
+
+pub transfer from to n =
+  put from (- (less (+ (one (auth from)) (held from)) (+ n 1)) 1) 1;
+  put to (- (+ (held to) n) 11) 1

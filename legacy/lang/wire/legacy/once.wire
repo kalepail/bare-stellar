@@ -1,0 +1,5 @@
+# A payment without code. The XLM is sent to this contract's address before the contract exists. Creating it then calls
+# another contract, once: XLM's own, with the arguments given at creation.
+use call d _ 3
+
+pub __constructor = call

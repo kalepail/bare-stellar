@@ -1,0 +1,156 @@
+/* Overpass and Overpass Mono, cut down to the letters used here. SIL Open Font License, github.com/RedHatOfficial/Overpass */
+@font-face { font-family: Overpass; src: url(overpass.woff2) format('woff2'); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: 'Overpass Mono'; src: url(overpass-mono.woff2) format('woff2'); font-display: swap; }
+/* Only the characters of the wallet in how.html, from the Noto fonts. SIL Open Font License, github.com/notofonts */
+@font-face { font-family: Tweet; src: url(tweet.woff2) format('woff2'); font-display: swap; }
+:root { --ink: #0f0f0f; --gray: #5c5c5c; --faint: #e4e4e4; --yellow: #fdda24; --red: #b3261e; color-scheme: light; }
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+html { background: #fff; -webkit-text-size-adjust: 100%; }
+html.yellow { background: var(--yellow); }
+body {
+  max-width: 1080px; min-height: 100vh; min-height: 100dvh; margin: 0 auto; display: flex; flex-direction: column;
+  padding: 20px max(20px, env(safe-area-inset-right)) max(40px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
+  font: 16px/1.5 Overpass, system-ui, sans-serif; color: var(--ink); font-feature-settings: 'tnum';
+}
+header { display: flex; justify-content: space-between; align-items: center; height: 44px; user-select: none; }
+h1 { font-size: 20px; font-weight: 800; letter-spacing: -.01em; }
+h2 { font-size: 28px; line-height: 32px; font-weight: 800; letter-spacing: -.02em; text-wrap: balance; }
+h2.small, label { font-size: 16px; line-height: 22px; font-weight: 700; letter-spacing: 0; }
+h3 { font-size: 16px; font-weight: 700; margin-top: 24px; }
+p { text-wrap: pretty; }
+.sign { background: var(--yellow); border-radius: 6px; padding: 6px 10px 4px; font-size: 14px; line-height: 18px; font-weight: 700; }
+.yellow .sign { background: var(--ink); color: #fff; }
+.note, .hint, .state { color: var(--gray); }
+.hint { font-size: 14px; line-height: 20px; margin-top: 6px; }
+.error { color: var(--red); font-weight: 600; margin-top: 6px; }
+.error:empty, .said:empty { display: none; }
+.yellow .error { color: #8f1009; }
+
+/* Overpass sits high in its line, so what is centered gets 3px on top. */
+button { font: inherit; color: inherit; background: none; border: 0; border-radius: 10px; min-height: 44px; padding: 3px 16px 0; font-weight: 700; cursor: pointer; user-select: none; touch-action: manipulation; }
+button.dark, button.yellow { width: 100%; min-height: 56px; font-size: 18px; }
+button.dark { background: var(--ink); color: #fff; }
+button.yellow { background: var(--yellow); font-weight: 800; margin-top: 20px; }
+button.line { border: 2px solid; }
+button.plain { width: 100%; font-weight: 600; }
+button.link, a { color: inherit; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+button.link { position: relative; min-height: 0; padding: 0; font-weight: inherit; border-radius: 3px; }
+button.link::after { content: ''; position: absolute; inset: -12px -8px; } /* large enough to touch */
+button.red { color: var(--red); }
+button:disabled { cursor: default; background: var(--faint); color: var(--gray); }
+@media (hover: hover) {
+  button.dark:hover { background: #333; }
+  button.yellow:enabled:hover { background: #f2cd0a; }
+  button.line:hover { background: #f3f3f3; }
+  button.link:hover, a:hover { text-decoration-thickness: 2px; }
+}
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+
+input, textarea { font: inherit; color: inherit; background: #fff; width: 100%; border: 1px solid #767676; border-radius: 10px; padding: 3px 14px 0; height: 52px; margin-top: 6px; appearance: none; }
+textarea { font: 16px/22px 'Overpass Mono', ui-monospace, monospace; height: auto; padding: 14px; resize: none; display: block; word-break: break-all; }
+input:focus-visible, textarea:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+[aria-invalid=true] { border: 2px solid var(--red); }
+.field { position: relative; }
+.field input { font-size: 20px; font-weight: 600; padding-right: 60px; }
+.field span { position: absolute; right: 14px; top: 23px; color: var(--gray); }
+.said { margin-top: 12px; font-weight: 600; }
+
+/* before there is a wallet */
+#start, #setup { flex: 1; display: flex; flex-direction: column; justify-content: space-between; gap: 48px; }
+.pitch { margin: auto 0; }
+.pitch h2 { font-size: clamp(56px, 11vw, 128px); line-height: .96; letter-spacing: -.035em; max-width: 7em; }
+.pitch p { font-size: 18px; line-height: 26px; font-weight: 500; margin-top: 20px; max-width: 34em; }
+#setup h2 { font-size: clamp(48px, 9vw, 104px); }
+.actions { display: flex; flex-direction: column; width: 100%; max-width: 400px; }
+.actions .plain { margin-top: 8px; }
+.actions input { border: 2px solid var(--ink); margin-bottom: 12px; }
+.actions .error { margin: 0 0 12px; }
+#steps, #items { list-style: none; padding: 0; }
+#steps { margin-bottom: 12px; }
+#steps li { display: flex; align-items: center; gap: 12px; font-size: 18px; line-height: 24px; font-weight: 600; padding: 13px 0 11px; border-top: 2px solid var(--ink); }
+#steps li::before { content: ''; flex: none; width: 14px; height: 14px; border-radius: 50%; border: 2px solid; margin-top: -3px; }
+#steps .done::before { background: var(--ink); }
+#steps .now::before { animation: wait 1s infinite alternate ease-in-out; }
+@keyframes wait { to { background: var(--ink); } }
+
+/* the wallet */
+#wallet { display: grid; gap: 32px; padding-top: 32px; }
+#wallet > * { min-width: 0; }
+.balance { display: flex; align-items: baseline; gap: 10px; font-weight: 800; letter-spacing: -.045em; white-space: nowrap;
+  font-size: min(80px, calc((100vw - 110px) / (var(--digits, 5) * .56))); line-height: 1; }
+.unit { font-size: clamp(16px, .3em, 32px); font-weight: 600; letter-spacing: 0; }
+#receive, #send, #activity, #key, #how section { border-top: 2px solid var(--ink); padding-top: 16px; }
+#receive { display: grid; grid-template-columns: 1fr auto; column-gap: 16px; align-items: center; }
+#receive button { grid-area: 1 / 2 / 3; }
+.address { font: 14px/20px 'Overpass Mono', ui-monospace, monospace; color: var(--gray); word-break: break-all; max-width: 28.5ch; margin-top: 4px; }
+#send form { padding-top: 20px; }
+#send .hint + label { display: block; margin-top: 20px; }
+#nothing { margin-top: 12px; }
+#items { margin-top: 8px; }
+#more { text-align: left; padding-left: 0; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+#items li { padding: 14px 0; border-bottom: 1px solid var(--faint); }
+.what { display: flex; justify-content: space-between; gap: 16px; font-size: 18px; line-height: 24px; font-weight: 600; }
+.what span { font-weight: 700; white-space: nowrap; }
+.what a:not([href]) { text-decoration: none; }
+.what a { text-decoration-color: #9a9a9a; }
+.state { display: flex; gap: 8px; margin-top: 4px; line-height: 22px; }
+.state::before { content: ''; flex: none; width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--ink); background: var(--yellow); margin-top: 4px; }
+.state.confirmed::before { background: var(--ink); }
+.state.failed { color: var(--red); }
+.state.failed::before { border-color: var(--red); background: #fff; }
+.row { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 20px; margin-top: 12px; }
+.row .link { font-weight: 600; }
+#sure { margin-top: 20px; }
+footer a { display: inline-block; padding: 10px 0; }
+summary { font-weight: 700; padding: 10px 0; width: fit-content; cursor: pointer; }
+pre { font: 13px/20px 'Overpass Mono', ui-monospace, monospace; background: #f3f3f3; border-radius: 10px; padding: 14px; margin-top: 8px; max-height: 320px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+code { font: 15px 'Overpass Mono', ui-monospace, monospace; }
+pre, code { font-variant-ligatures: none; }
+
+/* how it works */
+h1 a { text-decoration: none; }
+.button { display: grid; place-items: center; min-height: 56px; border-radius: 10px; padding: 3px 24px 0; background: var(--ink); color: #fff; font-size: 18px; font-weight: 700; text-decoration: none; }
+#how { display: grid; gap: 48px; padding-top: 32px; }
+#how section { display: grid; gap: 24px; }
+#how section > * { min-width: 0; }
+#how section > :first-child p { margin-top: 12px; }
+#how section button { margin-top: 16px; }
+/* Letters of many scripts, some of which run from right to left. Shown in the order they are in. */
+#tweet { background: var(--yellow); border-radius: 10px; padding: 20px; font: 24px/38px Tweet, system-ui, sans-serif; word-break: break-all; text-wrap: wrap; direction: ltr; unicode-bidi: bidi-override; }
+#how pre { margin: 0; max-height: none; font-size: min(13px, (100vw - 68px) / 26); } /* 42 characters fit on a phone */
+#how ol, #how ul { list-style: none; padding: 0; }
+#how ul li + li { margin-top: 12px; }
+#how h3 { margin: 0; font-size: 18px; line-height: 28px; }
+.whole { white-space: nowrap; }
+.made .thing { border: 2px solid var(--ink); border-radius: 10px; padding: 14px 16px 12px; }
+.made .yellow { background: var(--yellow); }
+.made .down, .made .up { position: relative; padding: 16px 0 14px 44px; }
+.made .down::before, .made .up::before { content: ''; position: absolute; left: 16px; top: 0; bottom: 0; width: 14px;
+  background: linear-gradient(var(--ink) 0 0) center / 2px 100% no-repeat; }
+.made .down::after, .made .up::after { content: ''; position: absolute; left: 16px; width: 14px; height: 10px; background: var(--ink); }
+.made .down::after { bottom: 0; clip-path: polygon(0 0, 100% 0, 50% 100%); }
+.made .up::after { top: 0; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+.route { counter-reset: stop; }
+.route li { counter-increment: stop; position: relative; padding: 0 0 24px 44px; }
+.route li:last-child { padding-bottom: 0; }
+.route li::before { content: counter(stop); position: absolute; left: 0; top: 0; box-sizing: border-box; width: 28px; height: 28px; border-radius: 50%; background: var(--yellow); display: grid; place-items: center; padding-top: 3px; font-size: 14px; line-height: 1; font-weight: 800; }
+.route li:not(:last-child)::after { content: ''; position: absolute; left: 13px; top: 32px; bottom: 4px; width: 2px; background: var(--ink); }
+.hash { word-break: break-all; }
+
+@media (min-width: 900px) {
+  body { padding-top: 32px; }
+  h1 { font-size: 22px; }
+  #wallet { grid-template-columns: 440px 1fr; column-gap: 80px; padding-top: 48px; }
+  #money, #receive, #key, footer { grid-column: 1 / -1; }
+  .balance { font-size: min(128px, calc((min(100vw, 1080px) - 150px) / (var(--digits, 5) * .56))); gap: 16px; }
+  #receive { display: flex; border: 0; padding: 0; margin: -8px 0 16px; }
+  .address { font-size: 16px; line-height: 22px; max-width: none; color: inherit; margin-top: 0; }
+  #key { margin-top: 24px; }
+  #how { gap: 72px; padding-top: 48px; }
+  #how section { grid-template-columns: 400px 1fr; column-gap: 80px; align-items: start; }
+  #tweet { font-size: 32px; line-height: 50px; padding: 24px 28px; }
+  #how pre { font-size: 15px; line-height: 23px; padding: 18px 20px; }
+  .button { justify-self: start; }
+}
+@media (prefers-reduced-motion: reduce) { #steps .now::before { animation: none; background: #0008; } }

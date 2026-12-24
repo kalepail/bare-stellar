@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>This tweet is a token</title>
+  <meta name="description" content="A complete Protocol 30 token for Stellar in one 279-character X post. Unpack it, run it, attack it and read its source, all in your browser." />
+  <meta name="theme-color" content="#17130E" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%2317130E' d='M0 0h32v32H0z'/%3E%3Cpath fill='%23FF5533' d='M10 10h16v16H10z'/%3E%3Cpath fill='%23B9F03C' d='M6 6h16v16H6z'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Dela+Gothic+One&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to the tweet</a>
+
+  <!-- Screenprint edge: nudges the outline of display type and stamps. Never applied to body text. -->
+  <svg class="defs" width="0" height="0" aria-hidden="true" focusable="false">
+    <filter id="rough" x="-5%" y="-5%" width="110%" height="110%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.045" numOctaves="3" seed="7" result="n" />
+      <feDisplacementMap in="SourceGraphic" in2="n" scale="3.2" xChannelSelector="R" yChannelSelector="G" />
+    </filter>
+  </svg>
+
+  <header class="site-header" id="top">
+    <div class="wrap header-inner">
+      <a class="brand" href="#decode">bare-stellar</a>
+      <nav class="site-nav" id="site-nav" aria-label="On this page">
+        <a href="#decode" aria-current="true">Decode</a>
+        <a href="#break">Try it</a>
+        <a href="#check">Verify<span class="wide-only"> &amp; Source</span></a>
+        <a href="#fits">How<span class="wide-only"> it fits</span></a>
+      </nav>
+      <p class="live-status" id="live-status" data-state="idle">
+        <span class="status-dot" aria-hidden="true"></span>
+        <span class="status-text" id="live-status-text">Starting up</span>
+      </p>
+    </div>
+    <div class="ink-strip" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+  </header>
+
+  <main id="main">
+    <!-- ═════════════ Page 1: decode the post, see the bytes ═════════════ -->
+    <section class="page band-paper hero" id="decode" aria-labelledby="hero-title">
+      <div class="wrap split">
+        <div class="hero-copy">
+          <h1 id="hero-title">This tweet <br />is a token.</h1>
+          <p class="lede">
+            These 279 characters unpack with standard Brotli into a complete <span class="nb">676-byte</span> Protocol 30 token for Stellar, written in plain WebAssembly text (<code>WAT</code>) and compiled with stock <code>wat2wasm</code>. It passes 20,000+ inputs on our Protocol 30 update to @NewbieBrian's token fuzzer.
+          </p>
+          <figure class="dare">
+            <blockquote cite="https://x.com/tomerweller/status/1738312351345254746">
+              <p>“Your next challenge is demonstrate a <span class="nb">tweet-sized</span> token implementation that passes @NewbieBrian's token fuzzer. Godspeed&nbsp;:)”</p>
+            </blockquote>
+            <figcaption><a href="https://x.com/tomerweller/status/1738312351345254746" target="_blank" rel="noopener">Tomer Weller's dare</a></figcaption>
+            <p class="dare-met"><strong>Dare met · Protocol 30</strong> <a href="https://github.com/brson/soroban-token-fuzzer/pull/16" target="_blank" rel="noopener">Fuzzer PR #16</a></p>
+          </figure>
+        </div>
+
+        <section class="tweet-card" id="tweet-card" aria-labelledby="tweet-title">
+          <p class="card-bar">
+            <span><b id="bar-name">p30-core</b> · <span id="bar-size">676 B</span> · <span id="bar-protocol">Protocol 30</span></span>
+            <a class="bar-post" id="bar-post" href="https://x.com/kalepail/status/2136113908167365118" target="_blank" rel="noopener">View on X ↗</a>
+          </p>
+          <div class="card-body">
+            <h2 class="card-title" id="tweet-title">The entire contract, live on&nbsp;X</h2>
+            <p class="tweet-meta" id="tweet-meta">279 / 280 · live from X</p>
+            <div class="stamp" id="hero-stamp" data-state="idle" role="status">
+              <span class="stamp-word" id="stamp-word">Checking</span>
+              <span class="stamp-note" id="stamp-note">one moment</span>
+            </div>
+            <textarea id="tweet-input" class="tweet-input" aria-labelledby="tweet-title" aria-describedby="tweet-meta" spellcheck="false" autocomplete="off" autocapitalize="off" rows="5" dir="ltr"></textarea>
+            <div class="actions">
+              <button type="button" class="btn btn-primary" id="btn-decode">Decode &amp; Verify</button>
+              <button type="button" class="btn" id="btn-corrupt">Corrupt 1 char</button>
+              <span class="actions-quiet">
+                <button type="button" class="btn-link" id="btn-fetch-x">Pull from X</button>
+                <button type="button" class="btn-link" id="btn-reset">Reset</button>
+                <button type="button" class="btn-link" id="btn-copy">Copy</button>
+                <button type="button" class="btn-link" id="btn-download">Download .wasm</button>
+              </span>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <div class="wrap proof">
+        <h2 class="sr-only">How the post becomes a running program</h2>
+        <ol class="pipeline" id="pipeline" role="list">
+          <li class="stage" id="stage-post" data-state="idle">
+            <div class="stage-head"><h3>The post</h3><span class="chip" data-chip>waiting</span></div>
+            <p class="stage-num"><span id="stat-weight">279</span> <small>chars</small></p>
+          </li>
+          <li class="stage" id="stage-packed" data-state="idle">
+            <div class="stage-head"><h3>Letters to bits</h3><span class="chip" data-chip>waiting</span></div>
+            <p class="stage-num"><span id="stat-packed">383</span> <small>B Brotli</small></p>
+          </li>
+          <li class="stage" id="stage-wasm" data-state="idle">
+            <div class="stage-head"><h3>Unzipped</h3><span class="chip" data-chip>waiting</span></div>
+            <p class="stage-num"><span id="stat-wasm">676</span> <small>B WASM</small></p>
+          </li>
+          <li class="stage" id="stage-vm" data-state="idle">
+            <div class="stage-head"><h3>WebAssembly VM</h3><span class="chip" data-chip>waiting</span></div>
+            <p class="stage-num"><span id="stat-vm">Off</span> <small>in this tab</small></p>
+          </li>
+        </ol>
+
+        <section class="bytes" id="bytes" aria-labelledby="sec-crypto" data-state="idle">
+          <div class="bytes-head">
+            <h2 class="card-title" id="sec-crypto">Where the 676 bytes go</h2>
+            <ul class="byte-legend" id="byte-legend" role="list"></ul>
+          </div>
+          <div class="byte-bar" id="byte-bar" role="img" aria-label="WASM section sizes"></div>
+          <dl class="facts">
+            <div class="fact-sha"><dt>SHA-256 <span class="chip" id="sha-badge" data-state="idle">not checked</span></dt><dd id="kv-sha">—</dd></div>
+            <div><dt>WebAssembly.validate()</dt><dd id="kv-validate">—</dd></div>
+            <div><dt>Made for</dt><dd id="kv-meta">—</dd></div>
+            <div><dt>Interface</dt><dd id="kv-surface">—</dd></div>
+          </dl>
+        </section>
+      </div>
+    </section>
+
+    <!-- ═════════════ Page 2: the sandbox ═════════════ -->
+    <section class="page band-yellow" id="break" aria-labelledby="sec-vm">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="sec-vm">Use it, then try to break&nbsp;it</h2>
+          <p>Every button runs the exact bytes from the post, and the result shows up right next to it. Untick someone to stop them signing.</p>
+        </div>
+
+        <div class="bench">
+          <div class="bench-actions">
+            <div class="tabs" role="tablist" aria-label="What to do with the token" id="bench-tabs">
+              <button type="button" class="tab" role="tab" id="bench-tab-use" aria-controls="panel-use" aria-selected="true" data-panel="use">Use<span class="roomy"> normally</span></button>
+              <button type="button" class="tab" role="tab" id="bench-tab-attack" aria-controls="panel-attack" aria-selected="false" tabindex="-1" data-panel="attack"><span class="roomy">Try </span>6 <span class="tab-noun">attacks</span> <span class="tab-count" id="attack-tally" data-state="idle"><span id="attack-count">0/6</span><span class="sr-only"> blocked</span></span></button>
+              <button type="button" class="tab" role="tab" id="bench-tab-custom" aria-controls="panel-custom" aria-selected="false" tabindex="-1" data-panel="custom">Custom<span class="roomy"> call</span></button>
+            </div>
+
+            <div class="panel" id="panel-use" role="tabpanel" aria-labelledby="bench-tab-use">
+              <div class="calls">
+                <button type="button" class="call" data-action="mint-alice"><code>mint(alice, 1000)</code><span>Admin makes 1,000 coins for Alice</span></button>
+                <button type="button" class="call" data-action="transfer-ab"><code>transfer(alice → bob, 250)</code><span>Alice pays Bob</span></button>
+                <button type="button" class="call" data-action="transfer-mux"><code>transfer(alice → bob#777<i class="mux-word"> muxed</i>, 100)</code><span>Pays Bob, tagged ID 777 <span class="nb">(CAP-67)</span></span></button>
+                <button type="button" class="call" data-action="approve-ab"><code>approve(alice, bob, 500, +10)</code><span>Bob may spend 500 for 10 ledgers</span></button>
+                <button type="button" class="call" data-action="tfrom-ab"><code>transfer_from(bob, alice→bob, 100)</code><span>Bob uses that permission</span></button>
+                <button type="button" class="call" data-action="burn-alice"><code>burn(alice, 50)</code><span>Alice destroys 50 of her coins</span></button>
+                <button type="button" class="call call-tool" data-action="advance-20"><code>advance(+20<span class="roomy"> ledgers</span>)</code><span>Let permissions expire</span></button>
+                <button type="button" class="call call-tool" data-action="reset-vm"><code>reset VM</code><span>Zero all balances</span></button>
+              </div>
+            </div>
+
+            <div class="panel" id="panel-attack" role="tabpanel" aria-labelledby="bench-tab-attack" hidden>
+              <div class="attacks">
+                <button type="button" class="attack" data-attack="forge-allowance" aria-labelledby="atk-1-name" aria-describedby="atk-1 atk-1-verdict">
+                  <span class="attack-name" id="atk-1-name">Forge allowance key</span>
+                  <span class="attack-text" id="atk-1">Pays an “address” that is really a permission.</span>
+                  <span class="verdict" id="atk-1-verdict" data-verdict hidden></span>
+                </button>
+                <button type="button" class="attack" data-attack="overflow-max" aria-labelledby="atk-2-name" aria-describedby="atk-2 atk-2-verdict">
+                  <span class="attack-name" id="atk-2-name">i128::MAX + 1</span>
+                  <span class="attack-text" id="atk-2">Adds one coin to the largest balance there can be.</span>
+                  <span class="verdict" id="atk-2-verdict" data-verdict hidden></span>
+                </button>
+                <button type="button" class="attack" data-attack="negative-amt" aria-labelledby="atk-3-name" aria-describedby="atk-3 atk-3-verdict">
+                  <span class="attack-name" id="atk-3-name">Amount = -1</span>
+                  <span class="attack-text" id="atk-3">Mints minus one coin, to quietly take money away.</span>
+                  <span class="verdict" id="atk-3-verdict" data-verdict hidden></span>
+                </button>
+                <button type="button" class="attack" data-attack="unauth-mint" aria-labelledby="atk-4-name" aria-describedby="atk-4 atk-4-verdict">
+                  <span class="attack-name" id="atk-4-name">Unauth mint</span>
+                  <span class="attack-text" id="atk-4">Bob prints himself 999,999 coins without the admin.</span>
+                  <span class="verdict" id="atk-4-verdict" data-verdict hidden></span>
+                </button>
+                <button type="button" class="attack" data-attack="reinit" aria-labelledby="atk-5-name" aria-describedby="atk-5 atk-5-verdict">
+                  <span class="attack-name" id="atk-5-name">Re-init admin</span>
+                  <span class="attack-text" id="atk-5">Runs the one-time setup again, with Bob as admin.</span>
+                  <span class="verdict" id="atk-5-verdict" data-verdict hidden></span>
+                </button>
+                <button type="button" class="attack" data-attack="past-approve" aria-labelledby="atk-6-name" aria-describedby="atk-6 atk-6-verdict">
+                  <span class="attack-name" id="atk-6-name">Past expiry approve</span>
+                  <span class="attack-text" id="atk-6">Grants a permission that already ran out.</span>
+                  <span class="verdict" id="atk-6-verdict" data-verdict hidden></span>
+                </button>
+              </div>
+            </div>
+
+            <form class="panel call-form" id="panel-custom" role="tabpanel" aria-labelledby="bench-tab-custom" hidden novalidate>
+              <div class="fields">
+                <div class="field f-full">
+                  <label for="call-fn">Method</label>
+                  <select id="call-fn" name="fn">
+                    <option value="mint">mint(to, amount)</option>
+                    <option value="transfer">transfer(from, to, amount)</option>
+                    <option value="approve">approve(from, spender, amount, expires)</option>
+                    <option value="transfer_from">transfer_from(spender, from, to, amount)</option>
+                    <option value="burn">burn(from, amount)</option>
+                    <option value="burn_from">burn_from(spender, from, amount)</option>
+                  </select>
+                </div>
+                <div class="field" data-field="a">
+                  <label for="call-actor-a">To</label>
+                  <select id="call-actor-a" name="a"><option value="alice">alice</option><option value="bob">bob</option><option value="admin">admin</option></select>
+                </div>
+                <div class="field" data-field="b">
+                  <label for="call-actor-b">To</label>
+                  <select id="call-actor-b" name="b"><option value="bob">bob</option><option value="alice">alice</option><option value="admin">admin</option></select>
+                </div>
+                <div class="field" data-field="c">
+                  <label for="call-actor-c">To</label>
+                  <select id="call-actor-c" name="c"><option value="bob">bob</option><option value="alice">alice</option><option value="admin">admin</option></select>
+                </div>
+                <div class="field" data-field="mux">
+                  <label for="call-mux">Muxed ID (optional)</label>
+                  <input id="call-mux" name="mux" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="777" aria-describedby="call-mux-err" />
+                </div>
+                <div class="field" data-field="exp">
+                  <label for="call-exp">Expires at ledger</label>
+                  <input id="call-exp" name="exp" type="number" value="150" min="0" />
+                </div>
+                <div class="field f-full">
+                  <label for="call-amount">Amount (any i128 integer)</label>
+                  <input id="call-amount" name="amount" type="text" autocomplete="off" spellcheck="false" aria-describedby="call-amount-err" value="250" />
+                  <p class="field-error" id="call-amount-err" hidden>Enter a whole number, like 250 or -1.</p>
+                  <p class="field-error" id="call-mux-err" hidden>A muxed ID is a whole number from 0 to 18446744073709551615.</p>
+                </div>
+              </div>
+              <p class="presets">Fill in: <button type="button" class="btn-link" data-amount="250">250</button> <button type="button" class="btn-link" data-amount="-1">-1</button> <button type="button" class="btn-link" data-amount="170141183460469231731687303715884105727">i128::MAX</button></p>
+              <p class="preview"><span>This will call</span> <output id="call-preview" for="call-fn call-actor-a call-actor-b call-actor-c call-mux call-exp call-amount"></output></p>
+              <div class="form-go">
+                <button type="submit" class="btn btn-primary" id="btn-invoke">Invoke on WASM</button>
+                <p>Signed by everyone ticked under “Who is signing”.</p>
+              </div>
+            </form>
+          </div>
+
+          <div class="bench-live">
+            <section class="live-card" aria-labelledby="sec-signers">
+              <div class="live-head"><h3 id="sec-signers">Who is signing</h3><span class="mono-note" id="vm-meta"><span>Ledger #100</span></span></div>
+              <!-- On a phone this block pins under the header, so every tap shows its result. -->
+              <div class="live-pin">
+                <div class="broken" id="vm-broken" role="status" hidden>
+                  <p id="vm-broken-text">The post was changed, so there is no contract to call.</p>
+                  <button type="button" class="btn btn-small" id="btn-restore-vm">Restore valid tweet</button>
+                </div>
+                <div class="accounts" id="account-grid">
+                  <div class="account">
+                    <label class="signer"><input type="checkbox" id="sig-admin" checked /> <span class="signer-name">Admin</span></label>
+                    <p class="account-balance"><span id="bal-admin">0</span> <span class="delta" id="delta-admin"></span></p>
+                  </div>
+                  <div class="account">
+                    <label class="signer"><input type="checkbox" id="sig-alice" checked /> <span class="signer-name">Alice</span></label>
+                    <p class="account-balance"><span id="bal-alice">0</span> <span class="delta" id="delta-alice"></span></p>
+                  </div>
+                  <div class="account">
+                    <label class="signer"><input type="checkbox" id="sig-bob" checked /> <span class="signer-name">Bob</span></label>
+                    <p class="account-balance"><span id="bal-bob">0</span> <span class="delta" id="delta-bob"></span></p>
+                  </div>
+                </div>
+                <p class="last-call" id="last-call" role="status" data-state="idle"><span id="last-text">Nobody owns anything yet. Mint Alice some coins to start.</span> <small id="last-detail"></small></p>
+              </div>
+            </section>
+
+            <section class="allowances" aria-labelledby="sec-allow">
+              <h3 id="sec-allow">Spending permissions</h3>
+              <div id="allowances-box"><p>None yet</p></div>
+            </section>
+
+            <section class="printout" aria-labelledby="sec-trace">
+              <div class="printout-head">
+                <h3 id="sec-trace">What just happened</h3>
+                <button type="button" class="btn-link" id="btn-clear-trace">Clear log</button>
+              </div>
+              <div class="trace-box" id="trace-box" role="log" aria-live="off" tabindex="0" aria-labelledby="sec-trace"></div>
+            </section>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ═════════════ Page 3: proofs beside the source ═════════════ -->
+    <section class="page band-paper" id="check" aria-labelledby="check-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="check-title">Don't take our word for&nbsp;it</h2>
+          <p>Run the proofs yourself, then read every line of the contract.</p>
+        </div>
+
+        <div class="split check-grid">
+          <section class="prove" aria-labelledby="sec-tests">
+            <div class="sub-head"><h3 id="sec-tests">Test the decoded bytes</h3><span class="chip" id="runner-status" role="status" data-state="idle">Ready</span></div>
+            <div class="runners" id="runner-buttons">
+              <button type="button" class="btn" id="btn-browser-fuzz">Browser Fuzz (1,000)</button>
+              <button type="button" class="btn" id="btn-browser-fuzz-5k">Browser Fuzz (5,000)</button>
+              <button type="button" class="btn" id="btn-browser-audit">Security Audit (17)</button>
+              <button type="button" class="btn" id="btn-hostcheck" title="Runs the real Protocol 30 host natively on this machine" hidden>P30 hostcheck</button>
+            </div>
+            <div class="report" id="report" tabindex="0" role="region" aria-label="Test results"></div>
+            <p class="pr-card">
+              <strong>The long run is native Rust: 20,000&nbsp;inputs, all passing.</strong>
+              It covers the constructor <span class="nb">(CAP-58)</span> and transfers to M… and W… muxed addresses <span class="nb">(CAP-67 / CAP-84).</span>
+              <a href="https://github.com/brson/soroban-token-fuzzer/pull/16" target="_blank" rel="noopener">Protocol 30 fuzzer, PR&nbsp;#16</a>
+            </p>
+          </section>
+
+          <section class="source" id="read" aria-labelledby="read-title">
+            <div class="source-top">
+              <div>
+                <h3 id="read-title">p30-core.wat</h3>
+                <p class="source-stats" id="source-stats">676 B · 14 host calls · 0 locals · Protocol 30</p>
+              </div>
+              <button type="button" class="btn btn-small" id="btn-source-copy">Copy source</button>
+            </div>
+            <div class="source-scroll" id="source-scroll" tabindex="0" role="region" aria-label="Source code"><ol class="source-code" id="source-code"><li>Loading source</li></ol></div>
+          </section>
+        </div>
+      </div>
+    </section>
+
+    <!-- ═════════════ Page 4: how 676 bytes holds a token ═════════════ -->
+    <section class="page band-sheet" id="fits" aria-labelledby="fits-title">
+      <div class="wrap fits">
+        <div class="split why">
+          <div class="section-head">
+            <h2 id="fits-title">The obvious way can't&nbsp;work</h2>
+            <p>Raw Base64 leaves room for 210 bytes in a post. A token whose 11 functions do nothing but crash already takes 219. Base2048 packs 11 bits into every character, so the same post holds 385.</p>
+          </div>
+          <div class="scale-box">
+            <ul class="scale" role="list" aria-label="Bytes that fit in a 280-character post, compared with bytes needed">
+              <li style="--b:210"><span class="scale-label">Room in raw Base64</span><span class="scale-track"><i></i></span><span class="scale-num">210 B</span></li>
+              <li class="is-over" style="--b:219"><span class="scale-label">Emptiest possible token (trap.wasm)</span><span class="scale-track"><i></i></span><span class="scale-num"><small>9 B over</small> 219 B</span></li>
+              <li class="is-gap" style="--b:385"><span class="scale-label">Room in Base2048</span><span class="scale-track"><i></i></span><span class="scale-num">385 B</span></li>
+              <li class="is-fit" style="--b:383"><span class="scale-label">p30-core, Protocol 30 in plain WAT</span><span class="scale-track"><i></i></span><span class="scale-num"><small>2 B to spare</small> 383 B</span></li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="split findings">
+          <article class="finding">
+            <h3>No custom decoder</h3>
+            <p>Stock Base2048 and standard Brotli turn the post back into the contract. You can check it without running any of our code.</p>
+            <pre class="code-sample"><code>brotli -q 11 -w 16
+<b>676 B → 383 B → 279 / 280 chars</b></code></pre>
+          </article>
+          <article class="finding finding-wire">
+            <span class="burst" aria-hidden="true"><span>279<small>ch</small></span></span>
+            <h3>Plain WAT on Protocol 30</h3>
+            <p>Compile <code>p30-core.wat</code> with stock <code>wat2wasm</code>—no custom compiler, no optimizer pass—and you get the exact same 676 bytes.</p>
+            <p>A constructor names the admin once, at deploy <span class="nb">(CAP-58).</span> Transfers accept muxed addresses <span class="nb">(CAP-67 / CAP-84).</span> Both are tested in <a href="https://github.com/brson/soroban-token-fuzzer/pull/16" target="_blank" rel="noopener">fuzzer PR&nbsp;#16</a>.</p>
+          </article>
+        </div>
+
+        <section class="tricks" aria-labelledby="tricks-title">
+          <h2 id="tricks-title">How 676 bytes holds a whole&nbsp;token</h2>
+          <ul class="split trick-grid" role="list">
+            <li>
+              <h3>0 locals, chained returns</h3>
+              <code class="trick-code">(i64.or (call $auth $from) (call $bump $exp $max))</code>
+              <p>Host calls that return nothing return 2, which is also the code for instance storage. Each result feeds the next call, so no function declares a local.</p>
+            </li>
+            <li>
+              <h3>One 128-bit <code>$delta</code>, no error branches</h3>
+              <code class="trick-code">(i64.or (i64.shr_s (i64.or $k $hi) 63) 2)</code>
+              <p>One adder does credits and debits. An overdraft, overflow or negative amount turns that 2 into <span class="nb">-1,</span> the host refuses the write, and the whole call rolls back.</p>
+            </li>
+            <li>
+              <h3>Opcodes picked for Huffman</h3>
+              <code class="trick-code">(call $bump $exp $max)   i64.shr_s</code>
+              <p>Brotli charges extra for a byte used only once. Letting <code>$bump</code> check the expiry, and reusing <code>i64.shr_s</code> for the sign test, removes two <span class="nb">one-off</span> opcodes.</p>
+            </li>
+            <li>
+              <h3>Declaration order is the layout</h3>
+              <code class="trick-code">(export "approve" (func $approve))</code>
+              <p>Types, imports, functions, and exports are ordered directly in <code>p30-core.wat</code> for the smallest Brotli stream. Stock <code>wat2wasm</code> emits the final 676 bytes directly—no optimizer pass.</p>
+            </li>
+          </ul>
+        </section>
+      </div>
+    </section>
+  </main>
+
+  <footer class="band-ink site-footer">
+    <div class="wrap footer-grid">
+      <p><strong>Do not put real money in it.</strong> This is a size experiment, never deployed on mainnet.</p>
+      <nav aria-label="Where this came from">
+        <ul role="list">
+          <li><a href="https://x.com/kalepail/status/2136113908167365118" target="_blank" rel="noopener">The live post on X</a></li>
+          <li><a href="https://x.com/kalepail/status/1738301249349472546" target="_blank" rel="noopener">The original 66-byte tweet</a></li>
+          <li><a href="https://x.com/tomerweller/status/1738312351345254746" target="_blank" rel="noopener">Tomer Weller's challenge</a></li>
+          <li><a href="https://github.com/brson/soroban-token-fuzzer/pull/16" target="_blank" rel="noopener">Protocol 30 token fuzzer PR&nbsp;#16</a></li>
+        </ul>
+      </nav>
+    </div>
+  </footer>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

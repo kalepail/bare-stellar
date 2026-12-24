@@ -1,0 +1,31 @@
+# People put a token in, and take out what they put in. One token, chosen when it is created.
+#
+# It is created with setup.wire, which stores the token under Void and then turns into this. So there is no constructor here.
+# Tokens sent to it without calling `deposit` belong to nobody and stay there.
+use call d _ 3   # contract, function, arguments
+use put  l _ 3   # key, value, where. 1: an entry of its own for each key. 2: in the contract's instance
+use get  l 1 2
+use has  l 0 2
+use auth a 0 1
+use new  v _ 0
+use push v 6 2
+use self x 7 0
+
+op + 7c 2   op - 7d 2   op | 84 2   op rotl 89 2
+op one 7b 1          # counts the bits that are 1. A function of the host that returns nothing returns a 2, which has one
+op unless 500d00 2   # if the second is 0, the first is what this function returns
+op keep 2201 1       # stores it as the second parameter, and is it
+op two-if 4205837a 1 # 2 if bit 2 is 1 and bit 0 is 0, otherwise 0 or 64: & 5, then the number of zeros at the end
+
+def held who = | (unless 11 (has who 1)) (get who 1)   # see coin.wire
+pub balance = held
+
+# Adds n to what `who` has, and then n is that sum. The token is only found if it is a proper amount: it is stored under 2 in
+# place 2, and the first 2 is what `put` returns, but the second comes from the sum. It is a 2 if bit 63 is 0 (not less than
+# nothing, nor too much for one word) and bit 1 is 1 (as in 11, but not in 69, the mark of an amount that needs more than one
+# word). The other places hold nothing, and getting what is not there stops everything. The token refuses all other types.
+def move who n args =
+  call (get (put who (keep (+ (held who) n)) 1) (two-if (rotl n (one (auth who))))) 'transfer args
+
+pub deposit  who n = move who (- n 11) (push (push (push new who) self) n)
+pub withdraw who n = move who (- 11 n) (push (push (push new self) who) n)
