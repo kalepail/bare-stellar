@@ -395,7 +395,7 @@ export class SorobanTokenVM {
       return { ok: false, error: `WasmVm/MissingValue: export "${fnName}" not found` };
     }
     if (fnName === '__constructor' && this.initialized) {
-      return { ok: false, error: 'WasmVm/InvalidAction: __constructor only runs once at deploy (CAP-58)' };
+      return { ok: false, error: 'WasmVm/InvalidAction: the constructor runs only once, when the contract is created' };
     }
     this._beginCall(signers);
     try {
@@ -770,7 +770,7 @@ export async function runInBrowserAudit(wasmBytes, expectEvents = false) {
     });
   }
 
-  await check('negative amounts rejected everywhere (small and 128-bit)', async () => {
+  await check('mint, approve, transfer and burn reject negative amounts', async () => {
     const vm = await fresh();
     for (const neg of [-1n, SMALL_I128_MIN, I128_MIN]) {
       if (vm.call('mint', (v) => [v.addr('alice'), v.i128(neg)], sig(vm, 'admin')).ok) return false;
@@ -781,7 +781,7 @@ export async function runInBrowserAudit(wasmBytes, expectEvents = false) {
     return true;
   });
 
-  await check('non-i128 amounts rejected (U32, Bool, Void)', async () => {
+  await check('mint rejects amounts that are not i128 (U32, Bool, Void)', async () => {
     const vm = await fresh();
     for (const bad of [4n, 0n, 2n]) {
       if (vm.call('mint', (v) => [v.addr('alice'), bad], sig(vm, 'admin')).ok) return false;
@@ -828,7 +828,7 @@ export async function runInBrowserAudit(wasmBytes, expectEvents = false) {
     return rev.value.value === 0n && !over.ok;
   });
 
-  await check('re-approve replaces both amount and shorter expiry', async () => {
+  await check('a new approval with an earlier expiry replaces the old one', async () => {
     const vm = await fresh();
     vm.call('approve', (v) => [v.addr('alice'), v.addr('bob'), v.i128(500n), v.u32(500)], sig(vm, 'alice'));
     vm.call('approve', (v) => [v.addr('alice'), v.addr('bob'), v.i128(200n), v.u32(105)], sig(vm, 'alice'));
@@ -847,7 +847,7 @@ export async function runInBrowserAudit(wasmBytes, expectEvents = false) {
     return !spend.ok && !past.ok;
   });
 
-  await check('every mutator requires the right signer (no auth => rejected)', async () => {
+  await check('every call that changes anything needs the right signer', async () => {
     const vm = await fresh();
     vm.call('mint', (v) => [v.addr('alice'), v.i128(500n)], sig(vm, 'admin'));
     vm.call('approve', (v) => [v.addr('alice'), v.addr('bob'), v.i128(200n), v.u32(300)], sig(vm, 'alice'));
@@ -860,13 +860,13 @@ export async function runInBrowserAudit(wasmBytes, expectEvents = false) {
     return true;
   });
 
-  await check('contract cannot be re-initialized by another admin', async () => {
+  await check('the host refuses to run the constructor again', async () => {
     const vm = await fresh();
     const r = vm.call('__constructor', (v) => [v.addr('bob')], []);
     return !r.ok;
   });
 
-  await check('CAP-67/CAP-84 MuxedAddress transfer credits underlying address', async () => {
+  await check('transfer to a muxed address credits the address inside', async () => {
     const vm = await fresh();
     vm.call('mint', (v) => [v.addr('alice'), v.i128(500n)], sig(vm, 'admin'));
     const r = vm.call('transfer', (v) => [v.addr('alice'), v.muxedAddr('bob', 777n), v.i128(125n)], sig(vm, 'alice'));
@@ -895,7 +895,7 @@ export async function runInBrowserAudit(wasmBytes, expectEvents = false) {
     return !vm.call('approve', (v) => [v.addr('alice'), v.addr('bob'), v.i128(10n), TAG_VOID], sig(vm, 'alice')).ok;
   });
 
-  await check('SEP-41 events emitted for mint/transfer/approve/burn', async () => {
+  await check('SEP-41 events for mint, transfer, approve and burn', async () => {
     const vm = await fresh();
     const r1 = vm.call('mint', (v) => [v.addr('alice'), v.i128(50n)], sig(vm, 'admin'));
     const r2 = vm.call('transfer', (v) => [v.addr('alice'), v.addr('bob'), v.i128(10n)], sig(vm, 'alice'));
@@ -909,7 +909,7 @@ export async function runInBrowserAudit(wasmBytes, expectEvents = false) {
     );
   }, !expectEvents);
 
-  await check('failed mutator rolls back storage and emits no events', async () => {
+  await check('a refused transfer emits no events', async () => {
     const vm = await fresh();
     const before = vm.events.length;
     const r = vm.call('transfer', (v) => [v.addr('alice'), v.addr('bob'), v.i128(999n)], sig(vm, 'alice'));
