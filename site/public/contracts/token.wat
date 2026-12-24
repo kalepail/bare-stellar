@@ -1,130 +1,50 @@
-;; Protocol 30 Stellar token for the browser demo.
-;; SEP-41 (11 functions) + mint + CAP-58 __constructor(admin) + CAP-67/CAP-84 MuxedAddress.
+;; Stellar token, Protocol 30, with one ledger entry for each balance and two for each approval.
+;; Twelve exports: ten SEP-41 functions, mint, and the constructor. This small contract emits no SEP-41 events.
 ;;
-;;   wat2wasm token.wat -o token.wasm           686 B, stock WABT
+;;   wat2wasm token.wat -o token.wasm           677 B, stock WABT
 ;;   brotli -q 11 -w 16                         384 B, standard RFC 7932
 ;;   Base2048                                   280 / 280 X characters
 ;;
-;; Declaration order is the binary layout: types, imports, functions, and exports are ordered for the
-;; smallest Brotli stream. Reordering changes no behavior or raw byte count, only compression size.
+;; Every entry is persistent (StorageType 1). None is ever read as missing because its time is over: core restores an archived
+;; entry within the transaction (protocol 23), or refuses the transaction. The instance entry holds nothing but the code's hash.
 ;;
-;; Storage (all in contract instance, StorageType = 2):
-;;   false (0) -> admin                   Address -> balance
-;;   K = {from: spender} -> allowance     {K: K}  -> expiration ledger
-;;   void  (2) -> never written non-zero; stands in for an expired allowance key
+;;   key                            value                              LedgerKey, with G... addresses (core's limit is 250 bytes)
+;;   false                          the admin                         52 bytes
+;;   Address                        i128, a balance                   88
+;;   K = {from: spender}            u32, the approval's last ledger   144
+;;   {K: false}                     i128, what is left of it          164
+;;   {K: true}                      i128, always 0: stands in for {K: false} once K is over or was never written
+;;
+;; The end of an approval is a value that is compared, not the entry's time to live: anybody can extend that of any entry.
+;; Keys cannot be mixed up. `credit` only takes an Address. In K, either `from` has agreed to `approve`, or the spender to spending,
+;; and only an Address can agree. A K has an Address where {K: x} has a Map or a Bool.
+;;
+;; Declaration order gave the smallest Brotli stream among the orders tried. It changes no behavior.
 
 (module
-  ;; 5 distinct Soroban host ABI signatures (0..4 i64 Val params -> i64 Val)
   (type $t0 (func (result i64)))
-  (type $t2 (func (param i64 i64) (result i64)))
-  (type $t3 (func (param i64 i64 i64) (result i64)))
   (type $t4 (func (param i64 i64 i64 i64) (result i64)))
   (type $t1 (func (param i64) (result i64)))
+  (type $t2 (func (param i64 i64) (result i64)))
+  (type $t3 (func (param i64 i64 i64) (result i64)))
+  (import "m" "_" (func $mnew (type $t0)))
+  (import "l" "_" (func $put  (type $t3)))
+  (import "l" "1" (func $get  (type $t2)))
+  (import "m" "0" (func $mput (type $t3)))
+  (import "l" "0" (func $has  (type $t2)))
+  (import "a" "0" (func $auth (type $t1)))
+  (import "l" "8" (func $bump (type $t2)))
+  (import "a" "2" (func $str  (type $t1)))
+  (import "i" "8" (func $hi   (type $t1)))
+  (import "i" "6" (func $box  (type $t2)))
+  (import "a" "4" (func $base (type $t1)))
+  (import "i" "7" (func $lo   (type $t1)))
 
-  ;; 14 Soroban Protocol 30 host imports
-  (import "m" "_" (func $mnew (type $t0)))  ;; map_new
-  (import "l" "_" (func $put  (type $t3)))  ;; put_contract_data(key, val, storage_type)
-  (import "l" "8" (func $bump (type $t2)))  ;; extend_current_contract_instance_and_code_ttl
-  (import "l" "1" (func $get  (type $t2)))  ;; get_contract_data
-  (import "l" "0" (func $has  (type $t2)))  ;; has_contract_data
-  (import "m" "0" (func $mput (type $t3)))  ;; map_put
-  (import "a" "0" (func $auth (type $t1)))  ;; require_auth
-  (import "a" "2" (func $str  (type $t1)))  ;; address_to_strkey
-  (import "a" "4" (func $base (type $t1)))  ;; get_address_from_muxed_address
-  (import "i" "8" (func $hi   (type $t1)))  ;; obj_to_i128_hi64
-  (import "x" "8" (func $max  (type $t0)))  ;; get_max_live_until_ledger
-  (import "i" "7" (func $lo   (type $t1)))  ;; obj_to_i128_lo64
-  (import "x" "3" (func $seq  (type $t0)))  ;; get_ledger_sequence
-  (import "i" "6" (func $box  (type $t2)))  ;; obj_from_i128_pieces
+  (import "x" "3" (func $seq  (type $t0)))
 
-  ;; Keep instance + code alive, then return K while live or void (2) once expired.
-  (func $akey (type $t1) (param $k i64) (result i64)
-    (select
-      (call $bump (call $max) (call $max))
-      (local.get $k)
-      (i64.lt_u (call $read (call $pair (local.get $k) (local.get $k))) (call $seq))))
-
-  (func $burn (type $t2) (param $from i64) (param $n i64) (result i64)
-    (call $delta (call $auth (local.get $from)) (local.get $from) (local.get $n) (i64.const -1)))
-
-  ;; Debit allowance first, then balance; either failure rolls back the whole call.
-  (func $burn_from (type $t3) (param $sp i64) (param $from i64) (param $n i64) (result i64)
-    ;; Each result left on the stack feeds the next $delta's unused first argument.
-    (call $auth (local.get $sp))
-    ;; Reject a malformed balance or allowance key before either storage path is reached.
-    (drop (call $str (local.get $from)))
-    (call $delta (call $akey (call $pair (local.get $from) (local.get $sp))) (local.get $n) (i64.const -1))
-    (call $delta (local.get $from) (local.get $n) (i64.const -1)))
-
-  ;; CAP-58: host runs __constructor once at deploy and never allows a second call.
-  (func $init (type $t1) (param $admin i64) (result i64)
-    (call $put (i64.const 0) (local.get $admin) (i64.const 2)))
-
-  (func $transfer_from (type $t4) (param $sp i64) (param $from i64) (param $to i64) (param $n i64) (result i64)
-    (call $credit (call $burn_from (local.get $sp) (local.get $from) (local.get $n)) (local.get $to) (local.get $n)))
-
-  (func $allowance (type $t2) (param $from i64) (param $sp i64) (result i64)
-    (call $read (call $akey (call $pair (local.get $from) (local.get $sp)))))
-
-  ;; Credit a balance. `str` rejects non-Address values, blocking forged Map allowance keys.
-  (func $credit (type $t3) (param $u i64) (param $to i64) (param $n i64) (result i64)
-    (call $delta (call $str (local.get $to)) (local.get $to) (local.get $n) (i64.const 0)))
-
-  ;; Stored value, or i128 zero (Val = 11) when missing. Also exported as `balance`.
-  (func $read (type $t1) (param $k i64) (result i64)
-    (i64.const 11)
-    (br_if 0 (i64.eqz (call $has (local.get $k) (i64.const 2))))
-    (drop)
-    (call $get (local.get $k) (i64.const 2)))
-
-  ;; Validate spender before storing it to prevent oversized keys.
-  ;; Store allowance + expiry, self-debit through $akey/$delta to validate amount & expiry, then restore.
-  (func $approve (type $t4) (param $from i64) (param $sp i64) (param $n i64) (param $exp i64) (result i64)
-    ;; Leave K on the stack while checking the input spender, then reuse its slot for K.
-    (call $pair (local.get $from) (local.get $sp))
-    (drop (call $str (local.get $sp)))
-    (call $put
-      (local.tee $sp)
-      (local.get $n)
-      (call $delta
-        (call $put (local.get $sp) (local.get $n)
-          (call $put (call $pair (local.get $sp) (local.get $sp)) (local.get $exp)
-            (i64.or (call $auth (local.get $from)) (call $bump (local.get $exp) (call $max)))))
-        (call $akey (local.get $sp)) (local.get $n) (i64.const -1))))
-
-  ;; name and symbol: the admin's address as text.
-  (func $name (type $t0) (result i64)
-    (call $str (call $read (i64.const 0))))
-
-  (func $pair (type $t2) (param $a i64) (param $b i64) (result i64)
-    (call $mput (call $mnew) (local.get $a) (local.get $b)))
-
-  (func $decimals (type $t0) (result i64)
-    (i64.const 4))  ;; u32(0) as ScVal
-
-  (func $mint (type $t2) (param $to i64) (param $n i64) (result i64)
-    (call $credit (call $auth (call $read (i64.const 0))) (local.get $to) (local.get $n)))
-
-  ;; CAP-67/CAP-84: odd tag (77) is plain Address; even tag (78) is MuxedAddress (M... or W...).
-  (func $transfer (type $t3) (param $from i64) (param $to i64) (param $n i64) (result i64)
-    (call $credit
-      (call $burn (local.get $from) (local.get $n))
-      (if (result i64) (i64.eqz (i64.ctz (local.get $to)))
-        (then (local.get $to))
-        (else (call $base (local.get $to))))
-      (local.get $n)))
-
-  ;; Convert small i128 (tag 11) to I128Object; other tags pass through (rejected by $hi/$lo).
-  (func $norm (type $t1) (param $x i64) (result i64)
-    (local.get $x)
-    (br_if 0 (i64.ne (i64.const 11) (i64.extend8_s (local.get $x))))
-    (call $box
-      (i64.shr_s (i64.const 63))
-      (i64.shr_s (local.get $x) (i64.const 8))))
-
-  ;; Full 128-bit credit (m=0) and debit (m=-1): ~(~bal + n) = bal - n.
-  ;; Negative amount, overdraft, or overflow sets sign bit -> StorageType becomes -1 -> host rollback.
-  ;; Save the key on the stack. $u holds the balance, then the low sum. $k is reused for the high result.
+  ;; Adds $n to the entry $k (m = 0), or takes it away (m = -1): ~(~old + n) = old - n, in 128 bits.
+  ;; If $n or the result is negative the storage type becomes -2, which the host refuses, and the whole call is undone.
+  ;; The first argument is ignored, so that the Void of the call before has somewhere to go. Its local holds the old amount, then the low sum.
   (func $delta (type $t4) (param $u i64) (param $k i64) (param $n i64) (param $m i64) (result i64)
     (local.get $k)
     (call $box
@@ -143,19 +63,101 @@
                 (local.get $k))))
           (local.get $m)))
       (i64.xor (local.get $u) (local.get $m)))
-    (i64.or (i64.shr_s (i64.or (call $hi (local.get $n)) (local.get $k)) (i64.const 63)) (i64.const 2))
+    (i64.xor (i64.const 1) (i64.shr_s (i64.or (call $hi (local.get $n)) (local.get $k)) (i64.const 63)))
     (call $put))
 
+  ;; A small i128 (tag 11) as an object. Everything else stays what it is, and `hi` refuses it unless it is an i128 object.
+  (func $norm (type $t1) (param $x i64) (result i64)
+    (local.get $x)
+    (br_if 0 (i64.ne (i64.extend8_s (local.get $x)) (i64.const 11)))
+    (call $box
+      (i64.shr_s (i64.const 63))
+      (i64.shr_s (local.get $x) (i64.const 8))))
+
+  (func $decimals (type $t0) (result i64)
+    (i64.const 4))
+
+  (func $burn_from (type $t3) (param $sp i64) (param $from i64) (param $n i64) (result i64)
+    (drop (call $str (local.get $from)))
+    (call $delta
+      (call $delta (call $auth (local.get $sp)) (call $akey (call $pair (local.get $from) (local.get $sp))) (local.get $n) (i64.const -1))
+      (local.get $from) (local.get $n) (i64.const -1)))
+
+  (func $burn (type $t2) (param $from i64) (param $n i64) (result i64)
+    (call $delta (call $auth (local.get $from)) (local.get $from) (local.get $n) (i64.const -1)))
+
+  (func $mint (type $t2) (param $to i64) (param $n i64) (result i64)
+    (call $credit (call $auth (call $read (i64.const 0))) (local.get $to) (local.get $n)))
+
+  (func $allowance (type $t2) (param $from i64) (param $sp i64) (result i64)
+    (call $read (call $akey (call $pair (local.get $from) (local.get $sp)))))
+
+  ;; {K: is it over?}  A K that is missing reads as 11, which is less than any ledger.
+  (func $akey (type $t1) (param $k i64) (result i64)
+    (call $pair (local.get $k) (i64.extend_i32_u (i64.gt_u (call $seq) (call $read (local.get $k))))))
+
+  (func $transfer_from (type $t4) (param $sp i64) (param $from i64) (param $to i64) (param $n i64) (result i64)
+    (call $credit (call $burn_from (local.get $sp) (local.get $from) (local.get $n)) (local.get $to) (local.get $n)))
+
+  ;; A muxed address has the tag 78, a plain one 77.
+  (func $transfer (type $t3) (param $from i64) (param $to i64) (param $n i64) (result i64)
+    (call $credit
+      (call $burn (local.get $from) (local.get $n))
+      (if (result i64) (i64.eqz (i64.ctz (local.get $to)))
+        (then (local.get $to))
+        (else (call $base (local.get $to))))
+      (local.get $n)))
+
+  (func $pair (type $t2) (param $a i64) (param $b i64) (result i64)
+    (call $mput (call $mnew) (local.get $a) (local.get $b)))
+
+  (func $init (type $t1) (param $admin i64) (result i64)
+    (call $put (i64.const 0) (local.get $admin) (i64.const 1)))
+
+  ;; name and symbol: the admin's address as text.
+  (func $name (type $t0) (result i64)
+    (call $str (call $read (i64.const 0))))
+
+  ;; Writes K and {K: false}. Then takes the amount from {K: over?}, which fails if it is negative, or not zero and the approval
+  ;; already over, and puts it back. From then on the local $sp holds K.
+  ;; put, bump and auth return Void, which is 2: ctz makes the storage type 1 of it, and eqz the key `false`.
+  ;; bump only takes a u32, which checks $exp, and keeps code and instance for the longest time there is.
+  (func $approve (type $t4) (param $from i64) (param $sp i64) (param $n i64) (param $exp i64) (result i64)
+    (drop (call $str (local.get $sp)))
+    (call $delta
+      (call $delta
+        (call $put
+          (call $pair
+            (local.tee $sp (call $pair (local.get $from) (local.get $sp)))
+            (i64.extend_i32_u (i64.eqz
+              (call $put (local.get $sp) (local.get $exp) (i64.ctz (call $bump (local.get $exp) (local.get $exp)))))))
+          (local.get $n)
+          (i64.ctz (call $auth (local.get $from))))
+        (call $akey (local.get $sp)) (local.get $n) (i64.const -1))
+      (call $akey (local.get $sp)) (local.get $n) (i64.const 0)))
+
+  ;; `str` fails for all but an Address. Without it a transfer to the Map {K: false} would be an approval that nobody gave.
+  (func $credit (type $t3) (param $u i64) (param $to i64) (param $n i64) (result i64)
+    (call $delta (call $str (local.get $to)) (local.get $to) (local.get $n) (i64.const 0)))
+
+  ;; What is stored, or an i128 zero (11). Also exported as `balance`.
+  (func $read (type $t1) (param $k i64) (result i64)
+    (i64.const 11)
+    (br_if 0 (i64.eqz (call $has (local.get $k) (i64.const 1))))
+    (drop)
+    (call $get (local.get $k) (i64.const 1)))
+  (export "burn"          (func $burn))
+  (export "approve"       (func $approve))
   (export "name"          (func $name))
+
   (export "balance"       (func $read))
   (export "allowance"     (func $allowance))
-  (export "__constructor" (func $init))
+  (export "mint"          (func $mint))
   (export "burn_from"     (func $burn_from))
-  (export "burn"          (func $burn))
   (export "transfer"      (func $transfer))
   (export "transfer_from" (func $transfer_from))
-  (export "approve"       (func $approve))
   (export "symbol"        (func $name))
+  (export "__constructor" (func $init))
   (export "decimals"      (func $decimals))
-  (export "mint"          (func $mint))
-  (@custom "contractenvmetav0" "\00\00\00\00\00\00\00\1e\00\00\00\00"))
+  (@custom "contractenvmetav0" "\00\00\00\00\00\00\00\1e\00\00\00\00")
+)

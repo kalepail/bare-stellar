@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The revised token for real, on Stellar's testnet. About three minutes.
+"""The current per-entry token for real, on Stellar's testnet. About three minutes.
 
 Needs token/build.sh. Four new accounts, which friendbot gives money. The client proves what came of each call.
 What everybody has at the end is asked of Stellar's own servers, which this project does not otherwise trust or need.
@@ -37,6 +37,7 @@ who = {r: subprocess.run([TOKEN, "keygen", k], capture_output=True, text=True, c
 with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(lambda a: http(f"https://friendbot.stellar.org/?addr={a}"), who.values()))
 text = token("the code, and the token with its admin", "create", key["admin"], WASM, sends=2)
 C = re.search(r"token (C\w{55})", text)[1]
+open(f"{DIR}/address", "w").write(C + "\n")
 def call(what, f, by, *a, works=True): token(what, f, key[by], C, WASM, *a, works=works)
 admin, holder, spender, thief = who.values()
 call("mint", "mint", "admin", admin, 1000)
@@ -59,15 +60,17 @@ while rpc("getLatestLedger")["sequence"] <= end + 1: time.sleep(2)
 call("transfer_from after that minute", "transfer_from", "spender", spender, holder, spender, 1, works=False)
 call("approve until a ledger that is over", "approve", "holder", holder, spender, 9, end, works=False)
 
-instance = n4(6) + n4(1) + raw(C) + n4(20) + n4(1)
-data = base64.b64decode(rpc("getLedgerEntries", {"keys": [base64.b64encode(instance).decode()]})["entries"][0]["xdr"])
 def address(a): return n4(18) + (n4(1) if a[0] == "C" else n4(0) * 2) + raw(a)
-data = data.replace(n4(17) + n4(1) + n4(1) + address(holder) + address(spender), b"")   # an allowance's key ends like that of a balance
 def has(a):
-    k = address(a) + n4(10)                                                    # a balance: the address, then an i128
-    return int.from_bytes(data[(at := data.index(k) + len(k)):at + 16], "big") if k in data else 0
+    k = n4(6) + n4(1) + raw(C) + address(a) + n4(1)                  # a persistent balance's LedgerKey
+    entries = rpc("getLedgerEntries", {"keys": [base64.b64encode(k).decode()]})["entries"]
+    if not entries: return 0
+    data = base64.b64decode(entries[0]["xdr"])
+    marker = address(a) + n4(1) + n4(10)                            # key, durability, then an i128 value
+    at = data.index(marker) + len(marker)
+    return int.from_bytes(data[at:at + 16], "big")
 want = {"admin": (admin, 670), "holder": (holder, 265), "spender": (spender, 40), "the token itself": (C, 10), "thief": (thief, 0)}
 for r, (a, n) in want.items(): check(f"what {r} has: {n}", has(a) == n, str(has(a)))
-open(f"{DIR}/transactions.tsv", "w").write("".join("\t".join(r) + "\n" for r in rows)); open(f"{DIR}/address", "w").write(C + "\n")
+open(f"{DIR}/transactions.tsv", "w").write("".join("\t".join(r) + "\n" for r in rows))
 print(f"{C}: {len(rows)} transactions proven, " + (f"WRONG: {wrong}" if wrong else "all passed"))
 sys.exit(bool(wrong))

@@ -55,12 +55,18 @@ options: --ctor a,b,c   constructor args, comma separated
          --signs NAME=PROGRAM  when NAME is asked for agreement, `PROGRAM PAYLOAD` prints the signature, a value in hex
          --rich N       the accounts 7, 8 and 9 have N stroops each, instead of 100 XLM. Needs --xlm
          --state        print what every contract stores after each call
+         --network      also what core does before it asks the host: keys over 250 bytes and entries over 65,536 are refused, an expired
+                        temporary entry is gone, an archived persistent one is restored. With --state, how long each entry lives
+         --no-restore   with --network: the transaction does not ask for anything to be restored
          --diag         print diagnostic events";
 
 const PROTOCOL: u32 = 30;
 // testnet, as of December 2026
 const CPU_LIMIT: u64 = 400_000_000;
 const MEM_LIMIT: u64 = 41_943_040;
+const KEY_LIMIT: usize = 250; // contractDataKeySizeBytes: TransactionFrame.cpp counts the whole LedgerKey
+const ENTRY_LIMIT: usize = 65_536; // contractDataEntrySizeBytes
+const MIN_PERSISTENT: u32 = 120_960;
 
 fn limits() -> Limits {
     Limits::none()
@@ -135,6 +141,8 @@ struct World {
     info: RefCell<LedgerInfo>,
     costs: bool,
     diag: bool,
+    network: bool,
+    restore: bool,
     signs: RefCell<Vec<(ScAddress, String)>>,
 }
 
@@ -372,6 +380,24 @@ impl World {
                 (r.resources.footprint, auth)
             }
         };
+        let now = self.info.borrow().sequence_number;
+        let mut restored: Vec<u32> = vec![];
+        if self.network {
+            let ledger = self.ledger.0.borrow();
+            let gone = |k: &LedgerKey| ledger.get(k).and_then(|(_, t)| *t).map_or(false, |t| t < now);
+            let temporary = |k: &LedgerKey| matches!(k, LedgerKey::ContractData(d) if d.durability == ContractDataDurability::Temporary);
+            for (i, k) in footprint.read_write.iter().enumerate() {
+                if gone(k) && !temporary(k) { restored.push(i as u32); println!("  restores {}", show_key(k)); }
+            }
+            let long = footprint.read_only.iter().chain(footprint.read_write.iter()).filter(|k| matches!(k, LedgerKey::ContractData(_))).map(|k| enc(k).len()).max().unwrap_or(0);
+            let refused = if long > KEY_LIMIT { Some(format!("a key of {long} bytes is over the limit")) }
+                else if footprint.read_only.iter().any(|k| gone(k) && !temporary(k)) || (!self.restore && !restored.is_empty()) { Some("an entry is archived".to_string()) }
+                else { None };
+            if let Some(why) = refused {
+                println!("{label}: FAILED by core: {why}");
+                return Err(why);
+            }
+        }
         let resources = SorobanResources {
             footprint,
             instructions: CPU_LIMIT as u32,
@@ -388,7 +414,10 @@ impl World {
                 .chain(resources.footprint.read_write.iter())
                 .map(|k| match self.ledger.0.borrow().get(k) {
                     None => (None, None),
+                    // what core makes of an entry whose time is over: InvokeHostFunctionOpFrame.cpp, processRead
+                    Some((_, Some(t))) if self.network && *t < now && matches!(k, LedgerKey::ContractData(d) if d.durability == ContractDataDurability::Temporary) => (None, None),
                     Some((e, ttl)) => {
+                        let ttl = &ttl.map(|t| if self.network && t < now { now + MIN_PERSISTENT - 1 } else { t });
                         let x = enc(e);
                         let size = entry_size_for_rent(&budget(), e, x.len() as u32).unwrap();
                         let meta = ttl.map(|t| TtlLedgerEntryMeta {
@@ -405,7 +434,7 @@ impl World {
                 diag,
                 enc(&hf),
                 enc(&resources),
-                &[],
+                &restored,
                 enc(source),
                 auth.iter().map(enc).collect::<Vec<_>>().into_iter(),
                 self.info.borrow().clone(),
@@ -485,6 +514,12 @@ impl World {
                 &FeeConfiguration { fee_per_instruction_increment: 3, fee_per_disk_read_entry: 781, fee_per_write_entry: 1250, fee_per_disk_read_1kb: 223, fee_per_write_1kb: 437, fee_per_historical_1kb: 2029, fee_per_contract_event_1kb: 2500, fee_per_transaction_size_1kb: 203 });
             let rent = compute_rent_fee(&extract_rent_changes(&changes), &RentFeeConfiguration { fee_per_write_1kb: 437, fee_per_rent_1kb: 1000, fee_per_write_entry: 1250, persistent_rent_rate_denominator: 1215, temporary_rent_rate_denominator: 2430 }, self.info.borrow().sequence_number);
             println!("  fee {} stroops, {rent} of it rent, transaction {tx} bytes, touches {ro}+{rw}", 100 + fixed + back + rent);
+        }
+        if self.network && value.is_ok() {
+            if let Some(n) = changes.iter().filter_map(|c| c.encoded_new_value.as_ref()).map(|v| v.len()).filter(|n| *n > ENTRY_LIMIT).max() {
+                println!("{label}: FAILED by core: an entry of {n} bytes is over the limit");
+                return Err("entry too large".into());
+            }
         }
         // 3. Apply the changes.
         for c in changes {
@@ -716,6 +751,7 @@ fn main() {
     let argv: Vec<String> = std::env::args().skip(1).collect();
     let (mut path, mut rest) = (None, vec![]);
     let (mut also, mut with, mut signs, mut show_state, mut rich, mut given_names) = (vec![], vec![], vec![], false, 1_000_000_000, vec![]);
+    let (mut network, mut restore) = (false, true);
     let (mut costs, mut uncached, mut upload_only, mut diag, mut ctor, mut fund) =
         (false, false, false, false, None, None);
     let mut it = argv.into_iter();
@@ -725,6 +761,8 @@ fn main() {
             "--uncached" => uncached = true,
             "--upload-only" => upload_only = true,
             "--diag" => diag = true,
+            "--network" => network = true,
+            "--no-restore" => restore = false,
             "--ctor" => ctor = it.next(),
             "--state" => show_state = true,
             "--with" => with.push(it.next().unwrap_or_else(|| die(USAGE))),
@@ -766,6 +804,8 @@ fn main() {
         }),
         costs,
         diag,
+        network,
+        restore,
     };
 
     println!("module {path}: {} bytes, sha256 {}", wasm.len(), hex(&hash));
@@ -872,9 +912,12 @@ fn main() {
     println!("name self {me}\nname xlm {xlm}");
     let i128_of = |x: &str| arg(&format!("i128:{x}"), &names);
     let state = || {
-        for (k, (e, _)) in w.ledger.0.borrow().iter() {
+        let now = w.info.borrow().sequence_number;
+        for (k, (e, ttl)) in w.ledger.0.borrow().iter() {
+            if let (true, LedgerKey::ContractCode(_)) = (network, k) { println!("  lives code {}", ttl.unwrap_or(0) as i64 - now as i64); }
             let (LedgerEntryData::ContractData(d), LedgerKey::ContractData(_)) = (&e.data, k) else { continue };
             let Some((name, _)) = names.iter().find(|(n, a)| **a == d.contract && *n != "xlm") else { continue };
+            if network { println!("  lives {name} {:?} {} {} ({} byte key, {} byte entry)", d.durability, show(&d.key), ttl.unwrap_or(0) as i64 - now as i64, enc(k).len(), enc(e).len()); }
             match &d.val {
                 ScVal::ContractInstance(i) => {
                     println!("  entry {name} {} {} bytes", hex(&Sha256::digest(enc(&d.val))), enc(e).len());

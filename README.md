@@ -24,13 +24,13 @@ Every command that sends something says what came of it, proven, about 12 second
 | | |
 |---|---|
 | [`pq/`](pq/) | the wallet: [contract](pq/pq.wat), [the one that creates it](pq/maker.wat), [client](pq/pq.c), and what attacks all three. And [three smaller wallets](pq/examples/), as examples |
-| [`token/`](token/) | the [published token](https://x.com/kalepail/status/2136113908167365118), 676 bytes in 279 characters, and a revised 280-character version that checks the `approve` spender and `burn_from` source |
+| [`token/`](token/) | the current 677-byte, 280-character Protocol 30 token, its tests, and a [link to the original tweet](https://x.com/kalepail/status/2136113908167365118) |
 | [`src/`](src/) | what every client needs and what is expensive to get right. Each contract gets a client of its own on top of it, and nothing generic |
 | [`wallet/`](wallet/), [`site/`](site/) | the web pages of the two |
 | [`spec/`](spec/) | the research: each protocol rule with its source line, and whether it was run or only read |
 | [`legacy/`](legacy/) | what was here before: a hash-based wallet, two contract languages and their compilers, and a client for everything |
 
-The posted token is a size experiment with an [oversized-storage finding](spec/15-tweet-token.md#oversized-storage-finding-december-2026). Its balances and allowances share one bounded instance entry, so it is unsuitable for unrestricted use. The site preserves the posted bytes for verification.
+The current token keeps each balance and approval in separate persistent entries; its instance holds no token state. Approval expiry is checked against a stored ledger number, so extending an entry's lifetime cannot revive an expired approval. It still has no events and is a size experiment, unsuitable for real funds. The [storage design and tests](token/STORAGE.md) and the [finding in the original tweet](spec/15-tweet-token.md#oversized-storage-finding-december-2026) are documented separately. The site starts from the current contract text and links out to the original tweet; it never loads that post as code.
 
 ## The wallet
 
@@ -119,7 +119,7 @@ python3 pq/attacks.py bytes                            # the wallet and the thre
 python3 pq/testnet.py                                  # live
 python3 pq/archival.py                                 # a private network, the real Stellar Core, where everything expires: does renew bring it back?
 python3 token/test.py                                  # the token against a model, crafted calls, and every byte changed
-token/build.sh && python3 token/testnet.py             # live, using the revised token
+token/build.sh && python3 token/testnet.py             # live, using the current per-entry token
 python3 tests/mldsa.py                                    # ML-DSA against NIST's and Wycheproof's vectors, and OpenSSL
 python3 tests/ledgers.py                               # the newest real ledgers of both networks, the decoder against zstd, and what worker.js finds
 python3 tests/timing.py                                # whether the time that signing takes depends on the key

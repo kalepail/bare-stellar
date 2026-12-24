@@ -1,6 +1,6 @@
 # 15. A tweet-sized Soroban token
 
-> The token that was posted is now [`token/published.wat`](../token/published.wat). The revised variant is [`token/token.wat`](../token/token.wat). The other builds, tools, and harness are in [`legacy/tweet-token`](../legacy/tweet-token).
+> The original post is preserved as [`token/published.wat`](../token/published.wat). The current per-entry contract is [`token/token.wat`](../token/token.wat). The other builds, tools, and harness are in [`legacy/tweet-token`](../legacy/tweet-token).
 
 ## Oversized storage finding (December 2026)
 
@@ -8,7 +8,7 @@ The exact posted bytes are preserved in [`token/published.wat`](../token/publish
 
 A separate route uses zero-amount `burn_from` with an arbitrary `from` value. A signed call from account 8 with a 65,300-byte `Bytes` value as `from` succeeded locally and wrote a 65,512-byte instance. A following mint to a new address produced a 65,576-byte instance locally. `transfer_from` reaches the same debit function. These calls need no victim authorization. Even after rejecting malformed values, valid addresses can accumulate in the single instance entry through ordinary approvals. The network size cap still limits that entry, so the design remains unsuitable for unrestricted use.
 
-[`token/token.wat`](../token/token.wat) validates both `approve`'s spender and `burn_from`'s source before either malformed value is stored. `transfer_from` shares the latter path. It compiles to 686 bytes and standard Brotli packs it into 384 bytes, or 280 weighted X characters. The site runs only this revision after checking its SHA-256 digest. Fetching the historical X post does not replace the running bytes. Site downloads named `token.*` also point to the revision, while `published.*` preserves the original artifacts. `token/test.py crafted` checks the large inputs against both versions. The revised version still has the shared-instance capacity limit described above.
+[`token/token.wat`](../token/token.wat) validates both `approve`'s spender and `burn_from`'s source before either malformed value is stored. `transfer_from` shares the latter path. It puts each balance and approval in separate persistent entries, leaving the instance bounded. It compiles to 677 bytes and standard Brotli packs it into 384 bytes, or 280 weighted X characters. The site runs this build after checking its SHA-256 digest. Its X link opens the historical post; the site never fetches that post, and requests for `published.*` return 404. [`token/test.py`](../token/test.py) exercises the current contract with the native Protocol 30 host, while [`token/test_shared.py`](../token/test_shared.py) retains the earlier shared-instance checks. [Storage details](../token/STORAGE.md) explain the expiry and rent tradeoff.
 
 In December 2023, replying to a 66-byte Base64 Soroban contract post (`x.com/kalepail/status/1738301249349472546`), Tomer Weller issued a challenge (`x.com/tomerweller/status/1738312351345254746`):
 
@@ -22,14 +22,14 @@ All artifacts live in `legacy/tweet-token/`, verification harnesses in `legacy/t
 
 | Build | Raw WASM | Standard Brotli (`Base2048`) | General `wirepack` (`Base2048`) | Fuzzer | Audits |
 |---|---:|---:|---:|---|---|
-| `p30-core.wasm` (`p30-core.wat`, P30 `__constructor` + CAP-67/CAP-84 `MuxedAddress`, no events) | **676 B** | **383 B / 279 X chars** | 243 B / 177 X chars | PASS 20,000+ inputs ([P30 fuzzer PR #16](https://github.com/brson/soroban-token-fuzzer/pull/16)) | Crafted security + `M...`/`W...`/plain mux matrix + P30 `hostcheck` + live testnet |
+| `p30-core.wasm` (`p30-core.wat`, P30 `__constructor` + CAP-67/CAP-84 `MuxedAddress`, no events) | **676 B** | **383 B / 279 X chars** | 243 B / 177 X chars | Protocol 30 fuzzer and host checks; [PR #16](https://github.com/brson/soroban-token-fuzzer/pull/16) adds the Protocol 30 test path | Crafted security + `M...`/`W...`/plain mux matrix + P30 `hostcheck` + live testnet |
 | `fable-core.wasm` (P20/P30, no events) | **649 B** | **374 B / 272 X chars** | 243 B / 177 X chars (`_` init) | PASS 20,419 unmodified P20 + `MODEL=1` libFuzzer | 10/10 non-event Opus + 17/17 `xaudit` + P30 `hostcheck` |
 | `fable-full.wasm` (SEP-41 events) | **780 B** | 455 B / 331 X chars | **281 B / 205 X chars** (`_` init) | PASS 20,419 unmodified P20 | **11/11** Opus + 17/17 `xaudit` + P30 `hostcheck` |
 | `compact.wasm` (events, zero-delete, deployer-bound init) | 908 B | 572 B / 416 X chars | **338 B / 246 X chars** (270 labeled) | PASS 20,419 unmodified P20 + libFuzzer | **11/11** Opus + 300-row forged-Val matrix |
 | `p30.wasm` (P30 `__constructor` + muxed events) | 1,041 B | 699 B (DEFLATE) | **367 B / 267 X chars** (280 labeled) | PASS P30 fuzzer + P30 enforcing host | Verified on P30 host + muxed event XDR |
 
 - **`fable-core.tweet.txt`** is **272 characters** (`twitter-text@3.1.0`: `weightedLength: 272, valid: true`, NFC-stable, zero URLs), compressed with `brotli -q 11 -w 16 -o fable-core.br fable-core.wasm` (note: `-w 22` produces 375 B; `-w 16` produces 374 B). Decoding with stock `base2048` and `brotli -d` reproduces `fable-core.wasm` (`sha256: ed8cbfaa186123d3c0ffc36067a62392636aa2fa80ede4922323a83d6d99b709`) with **zero custom codec**.
-- **`p30-core.tweet.txt`** ([posted live on X](https://x.com/kalepail/status/2136113908167365118) in reply to Tomer Weller's dare) is **279 characters** (`twitter-text@3.1.0`: `weightedLength: 279, valid: true`, NFC-stable, zero URLs), compiled straight from [published.wat](../token/published.wat) with stock `wat2wasm` (byte-identical **676 B**, `sha256: 0e05a7b91fc3a41c5cae098298dc0b1407283ef283459ba149d89f2879e85b1b`, protocol `30`) with **no custom compiler**, **no `opt.py`**, and **zero custom codec** (`brotli -q 11 -w 16 -o p30-core.br p30-core.wasm` → **383 B**). It adds CAP-58 atomic `__constructor(admin)` and muxed `transfer` destinations (`M...` per CAP-67, `W...` per CAP-84, and plain `Address`), verified against our in-kind Protocol 30 update to `brson/soroban-token-fuzzer` ([PR #16](https://github.com/brson/soroban-token-fuzzer/pull/16)).
+- **`p30-core.tweet.txt`** ([posted live on X](https://x.com/kalepail/status/2136113908167365118) in reply to Tomer Weller's dare) is **279 characters** (`twitter-text@3.1.0`: `weightedLength: 279, valid: true`, NFC-stable, zero URLs), compiled straight from [published.wat](../token/published.wat) with stock `wat2wasm` (byte-identical **676 B**, `sha256: 0e05a7b91fc3a41c5cae098298dc0b1407283ef283459ba149d89f2879e85b1b`, protocol `30`) with **no custom compiler**, **no `opt.py`**, and **zero custom codec** (`brotli -q 11 -w 16 -o p30-core.br p30-core.wasm` → **383 B**). It adds CAP-58 atomic `__constructor(admin)` and muxed `transfer` destinations (`M...` per CAP-67, `W...` per CAP-84, and plain `Address`), tested with our Protocol 30 fuzzer branch. [PR #16](https://github.com/brson/soroban-token-fuzzer/pull/16) provides that test path; it is not a claim of 20,000 passing inputs for this token.
 
 ## Exact lower bounds
 
@@ -67,7 +67,7 @@ All state lives in instance storage (`StorageType = 2`), so a single `l.8` (`ext
 ## Reproduce
 
 ```sh
-python3 token/test.py                 # published bytes plus revised behavior and crafted inputs
+NODE_PATH=site/node_modules python3 token/test.py size random crafted entries
 cd legacy/tweet-token && ./build.sh && shasum -a 256 -c SHA256SUMS   # the older ones
 ```
 

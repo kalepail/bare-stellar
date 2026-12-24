@@ -54,7 +54,7 @@ const manifest = {
     wasmUrl: './contracts/token.wasm',
     sourceUrl: './contracts/token.wat',
     sourceFile: 'token.wat',
-    importsCount: 14,
+    importsCount: 13,
     localsCount: 0,
   },
 };
