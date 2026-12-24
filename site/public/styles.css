@@ -167,10 +167,12 @@ h3 { font-size: 17px; line-height: 1.35; font-weight: 700; }
 .dare-met a { font-weight: 700; }
 
 .tweet-card { min-width: 0; display: flex; flex-direction: column; background: var(--sheet); border: var(--rule); box-shadow: var(--drop) var(--drop) 0 var(--ink); }
-.card-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 12px; padding: 8px var(--pad) 9px; background: var(--ink); color: var(--sheet); font: 500 15px/1.4 var(--mono); }
+.card-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 7px var(--pad); background: var(--ink); color: var(--sheet); font: 500 15px/1.4 var(--mono); }
 .card-bar b { color: var(--lime); font-weight: 600; }
-.bar-post { color: var(--yellow); font-weight: 600; white-space: nowrap; }
-@media (hover: hover) { .bar-post:hover { color: var(--lime); } }
+.bar-post { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 38px; padding: 4px 10px; background: var(--yellow); color: var(--ink); border: 2px solid var(--sheet); font: 700 14px/1.2 var(--body); text-decoration: none; white-space: nowrap; }
+.bar-post span { font: 600 19px/1 var(--mono); }
+@media (hover: hover) { .bar-post:hover { background: var(--lime); } }
+.bar-post:focus-visible { outline: 3px solid var(--lime); outline-offset: 3px; }
 .card-body { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto minmax(0, 1fr) auto; grid-template-areas: "title stamp" "meta stamp" "post post" "act act"; gap: 0 16px; padding: 12px var(--pad) var(--pad); }
 .card-body .card-title { grid-area: title; align-self: end; }
 .tweet-meta { grid-area: meta; align-self: start; font: 500 14px/1.4 var(--mono); font-variant-numeric: tabular-nums; }
@@ -179,7 +181,7 @@ h3 { font-size: 17px; line-height: 1.35; font-weight: 700; }
 .tweet-input.is-invalid { background: var(--blush); border-color: var(--vermilion-text); }
 .actions { grid-area: act; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
 .actions .btn { padding: 0 clamp(8px, 1.1vw, 16px); }
-.actions-quiet { display: flex; flex-wrap: wrap; gap: 0 12px; }
+.actions-quiet { display: flex; flex-wrap: wrap; gap: 0 12px; margin-left: auto; }
 
 .proof { margin-top: 22px; display: grid; gap: 12px; }
 .pipeline { --arrow: clamp(16px, 2.1vw, 30px); display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: calc(var(--arrow) + 10px); }

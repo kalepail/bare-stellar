@@ -63,7 +63,7 @@
         <section class="tweet-card" id="tweet-card" aria-labelledby="tweet-title">
           <p class="card-bar">
             <span><b id="bar-name">tweet-token</b> · <span id="bar-size">686 B</span> · <span id="bar-protocol">Protocol 30</span></span>
-            <a class="bar-post" id="bar-post" href="https://x.com/kalepail/status/2136113908167365118" target="_blank" rel="noopener">Post on X ↗</a>
+            <a class="bar-post" href="https://x.com/kalepail/status/2136113908167365118" target="_blank" rel="noopener noreferrer" aria-label="View the tweet on X (opens in a new tab)">View tweet on X <span aria-hidden="true">↗</span></a>
           </p>
           <div class="card-body">
             <h2 class="card-title" id="tweet-title">The 280-character contract</h2>
@@ -77,8 +77,7 @@
               <button type="button" class="btn btn-primary" id="btn-decode">Decode &amp; Verify</button>
               <button type="button" class="btn" id="btn-corrupt">Corrupt 1 char</button>
               <span class="actions-quiet">
-                <button type="button" class="btn-link" id="btn-load-token">Load token</button>
-                <button type="button" class="btn-link" id="btn-reset">Reset</button>
+                <button type="button" class="btn-link" id="btn-reset">Reset text</button>
                 <button type="button" class="btn-link" id="btn-copy">Copy</button>
                 <button type="button" class="btn-link" id="btn-download">Download .wasm</button>
               </span>
@@ -243,8 +242,8 @@
               <!-- On a phone this block pins under the header, so every tap shows its result. -->
               <div class="live-pin">
                 <div class="broken" id="vm-broken" role="status" hidden>
-                  <p id="vm-broken-text">Load the token to run it.</p>
-                  <button type="button" class="btn btn-small" id="btn-restore-vm">Load token</button>
+                  <p id="vm-broken-text">Reset the text to run it.</p>
+                  <button type="button" class="btn btn-small" id="btn-restore-vm">Reset text</button>
                 </div>
                 <div class="accounts" id="account-grid">
                   <div class="account">
@@ -387,8 +386,6 @@
       <p><strong>Do not put real money in it.</strong> This is a size experiment, never deployed on mainnet.</p>
       <nav aria-label="Where this came from">
         <ul role="list">
-          <li><a href="https://x.com/kalepail/status/2136113908167365118" target="_blank" rel="noopener">The post on X</a></li>
-          <li><a href="https://x.com/kalepail/status/1738301249349472546" target="_blank" rel="noopener">The 66-byte tweet</a></li>
           <li><a href="https://x.com/tomerweller/status/1738312351345254746" target="_blank" rel="noopener">Tomer Weller's challenge</a></li>
           <li><a href="https://github.com/brson/soroban-token-fuzzer/pull/16" target="_blank" rel="noopener">Protocol 30 token fuzzer PR&nbsp;#16</a></li>
         </ul>

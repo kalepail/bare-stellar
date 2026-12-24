@@ -233,8 +233,8 @@ async function decodeAndVerify({ asked = false, note = '' } = {}) {
       resetVerdicts();
       setStage('vm', 'skip', 'blocked', 'Off');
       setStatus('bad', 'Verified token required');
-      setBroken(true, 'Only the verified 280-character token can run here. Load token to restore it.');
-      setLastCall('idle', 'Load token to run it.');
+      setBroken(true, 'Only the verified 280-character token can run here. Reset the text to restore it.');
+      setLastCall('idle', 'Reset the text to run it.');
       for (const person of PEOPLE) {
         $(`bal-${person}`).textContent = '—';
         $(`delta-${person}`).textContent = '';
@@ -319,7 +319,7 @@ function failFrom(step, where, reason) {
   $('vm-meta').textContent = 'Not running';
   $('allowances-box').replaceChildren(el('p', '', 'Not running'));
   setBroken(true, step === 'vm' ? "The changed post unpacks but won't start." : 'The post was changed, so there is no contract to call.');
-  setLastCall('idle', 'Nothing is running. Load the token to use it.');
+  setLastCall('idle', 'Nothing is running. Reset the text to use it.');
   logTrace('err', 'STOPPED', 'The post no longer turns into a contract', `${where}: ${reason}`, true);
 }
 
@@ -692,8 +692,8 @@ async function withRunner(label, job) {
   if (state.busy || !state.token) return;
   if (!state.decodedWasm) {
     setRunner('bad', 'Verified token required');
-    showReport('Only the verified token can be tested. Load token to restore it.', 'err');
-    const fix = el('button', 'btn btn-small', 'Load token');
+    showReport('Only the verified token can be tested. Reset the text to restore it.', 'err');
+    const fix = el('button', 'btn btn-small', 'Reset text');
     fix.type = 'button';
     fix.addEventListener('click', restorePost);
     $('report').append(fix);
@@ -804,7 +804,6 @@ function showToken(token) {
   $('bar-name').textContent = token.id;
   $('bar-size').textContent = size;
   $('bar-protocol').textContent = protocol;
-  if (token.tweetUrl) $('bar-post').href = token.tweetUrl;
   $('read-title').textContent = token.sourceFile;
   $('source-stats').textContent = [size, `${token.importsCount} host calls`, `${token.localsCount} locals`, protocol].join(' · ');
   $('tweet-input').value = token.tweet;
@@ -901,7 +900,6 @@ $('btn-corrupt').addEventListener('click', () => {
   decodeAndVerify({ note: `#${idx + 1} is now ${flipped}` });
 });
 
-$('btn-load-token').addEventListener('click', restorePost);
 $('btn-reset').addEventListener('click', restorePost);
 $('btn-restore-vm').addEventListener('click', restorePost);
 

@@ -31,6 +31,7 @@ assert.deepEqual(failed(published), [
 const manifest = JSON.parse(fs.readFileSync('public/manifest.json', 'utf8'));
 assert.equal(manifest.token.publishedTweet, undefined);
 assert.equal(manifest.token.publishedSha256, undefined);
+assert.equal(manifest.token.tweetUrl, undefined);
 assert.equal(fs.readdirSync('public/contracts').some((name) => name.startsWith('published.')), false);
 assert.equal(fs.readdirSync('public/contracts').some((name) => name.startsWith('revised.')), false);
 const assets = { ASSETS: { fetch: () => new Response('asset') } };

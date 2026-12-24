@@ -47,7 +47,6 @@ const manifest = {
     protocol: 30,
     hasEvents: false,
     tweet,
-    tweetUrl: 'https://x.com/kalepail/status/2136113908167365118',
     expectedSha256: sha256(wasm),
     rawBytes: wasm.length,
     packedBytes: packed.length,
