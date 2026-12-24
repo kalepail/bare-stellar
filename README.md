@@ -65,7 +65,7 @@ The tweet is the contract in Brotli and Base2048, 108 characters: `wat2wasm pq/p
 
 It is a demo and only goes forward. A wallet kept in a browser is dropped without a word, and the page starts from the beginning, when the contract is a new one, testnet was cleared, or the page cannot read what it kept.
 
-After a testnet reset it needs `pq maker` once, the store's new folder in `src/consensus.c` and `worker.js`, and a new `FIRST` there.
+After a testnet reset a few things have to be done by hand: [spec/19](spec/19-after-a-testnet-reset.md).
 
 ## What the protocol requires, and nothing else
 
@@ -110,6 +110,7 @@ python3 token/test.py                                  # the token against a mod
 token/build.sh && python3 token/testnet.py             # live, from the text of the tweet
 python3 tests/pq.py                                    # ML-DSA against NIST's and Wycheproof's vectors, and OpenSSL
 python3 tests/ledgers.py                               # the newest real ledgers of both networks, the decoder against zstd, and what worker.js finds
+python3 tests/timing.py                                # whether the time that signing takes depends on the key
 node tests/crosscheck.mjs                              # the other crypto against OpenSSL
 (cd tests/hostcheck && cargo build --release)          # the real contract host, needs reference/
 tests/hostcheck/probes/run.sh                          # the evidence behind spec/05: what the host accepts and charges
@@ -121,7 +122,7 @@ They need clang, Python, Node, OpenSSL, `wat2wasm` (wabt), `brotli` and `zstd`. 
 - `pq/test.py` and `token/test.py` need `tests/hostcheck`.
 - `token/test.py` and `token/testnet.py` need `(cd site && npm ci)`, for Base2048.
 - `tests/ledgers.py` needs `wallet/build.sh` for its last part.
-- `pq/archival.py` and `tests/linux.sh` need Apple's `container`, or Docker with `RUN` set as they say.
+- `pq/archival.py`, `tests/linux.sh` and `tests/timing.py` need Apple's `container`, or Docker with `RUN` set as they say.
 
 The tests use Node, Rust and Python as independent judges. The product does not. `tests/hostcheck` builds against the host source in `reference/stellar-core`, which is not checked in: `git clone --recurse-submodules -b v30.0.0 https://github.com/stellar/stellar-core reference/stellar-core`.
 
@@ -129,8 +130,8 @@ The tests use Node, Rust and Python as independent judges. The product does not.
 
 - **Testnet only**, and only XLM.
 - **No balance.** `pq moved` proves what came and went in the ledgers of the last minutes, but not what was there before. See [spec/06](spec/06-ledger-state-from-archives.md).
-- **Signing was not checked for timing leaks** after building for size. Do that before real money.
-- Validators' addresses and keys, and the store's folder, are fixed in `src/consensus.c`. A testnet reset changes the folder, and needs `pq maker` once.
+- **Not audited.** `tests/timing.py` finds no timing leak in signing, in what clang makes for a 64-bit ARM. It says what it does not cover. Reading a key file is not constant time.
+- Validators' addresses and keys, and the store's folder, are fixed in `src/consensus.c`. A testnet reset changes the folder: [spec/19](spec/19-after-a-testnet-reset.md) says what to do.
 
 ## License
 
