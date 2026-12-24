@@ -50,8 +50,9 @@ export class SorobanTokenVM {
   constructor(wasmBytes) {
     this.wasmBytes = wasmBytes;
     this.ledgerSeq = 100;
-    this.maxEntryTtl = 6_312_000;
-    this.instanceLiveUntil = 4095;
+    // Testnet's settings: a new persistent entry gets 120,960 ledgers, and none gets more than 3,110,400. Both count the current one.
+    this.maxEntryTtl = 3_110_400;
+    this.instanceLiveUntil = this.ledgerSeq + 120_960 - 1;
     this.storage = {
       0: new Map(), // Temporary
       1: new Map(), // Persistent
@@ -262,7 +263,7 @@ export class SorobanTokenVM {
           }
           const remaining = this.instanceLiveUntil - this.ledgerSeq;
           if (remaining <= threshold) {
-            const clamped = Math.min(extendTo, this.maxEntryTtl);
+            const clamped = Math.min(extendTo, this.maxEntryTtl - 1);
             this.instanceLiveUntil = Math.max(this.instanceLiveUntil, this.ledgerSeq + clamped);
           }
           return TAG_VOID;
