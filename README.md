@@ -102,13 +102,13 @@ Kill a payment and run it again, and it signs the very same transaction. Run it 
 ## Tests
 
 ```
-./build.sh && build/selftest && build/txvectors && build/overlayvectors && build/prooftest && build/pqtest && build/storetest
+./build.sh && build/selftest && build/txvectors && build/overlayvectors && build/prooftest && build/mldsatest && build/storetest
 python3 pq/test.py                                     # the wallet in the real contract host, and its client against liars. Then both broken on purpose
 python3 pq/testnet.py                                  # live
 python3 pq/archival.py                                 # a private network, the real Stellar Core, where everything expires: does renew bring it back?
 python3 token/test.py                                  # the token against a model, crafted calls, and every byte changed
 token/build.sh && python3 token/testnet.py             # live, from the text of the tweet
-python3 tests/pq.py                                    # ML-DSA against NIST's and Wycheproof's vectors, and OpenSSL
+python3 tests/mldsa.py                                    # ML-DSA against NIST's and Wycheproof's vectors, and OpenSSL
 python3 tests/ledgers.py                               # the newest real ledgers of both networks, the decoder against zstd, and what worker.js finds
 python3 tests/timing.py                                # whether the time that signing takes depends on the key
 node tests/crosscheck.mjs                              # the other crypto against OpenSSL
@@ -130,7 +130,7 @@ The tests use Node, Rust and Python as independent judges. The product does not.
 
 - **Testnet only**, and only XLM.
 - **No balance.** `pq moved` proves what came and went in the ledgers of the last minutes, but not what was there before. See [spec/06](spec/06-ledger-state-from-archives.md).
-- **Not audited.** `tests/timing.py` finds no timing leak in signing, in what clang makes for a 64-bit ARM. It says what it does not cover. Reading a key file is not constant time.
+- **Not audited.** `tests/timing.py` finds no timing leak in signing, in what clang makes for a 64-bit ARM. It says what it does not cover.
 - Validators' addresses and keys, and the store's folder, are fixed in `src/consensus.c`. A testnet reset changes the folder: [spec/19](spec/19-after-a-testnet-reset.md) says what to do.
 
 ## License

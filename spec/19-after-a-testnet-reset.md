@@ -29,7 +29,7 @@ The token's page has nothing to change.
 
 ## If the key of the maker's account is lost
 
-Nobody loses money, because the account has no power over any wallet. But the maker cannot be created at its address again. Take a new account: `build/pq keygen NEWFILE`, put the 32 bytes of its public key in `MADE_THE_MAKERS` in `pq/pq.c`, and go on with step 4 with that account. Every wallet then has another address, which after a reset costs nothing.
+Nobody loses money, because the account has no power over any wallet. But the maker cannot be created at its address again. Take a new account: `build/pq keygen NEWFILE`, put the 32 bytes of its public key in `MADE_THE_MAKER` in `pq/pq.c`, and go on with step 4 with that account. Every wallet then has another address, which after a reset costs nothing.
 
 ## How sure this is
 

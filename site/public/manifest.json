@@ -1,13 +1,11 @@
 {
   "token": {
-    "id": "p30-core",
-    "label": "p30-core",
+    "id": "token",
+    "label": "token.wat",
     "subtitle": "Protocol 30 token in plain WAT: atomic __constructor + CAP-67/CAP-84 MuxedAddress, standard Brotli (zero custom tools)",
     "codec": "brotli-base2048",
     "protocol": 30,
     "hasEvents": false,
-    "supportsMuxed": true,
-    "initKind": "constructor",
     "tweet": "ڄਇʚจਞծƒࠑ০߆บपΤໟݬϫࠕഞϿјধӔഴγվʔগନܕಔѻʟഔߊƈ൳ڗڣങ༪ʕਚഥനઓງறബࡢಌຕฐг൬ɦঝϚಯడභȝ୬ษਲمƮठƞڿڙࡖҜ༤ӾܚƟүরբڮࠉடތ༳ਲ೭ਸঅ9ЉΒɜർװ၈൝၉லȜળ໙ѦઢথഢЮݐݻ൶рћЬໞ൙ʈྌহ໙૧ϤՊʈӉਪખણՊঘɍՒԞה༣ೱʞєѺຣߛƨདƎཕݦȡɎϦڳ߁ξÐঢबઐඬзͱཉʭޅءϯېӍא୷βǶڣڞʚڼՌཉٽപஜࡐࢣՉಣʩߩдಸधʀस൚мЄɭЄѰവ๐Ԧౘਗഎ၈Αཔ੧ນœҪϙƹӷθgଜƘʔצഈসψԵใպໃВבݞࢰݢఇౡဌࡂΕഏӇઑฬԋʟࠕࠔגऌŊ੭ඡଫऔշߣথզဃڎ༰ఓဘӶฒkԹఋȝຟသɰƎઔലЛวඪཙဋଟຍ༪ݧࢱ",
     "tweetUrl": "https://x.com/kalepail/status/2136113908167365118",
     "tweetId": "2136113908167365118",
@@ -18,10 +16,9 @@
     "rawBytes": 676,
     "packedBytes": 383,
     "weightedLength": 279,
-    "wasmUrl": "./contracts/p30-core.wasm",
-    "sourceUrl": "./contracts/p30-core.wat",
-    "sourceLang": "wat",
-    "sourceFile": "p30-core.wat",
+    "wasmUrl": "./contracts/token.wasm",
+    "sourceUrl": "./contracts/token.wat",
+    "sourceFile": "token.wat",
     "importsCount": 14,
     "localsCount": 0
   }

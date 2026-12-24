@@ -2,7 +2,7 @@
 //
 // Without arguments: the "accumulated" vector of github.com/C2SP/CCTV for ML-DSA-65, where one hash covers 100 keys and
 // signatures (with "long": 10,000), and a check that changing anything in a signature, a key or a message breaks it.
-// With a file: one case per line, which tests/pq.py writes from the files of NIST and Wycheproof.
+// With a file: one case per line, which tests/mldsa.py writes from the files of NIST and Wycheproof.
 #include "../src/base.h"
 #include "../src/sys.c"
 #include "../src/sha2.c"
@@ -11,7 +11,7 @@
 static int failures;
 static void check(bool ok, const char *name) { print(ok ? "ok    " : "FAIL  "); print(name); print("\n"); failures += !ok; }
 
-// Secret keys as the standard writes them. Only the vectors have them; bare keeps the 32 bytes that everything comes from.
+// Secret keys as the standard writes them. Only the vectors have them; pq keeps the 32 bytes that everything comes from.
 enum { MLDSA_SECRET = 32 + 32 + 64 + (ROWS + COLS) * 128 + ROWS * 416 };
 static void secret_to_key(mldsa_key *m, const u8 *b) {
     roots();

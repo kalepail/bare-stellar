@@ -1,5 +1,7 @@
 # Quantum computers
 
+**Legacy, since 2026-12-24.** This was written when one client, `bare`, knew several wallets. Of those only `pq` is left, and `hash`, `lattice` and `bare` itself are in [`legacy/`](../legacy/). What is said here about quantum computers, keys and Stellar still holds; the commands do not. What is used today is in [spec/17](17-pq.md).
+
 A large enough quantum computer can work out an Ed25519 private key from the public one. Nobody has one today. An account's address *is* its public key, so on the day somebody does, every ordinary Stellar account is open to them, and so is every wallet that asks such an account for permission. This is what that means for each part of this project, what is done about it, and what only Stellar can do. 2026-12-23.
 
 ## In short
@@ -135,7 +137,7 @@ Stellar's plan is in stages. Checking ML-DSA inside contracts is done and is wha
 
 | | |
 |---|---|
-| Both signatures in C (`tests/pqtest.c`, `tests/pq.py`) | NIST's and Wycheproof's vectors, 10,000 more keys and signatures against a published hash, and OpenSSL in both directions |
+| Both signatures in C (`tests/mldsatest.c`, `tests/mldsa.py`) | NIST's and Wycheproof's vectors, 10,000 more keys and signatures against a published hash, and OpenSSL in both directions |
 | The contracts in Stellar's own host (`legacy/tests/pqwallets.py`) | 2,000 damaged signatures for each, another key, used signatures, signatures for something else, and OpenSSL's as well as ours. For `pq` also 17 other ways to put the map together, a signature with a context, and the first instance used as a wallet |
 | Every byte of `pq`, `hash` and `maker`, one more and one less | 2,662 changes. The tests notice every one to `pq`, and all but 62 to the others, and each of those was looked at: it changes nothing, or something that cannot matter |
 | With other contracts (`legacy/tests/examples.py`) | Deposits, swaps, tokens and batches from both, and both as the owners of other wallets and of a pool |

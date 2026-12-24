@@ -44,7 +44,7 @@ def official():
     for name in ("mldsa_65_sign_seed_test", "mldsa_65_sign_noseed_test"):
         for g in V[name]:
             for t in g["tests"]:
-                if t["result"] != "valid" or "msg" not in t: skipped += 1; continue           # keys in a form bare never reads, or a mu
+                if t["result"] != "valid" or "msg" not in t: skipped += 1; continue           # keys in a form pq never reads, or a mu
                 key = ("s", g["privateSeed"]) if "seed_test" in name and "noseed" not in name else ("S", g["privateKey"])
                 fast.append(line(key[0], key[1], framed(t["msg"], t.get("ctx", "")), t.get("rnd") or "00" * 32, t["sig"]))
     return fast, skipped
@@ -65,12 +65,12 @@ def openssl(tool, seed):
         run("pkeyutl", "-sign", "-rawin", "-inkey", f"{D}/k.pem", "-in", f"{D}/m", "-out", f"{D}/sig")
         lines.append(line(v, pub, framed(m.hex()), open(f"{D}/sig", "rb").read()))
         open(f"{D}/case", "w").write(line(op, s) + "\n")
-        if subprocess.run(["build/pqtest", f"{D}/case"], capture_output=True, text=True).stdout.split()[0] != pub.hex(): return lines, f"{name}: another public key than OpenSSL's"
+        if subprocess.run(["build/mldsatest", f"{D}/case"], capture_output=True, text=True).stdout.split()[0] != pub.hex(): return lines, f"{name}: another public key than OpenSSL's"
     return lines, None
 
 
 def main():
-    if not os.path.exists("build/pqtest"): sys.exit("run ./build.sh first")
+    if not os.path.exists("build/mldsatest"): sys.exit("run ./build.sh first")
     fast, skipped = official()
     tool = next((t for t in (os.environ.get("OPENSSL"), "/opt/homebrew/opt/openssl@3/bin/openssl", shutil.which("openssl")) if t and b"ML-DSA-65" in subprocess.run([t, "list", "-signature-algorithms"], capture_output=True).stdout), None)
     wrong = []
@@ -80,10 +80,10 @@ def main():
     parts = [fast[i::6] for i in range(6)]
     def go(i):
         open(f"{DIR}/part{i}", "w").write("\n".join(parts[i]) + "\n")
-        r = subprocess.run(["build/pqtest", f"{DIR}/part{i}"], capture_output=True, text=True)
+        r = subprocess.run(["build/mldsatest", f"{DIR}/part{i}"], capture_output=True, text=True)
         return [] if r.returncode == 0 else [f"part {i}: {x} {parts[i][int(x.split()[-1])][:60]}" for x in r.stdout.split("\n") if x.startswith("FAIL")] or [f"part {i}: {r.stdout}{r.stderr}"]
     with concurrent.futures.ThreadPoolExecutor(8) as pool:
-        long = pool.submit(subprocess.run, ["build/pqtest", "long"], capture_output=True, text=True)
+        long = pool.submit(subprocess.run, ["build/mldsatest", "long"], capture_output=True, text=True)
         for w in pool.map(go, range(len(parts))): wrong += w
         if long.result().returncode: wrong.append(long.result().stdout)
     for w in wrong[:10]: print("WRONG:", w)

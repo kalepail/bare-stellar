@@ -1,5 +1,7 @@
 # Contracts that call each other
 
+**Legacy, since 2026-12-24.** These contracts, and the client `bare` that called them, are only kept as source in [`legacy/`](../legacy/). What is used today is in [spec/17](17-pq.md).
+
 Deposits, swaps and several calls at once, with every wallet and with other contracts. Sources: `legacy/lang/wire/examples/`. Checked in the protocol 30 host (`legacy/tests/examples.py`), on real stellar-core on a private network (`legacy/tests/archival.py`), and live on testnet, 2026-12-23.
 
 ## The contracts

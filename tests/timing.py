@@ -11,7 +11,7 @@ import collections, os, re, shutil, subprocess, sys
 os.chdir(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 LLVM, RUN = os.environ.get("LLVM", "/opt/homebrew/opt/llvm/bin"), os.environ.get("RUN", "container run").split()
 TRIED = "says that a try was thrown away, and by which check. The standard allows it: the next try starts from new randomness"
-KEYFILE = "KNOWN: reads or writes the text of a key file, once per run"
+KEYFILE = "whether the text is a key at all, and how long it is"
 MAY = { # a piece of the source line: why
     "if (v < Q) a[r][s]": "the matrix, which is public",
     "if ((b & 15) < 9)": "which random halves of a byte were thrown away while making the key, not what the others are",
@@ -21,6 +21,7 @@ MAY = { # a piece of the source line: why
     "i < COLS && good": TRIED, "r < ROWS && good": TRIED, "j < 256 && good": TRIED, "if (!good) continue": TRIED,
     "if (v <= GAMMA2": "the hints, which are in the signature. They follow from it and t0, which the standard does not count on being secret",
     "if (count == HINTS)": "the same",
+    "while (s[n])": KEYFILE, "bool ok = !bad": KEYFILE, "if (ok) copy(key": KEYFILE,
 }
 PARTS = ["two planted leaks", "making an ML-DSA key", "12 ML-DSA signatures", "Ed25519: key and signature", "X25519", "reading a key file", "writing a key file"]
 
@@ -42,7 +43,7 @@ for o in ("Oz", "O2"):
             first = subprocess.run([f"{LLVM}/llvm-symbolizer", f"--obj=build/timing/{o}", a], capture_output=True, text=True, check=True).stdout.split("\n")
             file, line = first[1].rsplit(":", 2)[:2]
             text = open("src/" + os.path.basename(file)).read().split("\n")[int(line) - 1].strip() if "/src/" in file else ""
-            why = next((w for piece, w in MAY.items() if piece in text), None) or (KEYFILE if p in (5, 6) else None)
+            why = next((w for piece, w in MAY.items() if piece in text), None)
             if why: found[why] += 1
             else: bad.append(f"{first[0]} {os.path.basename(file)}:{line}  {text}")
         ran = "ERROR SUMMARY" in out and (p == 0 or "\n" + ["", "key made", "signed", "ed25519", "x25519", "read", "written"][p] + "\n" in out)

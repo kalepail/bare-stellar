@@ -4,7 +4,7 @@ set -eu
 cd "$(dirname "$0")"
 pq/build.sh
 FLAGS="-std=c11 -O2 -ffreestanding -nostdinc -fno-stack-protector -Wall -Wextra -Werror -Wno-unused-function"
-TESTS="selftest txvectors overlayvectors prooftest pqtest storetest"
+TESTS="selftest txvectors overlayvectors prooftest mldsatest storetest"
 [ "$(uname)" = Darwin ] && LINK="-Wl,-dead_strip" || LINK="-static -nostdlib -fuse-ld=lld -Wl,--gc-sections,-z,separate-loadable-segments" # as in pq/build.sh
 for t in $TESTS; do clang $FLAGS $LINK -o build/$t tests/$t.c; done
 

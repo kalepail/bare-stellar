@@ -14,7 +14,7 @@ ENTRY {
     if (argc < 2 || parse_hex(seed, 32, argv[1]) != 32) return 2;
     network_id(net, "hostcheck");
     keypair_from_seed(&owner, seed); wallet_of(&m, net, &owner);
-    if (argc == 2) { print_hex(m.salt, 32); print(","); print_hex(MADE_THE_MAKERS.key, 32); return 0; }
+    if (argc == 2) { print_hex(m.salt, 32); print(","); print_hex(MADE_THE_MAKER.key, 32); return 0; }
     if (argc == 4) {
         holder by = {argv[2][0] == 'c' && str_len(argv[2]) == 65, {0}};
         if (parse_hex(by.key, 32, argv[2] + by.is_contract) != 32 || parse_hex(hash, 32, argv[3]) != 32 || !w_given(&w, &m, &by, hash)) return 1;

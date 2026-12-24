@@ -15,7 +15,7 @@ static const u8 PQ[199] = {
     0, 11, 0, 30, 17, 99, 111, 110, 116, 114, 97, 99, 116, 101, 110, 118, 109, 101, 116, 97, 118, 48, 0, 0, 0, 0, 0, 0, 0, 30,
     0, 0, 0, 0,
 };
-static const holder MADE_THE_MAKERS = {false, { // the account that created them, GBU3VYB3TDQXFQZGB5YGIBP4YCHDMZFWVDIY2NSNQO7UVF5DRZPK3VQI. It has no power over them
+static const holder MADE_THE_MAKER = {false, { // the account that created it, GBU3VYB3TDQXFQZGB5YGIBP4YCHDMZFWVDIY2NSNQO7UVF5DRZPK3VQI. It has no power over it
     105, 186, 224, 59, 152, 225, 114, 195, 38, 15, 112, 100, 5, 252, 192, 142, 54, 100, 182, 168, 209, 141, 54, 77, 131, 191, 74, 151, 163, 142, 94, 173}};
 // Instructions, bytes and fees are declared beforehand. Measured: 3,289,635 for a payment, 181,016 to fund, 413,236 to create. What is not used of the fee
 // comes back, and too few instructions make it fail, which costs the fee and moves nothing.
@@ -28,7 +28,7 @@ static void wallet_of(wallet *m, const u8 network[32], const keypair *owner) {
     hmac256(a, owner->seed, "bare ML-DSA-65", 14, null, 0); mldsa_from_seed(&m->key, a); wipe(a, sizeof a);
     sha256(m->code, PQ, sizeof PQ); sha256(m->salt, m->key.pub, sizeof m->key.pub);
     m->maker.is_contract = m->at.is_contract = true;
-    contract_id(m->maker.key, network, &MADE_THE_MAKERS, m->code);
+    contract_id(m->maker.key, network, &MADE_THE_MAKER, m->code);
     contract_id(m->at.key, network, &m->maker, m->salt);
 }
 
@@ -122,10 +122,10 @@ static bool tx_make(transaction *t, const u8 network[32], const tx_params *p, co
     writer args = {.p = b, .cap = sizeof b};
     footprint_begin(&f);
     w_code_key(footprint_add(&f, false), m->code); w_instance_key(footprint_add(&f, true), m->at.key); w_instance_key(footprint_add(&f, false), m->maker.key);
-    w_holder(&args, &MADE_THE_MAKERS); w_u32(&args, SCV_BYTES); w_var(&args, m->code, 32); w_u32(&args, SCV_BYTES); w_var(&args, m->salt, 32);
+    w_holder(&args, &MADE_THE_MAKER); w_u32(&args, SCV_BYTES); w_var(&args, m->code, 32); w_u32(&args, SCV_BYTES); w_var(&args, m->salt, 32);
     return tx_invoke(t, network, p, payer, &(invocation){m->maker.key, "", 3, &args}, false, &f, (tx_resources){.instructions = MAKE_WORK, .write_bytes = 104, .fee = FEE});
 }
-// Once for each network and each version of the code, by MADE_THE_MAKERS: the code, and then its first instance.
+// Once for each network and each version of the code, by MADE_THE_MAKER: the code, and then its first instance.
 static bool tx_code(transaction *t, const u8 network[32], const tx_params *p, const keypair *payer, const void *what) {
     (void)what; u8 hash[32];
     return tx_upload(t, network, p, payer, PQ, sizeof PQ, hash, (tx_resources){.instructions = 1500000 + 900 * sizeof PQ, .fee = 10000000 + 600 * sizeof PQ});
@@ -182,7 +182,7 @@ ENTRY {
     if (str_eq(cmd, "keygen") || str_eq(cmd, "address")) { print("account "); print_key(STRKEY_ACCOUNT, payer.pub); }
     else if (str_eq(cmd, "wallet")) deliver("wallet", &payer, null, tx_make, &m);
     else if (str_eq(cmd, "maker")) {
-        if (!equal(payer.pub, MADE_THE_MAKERS.key, 32)) die("only the account whose address is in this program can do that");
+        if (!equal(payer.pub, MADE_THE_MAKER.key, 32)) die("only the account whose address is in this program can do that");
         deliver("code", &payer, null, tx_code, null); deliver("maker", &payer, null, tx_maker, &m);
     } else if (str_eq(cmd, "renew")) {
         static renewal k;

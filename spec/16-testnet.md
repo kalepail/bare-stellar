@@ -1,5 +1,7 @@
 # Everything live on testnet
 
+**Legacy, since 2026-12-24.** The runs up to the last section were made with the client and contracts now in [`legacy/`](../legacy/). What is used today is in [spec/17](17-pq.md).
+
 `python3 legacy/tests/testnet.py`, 2026-12-23, ledgers 6411608 to 6411714, sent by `bare` at `15cac54`. It covers every contract in `legacy/lang/` that is not legacy, on fresh accounts, and can be repeated. All are new instances, except the makers of `pq` and `hash` and the compiler, which were there already. The tokens in `legacy/tweet-token` have [a run of their own](#the-tweet-sized-tokens). `bare result` proved all 121 transactions below from the archive: 104 worked, and the 17 thefts and overdrafts were refused. `counter.bare` and `token.bare` are called `.cable` today.
 
 - **Two accounts sent the same payment from one wallet at the same moment**, from `pq` and from `hash`. It was made once each time: what the wallets have left is right to the stroop. Those four transactions are not in the table, because which of the two wins is chance.

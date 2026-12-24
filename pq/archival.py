@@ -126,7 +126,7 @@ def start():
     key_of = lambda k: "{" + ", ".join(map(str, k)) + "}"
     change("src/consensus.c", (r"static const network TESTNET = \{.*?\}\};", f'static const network TESTNET = {{"local", "{PASS}", "127.0.0.1", "/", 11625, 9, 1, 1, {{{{"{ip()}", {key_of(pub)}}}}}}};'))
     change("src/client.c", (r"close_time \+ 7", "close_time + 1"))   # what counts as the newest ledger is at most 7 seconds old, which is 7 of these
-    change("pq/pq.c", (r"static const holder MADE_THE_MAKERS = \{.*?\}\};", f"static const holder MADE_THE_MAKERS = {{false, {key_of(root)}}};"),
+    change("pq/pq.c", (r"static const holder MADE_THE_MAKER = \{.*?\}\};", f"static const holder MADE_THE_MAKER = {{false, {key_of(root)}}};"),
            # reading an entry costs 59,052 instructions on a new network, and 331 where validators voted for it
            *[(rf"{n} = \d+", f"{n} = {w}") for n, w in (("PAY_WORK", 6000000), ("FUND_WORK", 2000000), ("MAKE_WORK", 2000000))],
            (r"argc != words && argc != words \+ 1\)", 'argc != words && argc != words + 1 && !str_eq(cmd, "create-xlm"))'),

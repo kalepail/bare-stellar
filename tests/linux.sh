@@ -8,7 +8,7 @@ for arch in aarch64:arm64 x86_64:amd64; do
     ${RUN:-container run} --rm --platform linux/${arch#*:} -v "$PWD":/p:ro alpine:3.22 sh -c "
         cd /p; fail=0
         [ \$(uname -m) = $a ] || { echo 'wrong processor'; exit 1; }
-        for t in selftest txvectors overlayvectors prooftest pqtest storetest; do ./build/\$t-linux-$a > /tmp/o 2>&1 || fail=1; echo \"$a \$t: \$(tail -1 /tmp/o)\"; done
+        for t in selftest txvectors overlayvectors prooftest mldsatest storetest; do ./build/\$t-linux-$a > /tmp/o 2>&1 || fail=1; echo \"$a \$t: \$(tail -1 /tmp/o)\"; done
         printf '%s\n' SAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQC5MY > /tmp/k; ./build/pq-linux-$a address /tmp/k > /tmp/o && cmp /tmp/o build/address || fail=1   # a test key: 32 times 1
         [ \$fail = 0 ] && echo '$a ok' || { echo '$a FAILED'; exit 1; }" 2>&1 | grep -v '^\[' | tee build/linux-$a.log &
 done

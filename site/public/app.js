@@ -229,7 +229,7 @@ async function decodeAndVerify({ asked = false, note = '' } = {}) {
     // Boot the bytes that were just decoded, not a stored copy.
     step = 'vm';
     where = 'Startup';
-    const vm = new SorobanTokenVM(wasmBytes, token.id);
+    const vm = new SorobanTokenVM(wasmBytes);
     await vm.initWasm();
     if (run !== state.run) return;
     const initRes = vm.initialize();
@@ -698,7 +698,7 @@ async function withRunner(label, job) {
 function runBrowserFuzzN(iters) {
   const name = tokenName();
   return withRunner(`${fmt(iters)} random calls on ${name}`, async () => {
-    const r = await runInBrowserFuzzer(state.decodedWasm, state.token.id, iters);
+    const r = await runInBrowserFuzzer(state.decodedWasm, iters);
     const names = ['mint', 'approve', 'transfer', 'transfer_from', 'burn', 'burn_from'];
     const rows = names.map((n) => ['OK', `${n}: ${fmt(r.stats[n][0])} tried, ${fmt(r.stats[n][1])} accepted, the rest refused`]);
     rows.push(['OK', `ledger moved forward ${fmt(r.stats.advances)} times`]);
@@ -710,7 +710,7 @@ function runBrowserFuzzN(iters) {
 function runAudit() {
   const name = tokenName();
   return withRunner(`the security audit on ${name}`, async () => {
-    const r = await runInBrowserAudit(state.decodedWasm, state.token.id, state.token.hasEvents);
+    const r = await runInBrowserAudit(state.decodedWasm, state.token.hasEvents);
     const rows = r.rows.map((row) => {
       const check = row.name.replace(/`([^`]+)`/g, '“$1”');
       return [

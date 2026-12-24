@@ -46,9 +46,8 @@ export function decodeSmallSymbol(val) {
 }
 
 export class SorobanTokenVM {
-  constructor(wasmBytes, variantId = 'fable-core') {
+  constructor(wasmBytes) {
     this.wasmBytes = wasmBytes;
-    this.variantId = variantId;
     this.ledgerSeq = 100;
     this.maxEntryTtl = 6_312_000;
     this.instanceLiveUntil = 4095;
@@ -264,16 +263,6 @@ export class SorobanTokenVM {
           }
           return TAG_VOID;
         },
-        // get_contract_id(deployer, salt) -> AddressObject
-        a: (deployerVal, saltVal) => {
-          const deployer = this._getObj(deployerVal, TAG_ADDR_OBJ);
-          const salt = this._decodeValToHost(saltVal);
-          // Match contractAddress only when deployer === admin and salt is 32-zero bytes/placeholder
-          if (deployer === this.accounts.admin.strkey && salt.kind === 'string' && salt.value === 'zero-salt-32') {
-            return this._allocObj(TAG_ADDR_OBJ, this.contractAddress);
-          }
-          return this._allocObj(TAG_ADDR_OBJ, `C_OTHER_${deployer.slice(0, 8)}`);
-        },
       },
       a: {
         // require_auth(addr) -> Void
@@ -440,10 +429,6 @@ export class SorobanTokenVM {
     return this._allocObj(TAG_MUXED_ADDR_OBJ, { addr: strkey, id: BigInt(id) });
   }
 
-  supportsMuxed() {
-    return typeof this.exports?.['__constructor'] === 'function';
-  }
-
   i128(n) {
     return this._encodeI128(n);
   }
@@ -453,31 +438,9 @@ export class SorobanTokenVM {
   }
 
   initialize() {
-    if (typeof this.exports['__constructor'] === 'function') {
-      const res = this.call('__constructor', (vm) => [vm.addr('admin')], []);
-      if (res.ok) this.initialized = true;
-      return res;
-    }
-    if (typeof this.exports[''] === 'function') {
-      const res = this.call('', (vm) => [vm.addr('admin')], []);
-      if (res.ok) this.initialized = true;
-      return res;
-    }
-    if (typeof this.exports['_'] === 'function') {
-      const res = this.call('_', (vm) => [vm.addr('admin')], []);
-      if (res.ok) this.initialized = true;
-      return res;
-    }
-    if (typeof this.exports['i'] === 'function') {
-      const res = this.call(
-        'i',
-        (vm) => [vm.addr('admin'), vm._allocObj(TAG_STRING_OBJ, 'zero-salt-32')],
-        []
-      );
-      if (res.ok) this.initialized = true;
-      return res;
-    }
-    return { ok: false, error: 'No recognized initializer export ("" or "i")' };
+    const res = this.call('__constructor', (vm) => [vm.addr('admin')], []);
+    if (res.ok) this.initialized = true;
+    return res;
   }
 
   advanceLedgers(n) {
@@ -527,9 +490,9 @@ function mulberry32(seed) {
   };
 }
 
-export async function runInBrowserFuzzer(wasmBytes, variantId, iterations = 1000) {
+export async function runInBrowserFuzzer(wasmBytes, iterations = 1000) {
   const t0 = performance.now();
-  const vm = new SorobanTokenVM(wasmBytes, variantId);
+  const vm = new SorobanTokenVM(wasmBytes);
   await vm.initWasm();
   const initRes = vm.initialize();
   if (!initRes.ok) throw new Error(`Init failed: ${initRes.error}`);
@@ -627,7 +590,7 @@ export async function runInBrowserFuzzer(wasmBytes, variantId, iterations = 1000
       const f = pickActor();
       const t = pickActor();
       const amt = rand() < 0.5 && modelBal[f] > 0n ? modelBal[f] / 2n : pickAmount();
-      const useMux = vm.supportsMuxed() && rand() < 0.5;
+      const useMux = rand() < 0.5;
       const muxId = BigInt(Math.floor(rand() * 1_000_000));
       stats.transfer[0]++;
       const res = vm.call('transfer', (v) => [v.addr(f), useMux ? v.muxedAddr(t, muxId) : v.addr(t), v.i128(amt)], signers);
@@ -738,11 +701,11 @@ export async function runInBrowserFuzzer(wasmBytes, variantId, iterations = 1000
 }
 
 // 17-row crafted-input adversarial security & SEP-41 audit running live on WebAssembly.Instance.
-export async function runInBrowserAudit(wasmBytes, variantId, expectEvents = false) {
+export async function runInBrowserAudit(wasmBytes, expectEvents = false) {
   const t0 = performance.now();
   const rows = [];
   const fresh = async () => {
-    const vm = new SorobanTokenVM(wasmBytes, variantId);
+    const vm = new SorobanTokenVM(wasmBytes);
     await vm.initWasm();
     const r = vm.initialize();
     if (!r.ok) throw new Error(`Init failed: ${r.error}`);
@@ -877,11 +840,7 @@ export async function runInBrowserAudit(wasmBytes, variantId, expectEvents = fal
 
   await check('contract cannot be re-initialized by another admin', async () => {
     const vm = await fresh();
-    let r;
-    if (typeof vm.exports['__constructor'] === 'function') r = vm.call('__constructor', (v) => [v.addr('bob')], []);
-    else if (typeof vm.exports[''] === 'function') r = vm.call('', (v) => [v.addr('bob')], []);
-    else if (typeof vm.exports['_'] === 'function') r = vm.call('_', (v) => [v.addr('bob')], []);
-    else r = vm.call('i', (v) => [v.addr('bob'), v._allocObj(TAG_STRING_OBJ, 'zero-salt-32')], []);
+    const r = vm.call('__constructor', (v) => [v.addr('bob')], []);
     return !r.ok;
   });
 
@@ -891,7 +850,7 @@ export async function runInBrowserAudit(wasmBytes, variantId, expectEvents = fal
     const r = vm.call('transfer', (v) => [v.addr('alice'), v.muxedAddr('bob', 777n), v.i128(125n)], sig(vm, 'alice'));
     const badFrom = vm.call('transfer', (v) => [v.muxedAddr('alice', 777n), v.addr('bob'), v.i128(1n)], sig(vm, 'alice'));
     return r.ok && !badFrom.ok && vm.readSnapshot().balances.bob === 125n;
-  }, variantId !== 'p30-core');
+  });
 
   await check('views need no auth and return 0 on unknown addresses', async () => {
     const vm = await fresh();
