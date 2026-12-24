@@ -16,8 +16,8 @@ body {
   font: 16px/1.5 Overpass, system-ui, sans-serif; color: var(--ink); font-feature-settings: 'tnum';
 }
 header { display: flex; justify-content: space-between; align-items: center; height: 44px; user-select: none; }
-h1 { font-size: 20px; font-weight: 800; letter-spacing: -.01em; }
-h2 { font-size: 28px; line-height: 32px; font-weight: 800; letter-spacing: -.02em; text-wrap: balance; }
+h1, h2 { font-size: 28px; line-height: 32px; font-weight: 800; letter-spacing: -.02em; text-wrap: balance; }
+.name { font-size: 20px; line-height: 1.5; font-weight: 800; letter-spacing: -.01em; }
 h2.small, label { font-size: 16px; line-height: 22px; font-weight: 700; letter-spacing: 0; }
 h3 { font-size: 16px; font-weight: 700; margin-top: 24px; }
 p { text-wrap: pretty; }
@@ -115,7 +115,7 @@ code { font: 15px 'Overpass Mono', ui-monospace, monospace; }
 pre, code { font-variant-ligatures: none; }
 
 /* how it works */
-h1 a { text-decoration: none; }
+.name a { text-decoration: none; }
 .button { display: grid; place-items: center; min-height: 56px; border-radius: 10px; padding: 3px 24px 0; background: var(--ink); color: #fff; font-size: 18px; font-weight: 700; text-decoration: none; }
 .page { display: grid; gap: 48px; padding-top: 32px; }
 .page section { display: grid; gap: 24px; }
@@ -165,7 +165,7 @@ th[scope=row] { font-size: 20px; font-weight: 800; width: 56px; }
 
 @media (min-width: 900px) {
   body { padding-top: 32px; }
-  h1 { font-size: 22px; }
+  .name { font-size: 22px; }
   #wallet { grid-template-columns: 440px 1fr; column-gap: 80px; padding-top: 48px; }
   #money, #receive, footer { grid-column: 1 / -1; }
   .balance { font-size: min(128px, calc((min(100vw, 1080px) - 150px) / (var(--digits, 5) * .56))); gap: 16px; }

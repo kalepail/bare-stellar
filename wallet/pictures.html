@@ -1,0 +1,39 @@
+<!doctype html>
+<!-- The pictures that show when a page of the wallet site is shared, and its icon. To make them again, in this folder:
+  for p in start how wallets; do chrome --headless --hide-scrollbars --window-size=1200,630 --screenshot=public/$p.png "file://$PWD/pictures.html#$p"; done
+  chrome --headless --hide-scrollbars --window-size=192,192 --screenshot=public/icon.png "file://$PWD/pictures.html#icon"
+  for p in start how wallets icon; do magick public/$p.png -colors 64 -strip PNG8:public/$p.png; done -->
+<meta charset="utf-8">
+<link rel="stylesheet" href="public/style.css">
+<style>
+body { max-width: none; padding: 0; min-height: 0; }
+section { display: flex; width: 1200px; height: 630px; padding: 56px 72px 60px; flex-direction: column; justify-content: space-between; background: #fff; }
+section:not(:target) { display: none !important; }
+.name { font-size: 40px; line-height: 40px; }
+h2 { font-size: 88px; line-height: 86px; letter-spacing: -.035em; }
+#start { background: var(--yellow); flex: none; gap: 0; }
+#start h2 { font-size: 128px; line-height: 116px; }
+.bytes { font-size: 18px; line-height: 25px; padding: 0; }
+#tweet { font-size: 38px; line-height: 58px; padding: 22px 32px; border-radius: 16px; }
+ol { list-style: none; padding: 0; display: grid; gap: 8px; }
+li { height: 50px; width: calc(100% * var(--n) / 209); background: var(--faint); border-radius: 10px; padding: 9px 20px 0; font-size: 36px; line-height: 40px; font-weight: 800; }
+li:first-child { background: var(--yellow); }
+#icon { display: block; width: 192px; height: 192px; padding: 0; }
+</style>
+<body>
+<section id="start">
+  <p class="name">bare wallet</p>
+  <h2>A wallet in<br>209 bytes.</h2>
+  <p class="bytes yellow">00 61 73 6d 01 00 00 00 01 1f 05 60 03 7e 7e 7e 01 7e 60 04 7e 7e 7e 7e 01 7e 60 02 7e 7e 01 7e 60 01 7e 01 7e 60 00 01 7e 02 2b 07 01 63 01 42 00 01 01 6c 01 5f 00 00 01 6c 01 31 00 02 01 6d 01 31 00 02 01 63 01 5f 00 03 01 61 01 30 00 03 01 78 01 37 00 04 03 03 02 03 00 07 23 03 0d 5f 5f 63 6f 6e 73 74 72 75 63 74 6f 72 00 01 00 00 07 0c 5f 5f 63 68 65 63 6b 5f 61 75 74 68 00 08 <b>0a 2f 02 0c 00 10 06 10 05 20 00 42 02 10 01 0b 20 00 20 01 42 02 10 03 22 02 20 00 20 01 42 00 10 03 42 02 42 02 10 02 20 02 10 04 10 03 10 00 0b</b> 00 1e 11 63 6f 6e 74 72 61 63 74 65 6e 76 6d 65 74 61 76 30 00 00 00 00 00 00 00 1e 00 00 00 00</p>
+</section>
+<section id="how">
+  <p class="name">bare wallet</p>
+  <h2>The whole wallet<br>fits in a tweet.</h2>
+  <p id="tweet">OഔΧПऌЂಥԔঌѪրยءߔࢽഇನԳAജɋޝϺင۶ٳԀʈমЉജߐரߗѢൕǶߩɮҸۉࢽCɝϛѩȺ၂ԨߓЬݖұྊμൻयৼݜƅધՓਪပཚཡඖཤΑ٠घત໕هධʎڧ६ݩɧઢԯvୱढʂಌਵథɼӏΦԞНટhɪසƢଓཞဇஷภࢳƷ5</p>
+</section>
+<section id="wallets">
+  <p class="name">bare wallet</p>
+  <h2>Four wallets,<br>143 to 209 bytes.</h2>
+  <ol><li style="--n: 209">209<li style="--n: 199">199<li style="--n: 181">181<li style="--n: 143">143</ol>
+</section>
+<section id="icon"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="192" height="192"><path d="M0 0h32v32H0z" fill="#fdda24"/><path d="M8 11h16v12H8z" fill="none" stroke="#0f0f0f" stroke-width="3"/><path d="M18 17h6" stroke="#0f0f0f" stroke-width="3"/></svg></section>

@@ -20,4 +20,5 @@ for c in 209:pq 199:examples/nothing-stored 181:examples/whole-key 143:examples/
     bytes=$(od -An -v -tx1 "$file" | tr -s ' \n' ' ' | sed 's/^ //; s/ $//')
     test "${c%%:*}" = 123 || sed 's/<[^>]*>//g' wallet/public/wallets.html | grep -qF "$bytes" || echo "wallet/public/wallets.html shows another contract than pq/${c#*:}.wat" >&2
 done
+sed 's/<[^>]*>//g' wallet/pictures.html | grep -qF "$(od -An -v -tx1 wallet/public/contracts/209.wasm | tr -s ' \n' ' ' | sed 's/^ //; s/ $//')" || echo "wallet/pictures.html shows another contract than pq/pq.wat" >&2
 grep -q "$(shasum -a 256 wallet/public/contracts/209.wasm | cut -c 1-64)" wallet/public/how.html || echo "wallet/public/how.html shows another contract than pq/pq.wat" >&2
