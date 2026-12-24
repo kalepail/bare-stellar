@@ -50,7 +50,7 @@
             These 280 characters unpack, with standard Base2048 and Brotli, into a <span class="nb">677-byte</span> token contract for Stellar’s Protocol&nbsp;30. It’s written in <code>WAT</code>, the text form of WebAssembly, and compiled with the standard <code>wat2wasm</code>.
           </p>
           <p>Decode the text, run the token, then try the built-in tests.</p>
-          <p>It’s a size experiment, not a token for real use. Every balance and spending permission has storage of its own, which is paid for in advance. When that time runs out, it’s archived, not lost: the next transaction that uses it can bring it back, for a fee. <a href="./contracts/token.wat">Read its&nbsp;source</a>.</p>
+          <p>It’s a size experiment, not a token for real use. Every balance and spending permission has storage of its own, paid for some time ahead. When that time is up, it’s archived, not lost: the next transaction that uses it can bring it back, for a fee. <a href="./contracts/token.wat">Read its&nbsp;source</a>.</p>
           <figure class="dare">
             <blockquote cite="https://x.com/tomerweller/status/1738312351345254746">
               <p>“Your next challenge is demonstrate a <span class="nb">tweet-sized</span> token implementation that passes @NewbieBrian's token fuzzer. Godspeed&nbsp;:)”</p>
@@ -155,8 +155,8 @@
             <div class="panel" id="panel-attack" role="tabpanel" aria-labelledby="bench-tab-attack" hidden>
               <div class="attacks">
                 <button type="button" class="attack" data-attack="forge-allowance" aria-labelledby="atk-1-name" aria-describedby="atk-1 atk-1-verdict">
-                  <span class="attack-name" id="atk-1-name">Fake permission</span>
-                  <span class="attack-text" id="atk-1">Sends coins to something that isn’t an address, to fake a spending permission.</span>
+                  <span class="attack-name" id="atk-1-name">Fake address</span>
+                  <span class="attack-text" id="atk-1">Sends coins to the storage of a spending permission, instead of to an address.</span>
                   <span class="verdict" id="atk-1-verdict" data-verdict hidden></span>
                 </button>
                 <button type="button" class="attack" data-attack="overflow-max" aria-labelledby="atk-2-name" aria-describedby="atk-2 atk-2-verdict">
@@ -363,7 +363,7 @@
             <li>
               <h3>One 128-bit <code>$delta</code>, no error branches</h3>
               <code class="trick-code">(i64.xor 1 (i64.shr_s (i64.or $hi $k) 63))</code>
-              <p>One adder does credits and debits. An overdraft, overflow or negative amount turns that storage type into <span class="nb">-2,</span> the host refuses the write, and the whole call rolls back.</p>
+              <p>One adder does credits and debits. An overdraft, overflow or negative amount turns the storage type from 1 into <span class="nb">-2,</span> the host refuses the write, and the whole call rolls back.</p>
             </li>
             <li>
               <h3>Opcodes picked for Brotli</h3>
