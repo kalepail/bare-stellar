@@ -91,7 +91,7 @@ function setLastCall(status, text, detail = '') {
 function requireContract() {
   if (state.vm) return true;
   replayLanding($('vm-broken'));
-  logTrace('err', 'NO VM', "The changed post isn't a working contract. Restore it, then call it.");
+  logTrace('err', 'NO VM', 'Restore the revised contract before making a call.');
   return false;
 }
 
@@ -137,7 +137,7 @@ function measurePost(text, note = '') {
   const parsed = parseTweet(text);
   const urls = extractUrls(text);
   const isNfc = text.normalize('NFC') === text;
-  const referenceTweet = state.liveTweet?.text || state.token.tweet;
+  const referenceTweet = state.token.tweet;
   const edited = text.trim() !== referenceTweet.trim();
   // Only flag links or non-NFC Unicode when something is wrong; otherwise keep it to one clean line.
   const bits = [`${parsed.weightedLength} / 280`];
@@ -145,13 +145,13 @@ function measurePost(text, note = '') {
   else if (urls.length > 0) bits.push(`${urls.length} link${urls.length === 1 ? '' : 's'}`);
   else if (!isNfc) bits.push('non-NFC');
   else if (edited) bits.push('edited');
-  else bits.push(state.liveTweet ? 'live from X' : 'saved copy');
+  else bits.push('revised build');
   $('tweet-meta').textContent = bits.join(' · ');
   $('tweet-meta').className = `tweet-meta ${parsed.valid && !note && urls.length === 0 && isNfc ? '' : 'err'}`;
 
   if (!parsed.valid) setStage('post', 'bad', "won't post", parsed.weightedLength);
   else if (edited) setStage('post', 'note', 'edited', parsed.weightedLength);
-  else setStage('post', 'ok', state.liveTweet ? 'live on X' : 'fits', parsed.weightedLength);
+  else setStage('post', 'ok', 'fits', parsed.weightedLength);
   return parsed;
 }
 
@@ -211,7 +211,7 @@ async function decodeAndVerify({ asked = false, note = '' } = {}) {
     if (run !== state.run) return;
     const genuine = digest === token.expectedSha256;
 
-    state.decodedWasm = wasmBytes;
+    state.decodedWasm = genuine && parsed.valid ? wasmBytes : null;
     state.genuine = genuine;
     $('bytes').dataset.state = genuine ? 'ok' : 'bad';
     setStage('wasm', genuine ? 'ok' : 'bad', genuine ? 'hash ok' : 'altered', wasmBytes.length);
@@ -222,11 +222,32 @@ async function decodeAndVerify({ asked = false, note = '' } = {}) {
     setFact('kv-surface', `${info.exports.length} exports / ${info.imports.length} imports`);
     renderSectionBar(info);
     $('tweet-input').classList.toggle('is-invalid', !parsed.valid || !genuine);
-    if (genuine && parsed.valid) setStamp('ok', "It's real", 'SHA-256 match');
+    if (genuine && parsed.valid) setStamp('ok', 'Verified', 'revised SHA-256 match');
     else if (genuine) setStamp('bad', 'Too long', "won't fit in a post");
-    else setStamp('bad', 'Altered', 'SHA-256 mismatch');
+    else setStamp('bad', 'Blocked', digest === token.publishedSha256 ? 'original post is vulnerable' : 'SHA-256 mismatch');
 
-    // Boot the bytes that were just decoded, not a stored copy.
+    // Only the reviewed revision may enter the VM or any test runner.
+    if (!genuine || !parsed.valid) {
+      state.vm = null;
+      state.lastBalances = null;
+      state.expiries.clear();
+      resetVerdicts();
+      setStage('vm', 'skip', 'blocked', 'Off');
+      setStatus('bad', 'Revised token required');
+      setBroken(true, 'Only the revised 280-character contract can run here. Reset to restore it.');
+      setLastCall('idle', 'Reset to run the revised contract.');
+      for (const person of PEOPLE) {
+        $(`bal-${person}`).textContent = '—';
+        $(`delta-${person}`).textContent = '';
+      }
+      $('vm-meta').textContent = 'Not running';
+      $('allowances-box').replaceChildren(el('p', '', 'Not running'));
+      if (asked) showChecked();
+      if (!state.busy) clearReport();
+      return;
+    }
+
+    // Boot the verified revised bytes that were just decoded.
     step = 'vm';
     where = 'Startup';
     const vm = new SorobanTokenVM(wasmBytes);
@@ -239,12 +260,12 @@ async function decodeAndVerify({ asked = false, note = '' } = {}) {
     state.expiries.clear();
     resetVerdicts();
     setStage('vm', 'ok', 'booted', 'On');
-    setStatus(genuine ? 'ok' : 'bad', genuine ? 'Token running' : 'Altered copy running');
-    setBroken(!genuine, 'You are running an altered copy, not the published token.');
+    setStatus('ok', 'Revised token running');
+    setBroken(false, '');
     logTrace(
       'info',
       'BOOT',
-      `${token.id}, ${wasmBytes.length} B, fresh from ${state.liveTweet && tweetText.trim() === state.liveTweet.text.trim() ? 'the live X post' : 'the post'}`,
+      `${token.id}, ${wasmBytes.length} B, SHA-256 verified revised build`,
       'The constructor named the admin (CAP-58)'
     );
     setLastCall('idle', 'Nobody owns anything yet. Mint Alice some coins to start.');
@@ -299,7 +320,7 @@ function failFrom(step, where, reason) {
   $('vm-meta').textContent = 'Not running';
   $('allowances-box').replaceChildren(el('p', '', 'Not running'));
   setBroken(true, step === 'vm' ? "The changed post unpacks but won't start." : 'The post was changed, so there is no contract to call.');
-  setLastCall('idle', 'Nothing is running. Restore the post to use the token.');
+  setLastCall('idle', 'Nothing is running. Restore the revision to use the token.');
   logTrace('err', 'STOPPED', 'The post no longer turns into a contract', `${where}: ${reason}`, true);
 }
 
@@ -310,7 +331,7 @@ function setBroken(on, text) {
 
 function restorePost() {
   if (!state.token) return;
-  $('tweet-input').value = state.liveTweet?.text || state.token.tweet;
+  $('tweet-input').value = state.token.tweet;
   return decodeAndVerify();
 }
 
@@ -673,7 +694,7 @@ async function withRunner(label, job) {
   if (!state.decodedWasm) {
     setRunner('bad', 'Nothing to test');
     showReport("There are no bytes to test, because the post doesn't unpack.", 'err');
-    const fix = el('button', 'btn btn-small', 'Restore valid tweet');
+    const fix = el('button', 'btn btn-small', 'Restore revision');
     fix.type = 'button';
     fix.addEventListener('click', restorePost);
     $('report').append(fix);
@@ -818,9 +839,8 @@ async function fetchLiveTweet({ fresh = false } = {}) {
   }
 }
 
-function showToken(token, liveTweet = null) {
+function showToken(token) {
   state.token = token;
-  state.liveTweet = liveTweet;
   const size = `${token.rawBytes} B`;
   const protocol = `Protocol ${token.protocol}`;
   $('bar-name').textContent = token.id;
@@ -829,10 +849,7 @@ function showToken(token, liveTweet = null) {
   if (token.tweetUrl) $('bar-post').href = token.tweetUrl;
   $('read-title').textContent = token.sourceFile;
   $('source-stats').textContent = [size, `${token.importsCount} host calls`, `${token.localsCount} locals`, protocol].join(' · ');
-  if (liveTweet) {
-    logTrace('ok', 'LIVE X', `Pulled ${liveTweet.authorHandle}'s post live from X`, `${Array.from(liveTweet.text).length} chars`);
-  }
-  $('tweet-input').value = liveTweet ? liveTweet.text : token.tweet;
+  $('tweet-input').value = token.tweet;
   decodeAndVerify();
   showSource();
 }
@@ -858,12 +875,14 @@ async function loadToken() {
 async function boot() {
   clearReport();
   try {
-    const [{ token, hostcheck }, liveTweet] = await Promise.all([
-      loadToken(),
-      fetchLiveTweet().catch(() => null),
-    ]);
+    const { token, hostcheck } = await loadToken();
     $('btn-hostcheck').hidden = !hostcheck;
-    showToken(token, liveTweet);
+    showToken(token);
+    fetchLiveTweet().then((live) => {
+      state.liveTweet = live;
+      const matches = live.text.trim() === token.publishedTweet.trim();
+      logTrace(matches ? 'ok' : 'err', 'HISTORY', `Checked ${live.authorHandle}'s original post`, matches ? 'Archived bytes match. The revised build remains loaded.' : 'The live post differs from the archived original. The revised build remains loaded.');
+    }).catch(() => null);
   } catch (err) {
     setStatus('bad', "Couldn't load the post");
     setStamp('bad', 'Offline', 'refresh to retry');
@@ -936,11 +955,10 @@ $('btn-fetch-x').addEventListener('click', async () => {
   try {
     const live = await fetchLiveTweet({ fresh: true });
     state.liveTweet = live;
-    $('tweet-input').value = live.text;
-    logTrace('ok', 'LIVE X', `Re-pulled ${live.authorHandle}'s post live from X`, `${Array.from(live.text).length} chars`);
-    await decodeAndVerify({ asked: true });
+    const matches = live.text.trim() === state.token.publishedTweet.trim();
+    logTrace(matches ? 'ok' : 'err', 'HISTORY', `Checked ${live.authorHandle}'s original post`, matches ? 'Archived bytes match. The revised build remains loaded.' : 'The live post differs from the archived original. The revised build remains loaded.');
     btn.textContent = prev;
-    flashLabel(btn, 'Pulled');
+    flashLabel(btn, 'Checked');
   } catch (err) {
     btn.textContent = prev;
     flashLabel(btn, 'X failed');
