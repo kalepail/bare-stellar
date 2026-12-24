@@ -77,7 +77,7 @@
     (drop)
     (call $get (local.get $k) (i64.const 2)))
 
-  ;; Validate spender before storing it. The published version omitted this and allowed oversized keys.
+  ;; Validate spender before storing it to prevent oversized keys.
   ;; Store allowance + expiry, self-debit through $akey/$delta to validate amount & expiry, then restore.
   (func $approve (type $t4) (param $from i64) (param $sp i64) (param $n i64) (param $exp i64) (result i64)
     ;; Leave K on the stack while checking the original spender, then reuse its slot for K.
