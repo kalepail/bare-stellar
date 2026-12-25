@@ -9,7 +9,7 @@ Covers everything after the overlay connection is authenticated: submitting a tr
 | Label | Meaning |
 |---|---|
 | (code) | Read in v30.0.0 C++. Default when no label is given. |
-| (live) | Observed on testnet on 2026-12-23 against core-testnet1, 2 and 3, all `stellar-core 30.1.0 (2b586085c05cb4b8624c044ae3207d4a90245c1d)`. Read-only: no transaction was submitted. |
+| (live) | Observed on testnet against core-testnet1, 2 and 3, all `stellar-core 30.1.0 (2b586085c05cb4b8624c044ae3207d4a90245c1d)`. The captures are from 2026-12-23 and only listened. What is said about our own transactions comes from the client in `src/`, which sends them. |
 | (inferred) | Follows from the code but was not exercised. |
 
 Live state at capture: ledger 6402688 to 6402822, protocol 30, one ledger every 5.0 s.
@@ -23,7 +23,7 @@ Live state at capture: ledger 6402688 to 6402822, protocol 30, one ledger every 
 3. Grant flood capacity with `SEND_MORE_EXTENDED`, or no SCP messages arrive.
 4. Collect `EXTERNALIZE` statements. When 2 of the 3 pinned testnet validators have signed the same value for a slot, that slot is final.
 5. Read `txSetHash` from that value, send `GET_TX_SET`, check that SHA-256 of the reply equals the hash, and look for the envelope in it.
-6. That proves **inclusion**, not **success**. The overlay never carries results. The lowest-level source is a history archive, which can be authenticated against overlay data (section 5).
+6. That proves **inclusion**, not **success**. The overlay never carries results. They are in public files, which can be authenticated against overlay data (section 5).
 
 ---
 
@@ -58,7 +58,7 @@ DONT_HAVE           u32 3  | u32 MessageType | 32-byte reqHash
 
 ### 1.3 Direct push is accepted
 
-`Peer::recvTransaction` passes the transaction straight to the herder and never checks that it was demanded (`overlay/Peer.cpp:1579-1588`, `overlay/OverlayManagerImpl.cpp:1215-1261`). Advert then demand is how core nodes relay to each other. It is optional for us.
+`Peer::recvTransaction` passes the transaction straight to the herder and never checks that it was demanded (`overlay/Peer.cpp:1579-1588`, `overlay/OverlayManagerImpl.cpp:1215-1261`). Advert then demand is how core nodes relay to each other. It is optional for us. (live) `submit` in `src/client.c` pushes every transaction this way.
 
 The advert path, if ever wanted:
 
@@ -100,7 +100,7 @@ Peer bans are only created by an operator command (`main/CommandHandler.cpp:538`
 | `TRANSACTION` comes back with identical bytes | It passed every check in section 2 and is queued |
 | Silence for about 1 s | Rejected, already included, banned, peer unsynced, or dropped under load. No `DONT_HAVE` is sent |
 
-(live) 60 of 60 advertised hashes demanded this way were echoed. Five re-demanded 4 s after inclusion got no answer, and a made-up hash got no answer. Probing for *our own* pushed transaction is (inferred).
+(live) 60 of 60 advertised hashes demanded this way were echoed. Five re-demanded 4 s after inclusion got no answer, and a made-up hash got no answer. Our own pushed transaction comes back the same way, within about 20 to 70 ms once a peer has accepted it.
 
 The echo is a flood message, so it needs our `SEND_MORE_EXTENDED` grant first.
 
@@ -164,11 +164,13 @@ The tx set enforces the same rule across both phases (`herder/TxSetFrame.cpp:220
 3. At least one operation. Soroban: exactly one operation, resources within network limits, `resourceFee ≤ fee`, `resourceFee ≥` the computed fee, no duplicate footprint keys.
 4. Time and ledger bounds: txTOO_EARLY, txTOO_LATE.
 5. Minimum inclusion fee, account exists, no frozen keys.
-6. Sequence number is exactly `account.seqNum + 1` unless `minSeqNum` is set (`:1604`).
+6. Sequence number is exactly `account.seqNum + 1` (`:1604`). If `minSeqNum` is set, any number above the account's will do, as long as the account's is at least `minSeqNum` (`:1599`).
 7. `minSeqAge` and `minSeqLedgerGap`, signatures, fee balance.
 8. Each operation's own checks, then no unused signatures (txBAD_AUTH_EXTRA).
 
-**`maxTime` needs headroom.** Admission requires `maxTime ≥ now + 2 × expected close time`, about 10 s (`transactions/TransactionUtils.cpp:1383-1400`, `transactions/TransactionUtils.h:106`). Use 60 s or more. Do set it: it is what makes a definite "never included" possible (4.7).
+**`maxTime` needs headroom.** Admission requires `maxTime ≥ now + 2 × expected close time`, about 10 s (`transactions/TransactionUtils.cpp:1383-1400`, `transactions/TransactionUtils.h:106`). Use 60 s or more.
+
+**`maxLedger` needs no clock.** A transaction with `ledgerBounds.maxLedger` M is valid only in ledgers before M (`transactions/TransactionFrame.cpp:1189-1193`). Set one of the two: it is what makes a definite "never included" possible (4.7). `tx_begin` in `src/tx.c` sets `maxLedger` and no `maxTime`.
 
 ---
 
@@ -178,7 +180,7 @@ The tx set enforces the same rule across both phases (`herder/TxSetFrame.cpp:220
 2. It nominates a `StellarValue` holding the set's hash. Watcher nodes stop before this step and only relay (`herder/HerderImpl.cpp:1844-1849`), so push to a validator.
 3. SCP picks one value. Our transaction is in if the winning validator had it at trigger time.
 
-**How long.** Normally the next ledger. (live) All 60 tracked transactions first seen in adverts 1.1 to 3.5 s before the close were in the very next ledger. Up to 4 ledgers is possible under fee pressure, after which it is dropped.
+**How long.** Normally the next ledger. (live) 60 tracked transactions, advertised 1.1 to 3.5 s before the next set arrived, were all in that set. Up to 4 ledgers is possible under fee pressure, after which it is dropped.
 
 Pushing to all three testnet validators removes the dependency on relay timing between them. It is safe: duplicates are ignored.
 
@@ -321,15 +323,15 @@ phase 1 (Soroban, protocol 23+):
       u32 nTxs | TransactionEnvelope * nTxs
 ```
 
-Phase 1 may also be in the phase 0 format (`herder/TxSetFrame.cpp:141-195`); a parser should switch on the phase's own discriminant. From protocol 30, `hasBaseFee` is 0 when there are no stages (`herder/TxSetFrame.cpp:114-120`).
+Before protocol 23, phase 1 has the phase 0 format. From 23 on a set like that is invalid (`TxSetPhaseFrame::checkValidSoroban` in `herder/TxSetFrame.cpp`). From protocol 30, `hasBaseFee` is 0 when there are no stages (`herder/TxSetFrame.cpp:114-120`).
 
 **Hash.** SHA-256 of everything from the leading `u32 1`, i.e. the message body without its `MessageType` (`herder/TxSetFrame.cpp:783`). It must equal `txSetHash` from the confirmed value.
 
-**Finding our transaction without a full parser.** Envelopes have no length prefix, so walking the set means decoding every operation type, including Soroban. Alternative: XDR is canonical and the set carries our envelope byte for byte, so search for our exact envelope bytes at 4-byte alignment.
+**Finding our transaction.** Envelopes have no length prefix, so walking the set means knowing the shape of every operation type, including Soroban. `find` in `src/walk.c` does that, and a match counts only where an envelope belongs. The shortcut without a parser: XDR is canonical and the set carries our envelope byte for byte, so search for our exact envelope bytes at 4-byte alignment.
 
-- (live) This matched all 60 tracked transactions, all at offset 0 mod 4.
-- It also finds our transaction inside a fee bump someone else wrapped around it, because the inner envelope has the same bytes.
-- Caveat: someone could embed a copy of our envelope as data in another transaction, giving a false positive. For our own fresh transaction this takes a deliberate attack. A full parse removes it.
+- (live) The search matched all 60 tracked transactions, all at offset 0 mod 4.
+- Both ways also find our transaction inside a fee bump someone else wrapped around it, because the inner envelope has the same bytes.
+- Caveat of the search: someone could embed a copy of our envelope as data in another transaction, giving a false positive. For our own fresh transaction this takes a deliberate attack. Walking the set rules it out.
 
 **Size.** (live) Sets fetched over the overlay ran from 37 KB to 869 KB, and two archived checkpoints (128 ledgers) held sets from 19 KB to 877 KB. The ceiling is about 4 MB of transactions (`overlay/Peer.h:28-32`). A fixed small buffer will fail. Two options: allocate 5 MiB, or stream. Streaming works because HMAC-SHA256, SHA-256 and the substring search are all incremental; accept the result only after the MAC and the hash check out.
 
@@ -338,8 +340,8 @@ Phase 1 may also be in the phase 0 format (`herder/TxSetFrame.cpp:141-195`); a p
 ### 4.7 Deciding "not included"
 
 - Not in set N: keep watching N+1, N+2 and so on. Every slot must be checked. If one was missed, recover it with `GET_SCP_STATE { N }` within about 12 ledgers.
-- **Definite no:** a ledger with `closeTime > maxTime` is confirmed, and every slot from submission up to it was checked without a match (`transactions/TransactionFrame.cpp:1182-1186`). The transaction can never be included, and it did not consume a sequence number.
-- Without `maxTime` there is no definite no. After 4 ledgers the peers have dropped it, but anyone holding the bytes can resubmit it.
+- **Definite no:** a ledger with `closeTime > maxTime`, or ledger `maxLedger - 1`, is confirmed, and every slot from submission up to it was checked without a match (`transactions/TransactionFrame.cpp:1182-1193`). The transaction can never be included, and it did not consume a sequence number.
+- Without `maxTime` or `maxLedger` there is no definite no. After 4 ledgers the peers have dropped it, but anyone holding the bytes can resubmit it.
 
 ---
 
@@ -352,6 +354,8 @@ What the overlay does give is one commitment: set N+1's `previousLedgerHash` is 
 ### 5.1 Lowest-level source: a history archive
 
 Static gzip files over HTTP. No API and no server logic.
+
+There is a faster source, also outside the overlay: one public file per ledger, there about 8 s after it closes. The same chain authenticates it. The client uses that one (`src/store.c`, [spec/18](18-what-a-ledger-did.md)).
 
 ```
 http://history.stellar.org/prd/core-testnet/core_testnet_001/{cat}/{aa}/{bb}/{cc}/{cat}-{aabbccdd}.xdr.gz
@@ -380,7 +384,7 @@ This costs a second transaction and was not tested. It does not work for Soroban
 
 ### 5.3 Sequence number
 
-The source account's sequence number is needed before signing and is not available on the overlay. It has to come from archive state or from outside. For an account created in ledger L and unused since, it is `L << 32`, so the first transaction uses `(L << 32) + 1`. The vector in 8.3 shows this: sequence 4380866641921 is `(1020 << 32) + 1`.
+The overlay does not carry the source account's sequence number. For the exact next number it has to come from archive state or from outside. With `minSeqNum` 0 any higher number is valid, so it need not be known: `pick` in `src/client.c` derives one from the ledger number. For an account created in ledger L and unused since, it is `L << 32`, so the first transaction uses `(L << 32) + 1`. The vector in 8.3 shows this: sequence 4380866641921 is `(1020 << 32) + 1`.
 
 ---
 
@@ -406,7 +410,7 @@ Per item: **REQUIRED** means the remote enforces it or it cannot work otherwise.
 | 2 | Send `SEND_MORE_EXTENDED { numMessages, numBytes }`, numBytes > 0 | REQUIRED to receive SCP. numBytes = 0, or the old `SEND_MORE` (16), gets us dropped (`overlay/FlowControl.cpp:376-412`) |
 | 3 | Refill the grant as messages arrive | CONVENTION. (live) One grant of `ffffffff, ffffffff` lasted a 45 s session with no refill |
 | 4 | `GET_SCP_STATE { 0 }`, take the highest slot | CONVENTION, gives a fast ledger number |
-| 5 | Build and sign: type TX, sequence = account + 1, fee ≥ minimum, maxTime ≥ now + 60 s | REQUIRED (section 2), except that maxTime itself is optional |
+| 5 | Build and sign: type TX, sequence = account + 1 or any higher one with `minSeqNum` set, fee ≥ minimum, `maxLedger` or maxTime ≥ now + 60 s | REQUIRED (section 2), except that the last bound itself is optional |
 | 6 | Send `TRANSACTION` | REQUIRED |
 | 7 | Send `FLOOD_DEMAND { full hash }`; expect the echo within about 1 s | CONVENTION, and the only acceptance signal |
 | 8 | No echo: push to another validator, or stop and diagnose | CONVENTION |
@@ -414,8 +418,8 @@ Per item: **REQUIRED** means the remote enforces it or it cannot work otherwise.
 | 10 | If the value is type 2 or 4, the ledger is empty: go to the next slot | VERIFY |
 | 11 | `GET_TX_SET { txSetHash }`, once per hash, within 60 s | REQUIRED |
 | 12 | `SHA256(set) == txSetHash` | VERIFY |
-| 13 | Search for our envelope. Found: **included in slot N** | done |
-| 14 | Not found: next slot, until `closeTime > maxTime` | VERIFY |
+| 13 | Look for our envelope (4.6). Found: **included in slot N** | done |
+| 14 | Not found: next slot, until one of the two bounds is passed (4.7) | VERIFY |
 | 15 | For success or failure: section 5.1 | outside the overlay |
 
 Things that can safely be ignored while waiting: `PEERS`, `FLOOD_ADVERT`, the peer's `GET_SCP_STATE`, and its `GET_SCP_QUORUMSET` every 5 s, which is a latency ping with a fake hash (`overlay/Peer.cpp:388-395`, `:1591-1600`). No penalty for not answering was found in the code.
@@ -560,15 +564,14 @@ The tx set for 8.1 (66660 bytes) is too large to include. It is the entry for le
 | `OVERLAY_PROTOCOL_VERSION` | 43 | 43 | 43 |
 | Ed25519 verification of transactions | libsodium, with a switch to dalek | dalek only | unknown |
 | SCP, `HerderSCPDriver`, `PendingEnvelopes`, `TxDemandsManager`, `FlowControl`, `Floodgate`, `TxQueueLimiter`, `TransactionUtils` | as described | files identical | consistent with everything observed |
-| `HerderImpl`, `TransactionQueue`, `TxSetFrame`, `Peer`, `TCPPeer` | as described | refactors and parallel validation; no change to the rules here was found | consistent with everything observed |
+| `HerderImpl`, `TransactionQueue`, `TxSetFrame`, `Peer`, `TCPPeer` | as described | refactors; no change to the rules here was found. The queue is not revalidated while ledgers are still being applied | consistent with everything observed |
 
 30.1.0 matches master on the minimum version, so v30.0.0 is not an exact model of it. The advertised commit is not in either local clone.
 
-`TransactionFrame.cpp`, `FeeBumpTransactionFrame.cpp` and `OperationFrame.cpp` also differ. The parts of those diffs that were read are ledger-view refactors with the same check order, but they were not read in full. The master clone has no XDR submodule, so the `.x` files could not be compared. The live captures decode with the v30.0.0 definitions.
+`TransactionFrame.cpp`, `FeeBumpTransactionFrame.cpp` and `OperationFrame.cpp` also differ, in how they read ledger state. The checks and their order are the same. Both trees use the same XDR definitions (submodule commit 4f524bb). The live captures decode with them.
 
 ### Not verified
 
-- ~~Direct push, and probing our own transaction with `FLOOD_DEMAND`.~~ Since confirmed live. A peer that accepted a transaction hands it back within about 20 to 70 ms.
 - Why a second transaction from the same account is refused just after the ledger holding the first one closes. Observed live: 7 of 8 were refused when offered once, and 0 of 8 when offered again after 600 ms. The likely cause is that the peer has agreed on the ledger but not finished applying it.
 - Value types 2 and 4 were never seen live. Their layout comes from the XDR and `HerderSCPDriver.cpp`.
 - How competing nominated values are combined was not traced. It does not affect the client.

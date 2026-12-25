@@ -42,11 +42,11 @@ It answers through `__check_auth`, the standard way for a contract to hold funds
 
 **Ed25519 is still there where Stellar insists on it:** the account that pays the fees, the connection, and the votes of validators. None of them can move what is in the wallet. What else is safe, what is not, and what only Stellar can change: [spec/14](spec/14-quantum.md). How the wallet came to be 209 bytes: [spec/17](spec/17-pq.md).
 
-A contract has to be paid for in advance, and using it does not extend that. When the time runs out it is archived, and nothing is lost: `renew` brings it back. 30 days cost a wallet about 0.007 XLM on testnet in December 2026. That is the lowest rate there is, and it can rise when the network stores more. What all wallets share, the code and the contract that creates them, costs about 0.7 XLM for 30 days and is paid for until June 2027.
+A contract has to be paid for in advance, and using it does not extend that. A new wallet is paid for about 7 days. When the time runs out it is archived and cannot pay, but nothing is lost: `renew` brings it back, and its XLM too, which Stellar archives after about 30 days without a payment in or out. 30 days cost a wallet about 0.007 XLM on testnet in December 2026. That is the lowest rate there is, and it can rise when the network stores more. What all wallets share, the code and the contract that creates them, costs about 0.7 XLM for 30 days and is paid for until June 2027.
 
 ## In a browser
 
-[wallet.stellar.buzz](https://wallet.stellar.buzz) makes a `pq` wallet on testnet, pays from it and gives it a backup key. It runs the same program as `build/pq`, compiled to WebAssembly: 68 KB, 34 KB to download. The key stays in the browser, which does all of the signing and talks to the validators itself.
+[wallet.stellar.buzz](https://wallet.stellar.buzz) makes a `pq` wallet on testnet, pays from it and gives it a backup key. It runs the same program as `build/pq`, compiled to WebAssembly: 68 KB, 34 KB to download. The key stays in the browser, which does all of the signing and talks to the validators itself. The page cannot renew a wallet, only `build/pq renew` can.
 
 | `wallet/` | |
 |---|---|

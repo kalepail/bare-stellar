@@ -25,7 +25,7 @@ Paths are relative to these roots:
 3. A callable function takes only `i64` parameters and returns exactly one `i64`. Upload does not check this. A wrong signature uploads fine and fails when called.
 4. Every argument and result is a tagged 64-bit `Val`. A few host parameters are raw integers instead, including the storage type.
 5. Memory, tables, data, globals and a start function are not needed. A start function is rejected.
-6. A call costs about 108,000 CPU before your code runs. Each distinct import adds 6,476 per call. A plain wasm instruction costs 4.
+6. A call costs about 108,000 CPU before your code runs. Each import adds 6,488 per call. A plain wasm instruction costs 4.
 
 ## 1. The module
 
@@ -147,7 +147,7 @@ Configuration: `host/budget/wasmi_helper.rs:136-159`, with the rest fixed off in
 
 | On | Off |
 |---|---|
-| MVP integer instructions, sign extension, mutable globals (also exported), bulk memory and table copy/init/fill | floats, saturating float conversion, multi-value, reference types, tail calls, extended const, SIMD, threads, multi-memory, exceptions, memory64, component model |
+| MVP integer instructions, sign extension, mutable globals (also exported), bulk memory, table copy and table init | floats, saturating float conversion, multi-value, reference types, tail calls, extended const, SIMD, threads, multi-memory, exceptions, memory64, component model |
 
 CAP-46-01 (line 158) names only sign extension and mutable globals. The host also enables bulk memory.
 
@@ -545,13 +545,13 @@ Behaviour [run] unless marked:
 - `l.7` on a missing key traps. `l.7` with instance storage traps; use `l.8`.
 - **`require_auth` covers the current function with all its arguments,** exactly as the caller sent them.
 - **Call `require_auth` once per address per call.** The second one failed with (Auth, InvalidAction) even though the authorisation was valid, and simulation refuses it with (Auth, ExistingValue) (`host/auth.rs:1954-1991,2036-2043`).
-- `require_auth` on a contract address makes the host call that contract's `__check_auth`, unless that contract is the direct caller. The first half is [run]; the exception is documented behaviour I did not test.
+- `require_auth` on a contract address makes the host call that contract's `__check_auth`, unless that contract is the direct caller. So a contract without `__check_auth` can send the XLM it holds. Both [run].
 
 **Do not pass a caller's Val through as a storage type.** False, True and Void are the words 0, 1 and 2, the same as temporary, persistent and instance. An unchecked parameter would let the caller pick the storage type.
 
 ## 6. Hand-assembled contracts
 
-The bytes below are the exact contents of `contracts/*.wasm`. Everything after `;` is comment. To rebuild one: `sed 's/;.*//' file.hex | xxd -r -p > file.wasm`.
+The bytes below are the exact contents of `tests/hostcheck/probes/contracts/*.wasm`. Everything after `;` is comment. To rebuild one: `sed 's/;.*//' file.hex | xxd -r -p > file.wasm`.
 
 ### 6.1 Results [run]
 
@@ -745,7 +745,7 @@ The u64 version is smaller because adding one to a small U64 is `+ 0x100` (3 byt
 ```
 ; file: counter_u64
 ; f() -> u64 : adds one to a Persistent counter and returns the new value.
-; Key is U32(0). Wraps at the maximum of u64 (2^56 - 1 in this small form).
+; Key is U32(0). Goes back to 0 after 2^56 - 1, the highest small U64.
 00 61 73 6d 01 00 00 00       ; "\0asm", version 1
 01 12                         ; type section, 18 bytes
   03                          ;   3 types
@@ -857,7 +857,7 @@ The u64 version is smaller because adding one to a small U64 is `+ 0x100` (3 byt
 
 | Addition | CPU | Memory bytes |
 |---|---|---|
-| Distinct import | +6,488 | +810 |
+| Import, the same one twice counts twice | +6,488 | +810 |
 | Exported function | +2,382 | +194 |
 | Internal function | +59 | +118 |
 | Global | +85 | +61 |
@@ -876,7 +876,7 @@ A 1,000-byte custom section also adds 812,334 CPU to the upload.
 | const, local, arithmetic (division too), compare, drop, select, store | 4 |
 | load, if | 8 |
 | global.get/set, memory.size | 12 |
-| call to an internal function | 268, plus its body |
+| call to an internal function and back | 276, plus its body |
 | nop, block, end | 0 |
 
 **Host calls**: marginal CPU, with arguments and drop included [run].
@@ -896,11 +896,11 @@ A 1,000-byte custom section also adds 812,334 CPU to the upload.
 | `v.g` vec of 1 / of 4 from memory | 2,124 / 2,139 | same |
 | `x.1` event, one topic, vec building included | 9,777 | 9,777 |
 | `i._` make a u64 object | 1,512 | 1,512 |
-| `i.n` / `i.p` 256-bit add / multiply | 4,753 / 5,293 | same |
+| `i.n` / `i.p` 256-bit add / multiply | 4,753 / 6,348 | same |
 | `b.3` + `c._` SHA-256 of 32 bytes | 9,538 | 9,538 |
 | `d._` call to another contract | 115,795 | 115,803 |
 
-The `d._` figure is for a callee with 5 imports and 12 exports. Signature checks are the expensive end: ed25519 about 377,551 and secp256r1 3,000,906 CPU before hashing the message (`host/budget.rs`) [src].
+The `d._` figure is for a callee with 5 imports and 12 exports. Signature checks are the expensive end. On testnet, before hashing the message: Ed25519 706,689, ML-DSA-65 2,536,581 and secp256r1 3,000,906 CPU (`tests/hostcheck/src/cost_params.rs`).
 
 ### 7.2 Must provide
 
@@ -924,7 +924,7 @@ Memory, data segments, an allocator, tables, globals, a start function, floats, 
 3. **Do not add a memory until something needs it.** For one or two pushes, `v._` and `v.6` cost less CPU than a memory page plus `v.g`. From three pushes on, memory wins on CPU but uses about 62,000 more bytes of the memory budget [run].
 4. **If you need memory, ask for 1 page.** Sixteen pages cost more than the rest of the call.
 5. **Do not optimise `has` then `get`.** The second touch costs 1,665.
-6. **Inline tiny helpers.** A call costs 67 instructions.
+6. **Inline tiny helpers.** A call costs 69 instructions.
 7. **Optimise bytes, not instructions.** Upload cost and rent follow size; running simple code is almost free.
 8. **Expect about twice the CPU in the ledger where the module was uploaded** (the "miss" column).
 
@@ -934,24 +934,24 @@ Sorolang (`reference/sorolang/src/backend.rs:1377-1418`) emits modules directly.
 
 ## 8. Checks and gaps
 
-**Harness.** `tests/hostcheck` links core's p30 host source, discovers the footprint by simulation, then runs the enforcing `e2e_invoke::invoke_host_function` with a module cache and prints that run's numbers.
+**Harness.** `tests/hostcheck` links core's p30 host source, discovers the footprint by simulation, then runs the enforcing `e2e_invoke::invoke_host_function` with a module cache and prints that run's numbers. `tests/hostcheck/probes/run.sh` prints the findings marked [run] here.
 
 ```
 cd tests/hostcheck && cargo build --release
-target/release/hostcheck ../../contracts/add1.wasm f 41
-target/release/hostcheck ../../contracts/counter_u32.wasm f -- f -- f     # same ledger state
+target/release/hostcheck probes/contracts/add1.wasm f 41
+target/release/hostcheck probes/contracts/counter_u32.wasm f -- f -- f     # same ledger state
 target/release/hostcheck module.wasm --uncached --costs --diag f sym:abc i128:-5
 ```
 
 Exit status is 0 on success, 1 if the host refused something, 2 for a harness problem.
 
-**Cost parameters.** The harness uses the 95 pairs of values that testnet's ledger held on 2026-12-23. `gen_cost_params.py` reads them again. Validators vote on them, so files in a repository go out of date: nine CPU prices had gone up since core's `soroban-settings/testnet_settings_upgrade.json`, among them Ed25519 from 377,551 to 706,689. The first payments that checked a signature inside a contract failed on testnet because of that. The numbers measured in this chapter are from before. A private network starts with the values core installs, which differ again: reading an entry costs 59,052 there and 331 on testnet.
+**Cost parameters.** Every CPU and memory number here is for the 95 pairs of values that testnet's ledger held on 2026-12-23. **Validators vote on them, so read them again before relying on a number**: `gen_cost_params.py` does. Files in a repository go out of date: nine CPU prices are higher than in core's `soroban-settings/testnet_settings_upgrade.json`, among them Ed25519 with 706,689 instead of 377,551. A private network starts with the values core installs, which differ again: the fixed part of decoding an entry costs 59,052 there and 331 on testnet.
 
 **Not verified:**
 
-- Nothing was sent to a network. Core's own checks were read, not run.
+- Core's own size checks were read, not run.
 - Live pubnet cost parameters and limits.
 - Stack depth and wasm parser limits, beyond infinite recursion.
-- Crypto functions other than SHA-256. `c.A` was only linked.
-- `a._`, `a.3`, and cross-contract calls with arguments.
+- Crypto functions other than SHA-256, Ed25519 and ML-DSA-65. `c.A` was only linked.
+- `a.3`.
 - How explorers, CLIs and SDKs behave when `contractspecv0` is missing.

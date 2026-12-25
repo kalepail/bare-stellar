@@ -122,6 +122,7 @@
       <li>Money sent to you usually shows up within 30 seconds. This site publishes a list of which wallets each new ledger touched, the same list for everybody. If yours is on it, your browser reads that ledger and checks it.</li>
       <li>When you open a wallet from its secret key, or come back after more than about 8 minutes, this site looks up the balance in Stellar’s public archive. Your browser doesn’t check that balance itself, so there you have to trust this site.</li>
       <li>A second, ordinary account made from the same key pays the fees. Its signature is the older kind, Ed25519, because Stellar accepts nothing else there. It can’t touch the money in the wallet.</li>
+      <li>A new wallet is paid for about 7 days, and using it doesn’t extend that. After that it can’t pay until it is renewed. This page can’t do that yet, but the program pq can. The money isn’t lost, though after about 30 days without a payment in or out this page may show 0.</li>
       <li>From time to time, Stellar clears its test network and every wallet on it. It announces that at least two weeks ahead.</li>
       <li>A wallet can have several keys, and any of them can remove the others. The wallet’s address stays the same. This site can make one backup key. The program pq can add up to seven.</li>
       <li>There are three smaller wallets, each with a catch. <a href="wallets">See all four</a>, with their pros and cons.</li>

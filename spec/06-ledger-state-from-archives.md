@@ -2,13 +2,15 @@
 
 How to read testnet accounts, contract data, network settings and transaction results from static files over plain HTTP, and how to prove them. No RPC, Horizon or local stellar-core.
 
+**Who uses it.** `balance` in `wallet/worker.js` finds the XLM of a contract this way (2.6 to 2.8). It checks every bucket file against its name, but takes the list of files from the archive without proof (3.5, steps 1 to 6), and looks at neither the TTL nor the hot archive. `src/` reads no bucket files.
+
 **Sources.** Citations are `path:line` relative to `reference/stellar-core/src`, tag v30.0.0 (0e49751a). `ledger.x`, `entries.x`, `scp.x`, `tx.x` and `config.x` mean `protocol-curr/xdr/Stellar-{ledger,ledger-entries,SCP,transaction,contract-config-setting}.x`. The archive is written by stellar-core 30.1.0, whose source was not available.
 
 **Evidence tags.** A tag covers the sentence or line it ends. On a lead-in line it covers the list, table or code block below. Sections 8 and 9 have one tag for the whole section.
 
 | Tag | Meaning |
 |---|---|
-| [run] | Computed or measured on testnet data, 2026-12-23, by scratch Python and C, not by the code in `src/`. Unless another ledger is named: checkpoint 6402623, protocol 30 |
+| [run] | Computed or measured on testnet data, 2026-12-23 and 24, with scripts that are not in this repository. Unless another ledger is named: checkpoint 6402623, protocol 30 |
 | [src] | Read in stellar-core v30.0.0 |
 | [src][run] | Read in source and confirmed on live data |
 | [not checked] | Inferred, or known to be untested. Collected in section 10 |
@@ -312,7 +314,7 @@ META first, then by LedgerEntryType, then by key fields. LIVE, INIT and DEAD do 
 
 - Accounts come first in every bucket and are ordered by raw 32-byte key. The search for a match can stop once the key is passed, but hashing must go on to the end of the file. [src][run]
 - CONFIG_SETTING comes after contract data and code, and before TTL, at 55% to 92% of the compressed file. [src][run]
-- **CONTRACT_DATA is not in memcmp order of its XDR.** The comparison is by field (`reference/xdrpp/xdrpp/types.h:982-1045`): strings and byte arrays compare content before length, and signed integers compare as signed. [src] 414 of 44,733 adjacent pairs in L0 to L2 break memcmp order. Example: symbol `rounds` with symbol `USDC` sorts before `rounds` with `XLM`. For contract data, scan for equality across the whole type 6 section instead of stopping early. [run]
+- **CONTRACT_DATA is not in memcmp order of its XDR.** The comparison is by field (`reference/xdrpp/xdrpp/types.h:982-1045`): strings and byte arrays compare content before length, and signed integers compare as signed. [src] 414 of 44,727 adjacent pairs in L0 to L2 break memcmp order. Example: symbol `rounds` with symbol `USDC` sorts before `rounds` with `XLM`. For contract data, scan for equality across the whole type 6 section instead of stopping early. [run]
 
 ### 2.8 Which level wins
 
@@ -390,7 +392,7 @@ validator signature on slot N+1
 
 Core anchors its own catchup the same way (`catchup/LedgerApplyManagerImpl.cpp:435-448`). [src]
 
-**Consequence.** A checkpoint ends at C, and nothing in its files proves header C. [src] There are two ways to get ledger C+1. The first was not run here, see `02-overlay-transactions.md` sections 4 and 5.1. The second is [run]:
+**Consequence.** A checkpoint ends at C, and nothing in its files proves header C. [src] There are two ways to get ledger C+1. The first is what `anchor` in `src/client.c` does for any ledger, see `02-overlay-transactions.md` sections 4 and 5.1. It was not tried for a checkpoint's state. The second is [run]:
 
 | Way | Cost | Wait |
 |---|---|---|
@@ -463,8 +465,6 @@ The hot archive hashes are needed in step 6 even when only the live list is sear
 
 A hostile host can then only withhold data or serve an old checkpoint. To catch the second, compare N with the current slot from the overlay, or `closeTime` with a clock. [src]
 
-**What `legacy/src/archive.c` already gives.** `fetch_result` does steps 2 and 3 up to `txSetResultHash`. The next 32 bytes in its reader are `bucketListHash`. `http_get` sends HTTP/1.0, so the state file arrives unchunked. Two things to watch: `archive_next` does not hash marks, which buckets require, and `archive_open` sets a 120 s deadline for the whole file, which L10 curr (480 MB) exceeds below about 4 MB/s. This was read in `src/`, not run. [not checked]
-
 **Result.** Step 1 passed for 6402623, with slot 6402624 taken from the next checkpoint's files. Steps 2 to 6 passed for 6402623 and 6402687. Step 7 passed for all 21 live buckets of 6402623. Section 8 has every value needed to test steps 2 to 6 offline. [run]
 
 ---
@@ -473,17 +473,17 @@ A hostile host can then only withhold data or serve an old checkpoint. To catch 
 
 ### 4.1 Every live bucket
 
-Checkpoint 6402623. [run] "Accounts end at" is the compressed offset by which all account records have been read.
+Checkpoint 6402623. [run] "Accounts end at" is the compressed offset by which all account records have been read. It is exact from L0 curr to L3 curr. The others are where a reader that takes blocks had got to: up to 17 KB too high where both were measured.
 
 | Bucket | Hash starts | Compressed | Cumulative | Uncompressed | Accounts end at | Account records |
 |---|---|---:|---:|---:|---:|---:|
-| L0 curr | `b1662e8a` | 134,282 | 134,282 | 518,960 | 15,344 | 85 |
-| L0 snap | `d0893433` | 114,718 | 249,000 | 465,176 | 14,008 | 88 |
-| L1 curr | `7b636e9f` | 471,041 | 720,041 | 1,740,344 | 16,192 | 153 |
-| L1 snap | `6518dc48` | 483,474 | 1,203,515 | 1,785,380 | 14,631 | 163 |
-| L2 curr | `40f5cb40` | 1,710,673 | 2,914,188 | 5,323,024 | 46,151 | 518 |
-| L2 snap | `f982ae6c` | 534,678 | 3,448,866 | 1,950,044 | 46,255 | 594 |
-| L3 curr | `0456086b` | 376,140 | 3,825,006 | 1,655,308 | 65,536 | 949 |
+| L0 curr | `b1662e8a` | 134,282 | 134,282 | 518,960 | 4,399 | 85 |
+| L0 snap | `d0893433` | 114,718 | 249,000 | 465,176 | 4,424 | 88 |
+| L1 curr | `7b636e9f` | 471,041 | 720,041 | 1,740,344 | 8,228 | 153 |
+| L1 snap | `6518dc48` | 483,474 | 1,203,515 | 1,785,380 | 8,752 | 163 |
+| L2 curr | `40f5cb40` | 1,710,673 | 2,914,188 | 5,323,024 | 29,301 | 518 |
+| L2 snap | `f982ae6c` | 534,678 | 3,448,866 | 1,950,044 | 32,530 | 594 |
+| L3 curr | `0456086b` | 376,140 | 3,825,006 | 1,655,308 | 52,166 | 949 |
 | L3 snap | `26407f5f` | 1,132,153 | 4,957,159 | 3,659,216 | 114,218 | 1,795 |
 | L4 curr | `7fb75a1e` | 2,619,258 | 7,576,417 | 8,555,000 | 113,681 | 1,729 |
 | L4 snap | `2b6291be` | 9,977,226 | 17,553,643 | 29,744,204 | 311,300 | 4,908 |
@@ -501,7 +501,7 @@ Checkpoint 6402623. [run] "Accounts end at" is the compressed offset by which al
 
 L10 snap is empty. Unpacked total: 3,732,782,096 bytes. [run]
 
-Bucket sizes change with load. L0 to L2 total at seven checkpoints over 64,000 ledgers: 403,619; 652,125; 767,587; 2,518,641; 3,448,866; 3,195,483; 689,167. The checkpoint in the table is the heaviest of these. [run]
+Bucket sizes change with load. L0 to L2 together at 51 checkpoints over 64,000 ledgers: 344,012 to 4,812,737 bytes, half of them below 1.21 MB. The checkpoint in the table is a heavy one: 4 of the 51 were heavier. [run]
 
 L0 to L2 cover at least the last 64 ledgers. At 6402623, L2 snap ended at 6402571 and L3 curr at 6402539, so anything changed since 6402540 is in L0 to L2. [run]
 
@@ -527,9 +527,9 @@ Worst cases: [run]
 
 | Case | Verified | Unverified, stopping early |
 |---|---:|---:|
-| (a) Account created or changed in the last checkpoint | 3,448,866 | 152,581 |
-| (b) Account untouched for months | 1,310,725,721 | 346,257,423 |
-| Proving an account does **not** exist | 1,310,725,721 | 346,257,423 |
+| (a) Account created or changed in the last checkpoint | 3,448,866 | 87,634 |
+| (b) Account untouched for months | 1,310,725,721 | about 346 MB |
+| Proving an account does **not** exist | 1,310,725,721 | about 346 MB |
 | Contract data, live list only | 1,310,725,721 | not measured |
 | Contract data, both lists | 2,212,187,298 | not measured |
 | (c) A static CONFIG_SETTING | 1,310,725,721 | about 1.03 GB |
@@ -557,28 +557,19 @@ First bucket holding each setting. Names: `config.x:391-414`. [run]
 1. Once, at build time, read all settings verified at ledger P. Compile them in with P. [run]
 2. At run time, walk verified headers from P. Look for upgrade type 6 CONFIG, 1 VERSION, or 7 MAX_SOROBAN_TX_SET_SIZE (`ledger.x:145-180`). A version upgrade can also rewrite settings (`herder/Upgrades.cpp:1225-1264`). [src]
 3. No such upgrade: the pinned values are still exact. [src]
-4. If there is one, fetch L0 to L2 of the next checkpoint and take every type 8 record whose `lastModifiedLedgerSeq` is the upgrade ledger. [not checked]
+4. If there is one, fetch L0 to L2 of the next checkpoint and take every type 8 record whose `lastModifiedLedgerSeq` is the upgrade ledger. [run]
 
 Cost: 14.7 KB per checkpoint, about 4 MB per day of gap. [run]
 
-[run] Setting 2 has lastModified 6391398. Header 6391398 carries exactly one upgrade, type 6. Step 4 is [not checked].
+[run] Setting 2 has lastModified 6391398, and header 6391398 carries exactly one upgrade, type 6. Header 6406590 carries the next one, also type 6. Step 4 for it: the checkpoint after it, 6406591, has setting 2 in L0 curr with lastModified 6406590 and a new state target, 13000000000. L0 to L2 were 770,599 bytes.
 
 An upgrade body is `u32 6 | 32 contractID | 32 contentHash`. It does not contain the new values. [src][run]
 
-**Accounts: follow from creation.** An account the client created has a known sequence (section 5). [src][run] To follow any account, read it once verified, then read L0 to L2 at every checkpoint, 0.4 to 3.4 MB each. Do not miss one, or older levels are needed again. [not checked]
+**Accounts: follow from creation.** An account the client created has a known sequence (section 5). [src][run] To follow any account, read it once verified, then read L0 to L2 at every checkpoint, 0.3 to 4.8 MB each. Do not miss one, or older levels are needed again. [not checked]
 
-### 4.4 Range requests: works, but not worth it
+### 4.4 Range requests: a hint, not a proof
 
-[run] A prototype did a point lookup by Range request: jump into the middle of a gzip file, find a deflate block boundary, decode with an unknown window, and search by interpolation, since account keys are uniform.
-
-12 of 12 random accounts whose newest copy is in L10 were found, with 3.5 to 8.0 MB in 57 to 102 requests, instead of 1.31 GB. No recovered byte was wrong. [run]
-
-But it cannot replace a full read: [run]
-
-- **It is unverified.** No partial read can be checked against a bucket hash.
-- **It is incomplete.** Keys come out whole because they are random literals. Repeated fields stay as references into the unknown window. The balance was never fully recovered. All 8 bytes of the sequence were never recovered, though in 11 of 12 cases the 3 low bytes of its ledger half were.
-
-At best it is a hint that an account exists. The Python prototype took 15 to 93 s per lookup.
+[run] A prototype jumped into the middle of a gzip file by Range request and searched from there. It found 12 of 12 random accounts of L10 with 3.5 to 8.0 MB in 57 to 102 requests, instead of 1.31 GB. But no partial read can be checked against a bucket hash, and neither the balance nor the sequence number was ever recovered whole. So it can say that an account exists, without proof, and no more.
 
 ### 4.5 Is unverified data ever acceptable?
 
@@ -627,15 +618,13 @@ So `minSeqNum = 0` with a large enough `seqNum` works for any account. Afterward
 **Choose the value with care.** It can never go back down. [src]
 
 - 2^62 uses up most of the range, and the account can never be merged: merge is refused when seqNum >= currentLedger << 32 (`transactions/MergeOpFrame.cpp:55`). [src]
-- `(L << 32) + 1`, with L a recent closed ledger, is above any sequence the account reached normally, and does not block a later merge. Since confirmed live for ordinary and contract transactions, including the first one from a new account (for example ledger 6403165). The merge was not tried. It fails only if the account was bumped higher on purpose.
+- `(L << 32) + 1`, with L a recent closed ledger, is above any sequence the account reached normally, and does not block a later merge. `src/tx.c` sends every transaction with a last ledger this way, with L the last ledger in which it is valid (`pick` in `src/client.c`), so a merge has to wait until L has passed. The merge was not tried. The number is too low only if the account was bumped higher on purpose.
 
 This gives up replay ordering between the client's own transactions. Send one at a time. [src]
 
 ---
 
 ## 6. First XLM on testnet
-
-No funds were moved and no funding request was sent.
 
 ### 6.1 The root account
 
@@ -656,16 +645,7 @@ GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H
 
 So it exists and is usable today. It is not something to depend on: any stranger can empty it at any time. [src][run]
 
-History, from archived transactions and bucket records: [run]
-
-| Ledger | Event |
-|---|---|
-| 162 (2025-12-17) | Root's first transaction creates friendbot with 10 billion XLM, and several other accounts |
-| 5292472 | Root's record in L10 curr: balance 12,947.8982381 XLM, seqNum 154 |
-| Between 5292472 and 5787059 | Root was removed. The transaction was not traced |
-| 5787059 | Friendbot creates root again with 10,000 XLM |
-| 5806581 | Friendbot pays it another 10,000 XLM |
-| 6394568 | Last spend |
+It has been removed and created again before: friendbot made it anew in ledger 5787059. [run]
 
 ### 6.2 Friendbot
 
@@ -735,8 +715,8 @@ end  4    ext = 0
 
 Pairs are in **apply order, not hash order** (`ledger/LedgerManagerImpl.cpp:2832-2862`), and have no length prefix, so there is no binary search. [src][run]
 
-- Strict: walk the pairs. This needs a decoder for every OperationResult type, since other people's transactions come first. [src]
-- Simple: verify the record's hash first, then search its bytes for the 32-byte hash at 4-byte alignment. The next 12 bytes are the fee and code. This is what `legacy/src/archive.c` does. [src][run] No transaction hash in the 64 records appeared twice in its own record.
+- **Walk the pairs.** This needs the shape of every OperationResult type, since other people's transactions come first. `src/walk.c` has them in a table, and `find` accepts the hash only where a transaction's hash belongs. [src]
+- **Do not just search the bytes for the hash.** Results name accounts and assets, and anyone can create an account with any 32 bytes as its address. So a copy of the hash can stand elsewhere, followed by bytes that look like a fee and a code. No transaction hash in the 64 records appeared twice in its own record. [run]
 
 ### 7.4 Proof
 
@@ -753,7 +733,7 @@ To prove header N, either capture slot N+1 from the overlay, which anchors N dir
 
 ### 7.5 Contract calls
 
-A successful INVOKE_HOST_FUNCTION result holds only 32 bytes: SHA256 of `InvokeHostFunctionSuccessPreImage`, which is the return value and the events (`tx.x:1880`, `ledger.x:552-556`, `transactions/InvokeHostFunctionOpFrame.cpp:979`). [src] **The return value itself is not in the archive.** Either predict it and compare hashes, or have the contract write it to storage and read the entry.
+A successful INVOKE_HOST_FUNCTION result holds only 32 bytes: SHA256 of `InvokeHostFunctionSuccessPreImage`, which is the return value and the events (`tx.x:1880`, `ledger.x:552-556`, `transactions/InvokeHostFunctionOpFrame.cpp:979`). [src] **The return value itself is not in the archive.** The files in [spec/18](18-what-a-ledger-did.md) have it, with the events. Without them, either predict it and compare hashes, or have the contract write it to storage and read the entry.
 
 ---
 
@@ -949,7 +929,7 @@ Friendbot, key `107dd16b2c383348822e811ef7aacf14d1988a6f00547254d33e1e6d8656e09c
 |---|---|
 | 0 | contractMaxSizeBytes 131072 |
 | 1 | ledgerMaxInstructions 580000000, txMaxInstructions 400000000, fee rate 3, txMemoryLimit 41943040 |
-| 2 | ledger: read entries 2000, read bytes 400000, write entries 2000, write bytes 297000. tx: 200, 200000, 200, 132096. Fees: read entry 781, write entry 1250, read 1 KB 223. State target 11000000000. Rent fee low -17000, high 10000, growth 5000 |
+| 2 | ledger: read entries 2000, read bytes 400000, write entries 2000, write bytes 297000. tx: 200, 200000, 200, 132096. Fees: read entry 781, write entry 1250, read 1 KB 223. State target 11000000000 (13000000000 since ledger 6406590). Rent fee low -17000, high 10000, growth 5000 |
 | 3 | feeHistorical1KB 2029 |
 | 4 | events size 16384, fee per 1 KB 2500 |
 | 5 | ledgerMaxTxsSizeBytes 864000, txMaxSizeBytes 132096, fee per 1 KB 203 |
@@ -990,21 +970,20 @@ Nothing here is being worked on.
 
 **Affects state lookup**
 
-1. Slot N+1 for a checkpoint from the **overlay**. `bare result` now proves results this way for ordinary ledgers, but it was not checked for a checkpoint ledger's state. Here the anchor was proven from the next checkpoint's files only. `02-overlay-transactions.md` section 5.1 reports the same link matching for 20 sets captured from the overlay.
-2. A contract-data lookup end to end: live list, TTL, then hot archive. The pieces were checked separately.
+1. Slot N+1 for a checkpoint from the **overlay**. `pq` proves results from it (`spec/18`), but nobody has used it to prove a checkpoint's state. Here the anchor was proven from the next checkpoint's files only.
+2. A contract-data lookup end to end: live list, TTL, then hot archive. The pieces were checked separately. `wallet/worker.js` does only the first.
 3. Hot archive contents from L7 down, about 896 MB. Their hashes are proven by the list hash, the files were not downloaded.
-4. Lookup time with the client's own inflate and SHA-256, and on a slower link. Section 4.2 is one run on one machine.
-5. Bucket sizes on other days. L0 to L2 were sampled at seven checkpoints, the larger levels at one.
-6. Refreshing settings from L0 to L2 after an upgrade (4.3, step 4).
+4. Lookup time with `legacy/src/inflate.c` and `src/sha2.c`, and on a slower link. Section 4.2 is one run on one machine.
+5. Bucket sizes on other days. L0 to L2 were sampled at 51 checkpoints over four days, the larger levels at one.
 
 **Affects transactions and funding**
 
-7. Merging an account after using `(L << 32) + 1` with `minSeqNum = 0` (5.3). Transactions with it work.
-8. Whether friendbot funds an address over plain HTTP (6.2).
+6. Merging an account after using `(L << 32) + 1` with `minSeqNum = 0` (5.3). Transactions with it work.
+7. Whether friendbot funds an address over plain HTTP (6.2).
 
 **Affects confidence in the format**
 
-9. stellar-core 30.1.0 source, which writes the archives. 30.0.0 was read. All formats and hashes matched live data. Against master c4e35bff, the history, bucket, XDR stream and `VerifyLedgerChainWork.cpp` files compared are unchanged, except 7 lines in `BucketManager.cpp` unrelated to hashing. `TransactionFrame.cpp` and `LedgerManagerImpl.cpp` did change and were only searched for sequence and hash changes. The master checkout lacks the `.x` files, so XDR was not compared.
-10. Empty-set values (types 2 and 4) and ledgers with no transactions. From source, not seen live.
-11. Publish delay beyond two checkpoints, and archive uptime.
-12. What a testnet reset does to pinned settings and stored ledger numbers. A reset starts a new chain, so both should be treated as invalid.
+8. stellar-core 30.1.0 source, which writes the archives. 30.0.0 was read. All formats and hashes matched live data. Against master c4e35bff, the history, bucket, XDR stream and `VerifyLedgerChainWork.cpp` files compared are unchanged, except 7 lines in `BucketManager.cpp` unrelated to hashing. `TransactionFrame.cpp` and `LedgerManagerImpl.cpp` did change and were only searched for sequence and hash changes. The master checkout lacks the `.x` files, so XDR was not compared.
+9. Empty-set values (types 2 and 4) and ledgers with no transactions. From source, not seen live.
+10. Publish delay beyond two checkpoints, and archive uptime.
+11. What a testnet reset does to pinned settings and stored ledger numbers. A reset starts a new chain, so both should be treated as invalid. See [spec/19](19-after-a-testnet-reset.md).

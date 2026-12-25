@@ -59,7 +59,7 @@ Everything else in this document that was exercised live behaved as v30.0.0 read
 | ERROR_MSG | 156 | msg max 100 bytes |
 | PEERS | 852 as sent (50 IPv4 entries); XDR max 2852 | `core/overlay/Peer.cpp:703` |
 | flood messages (section 5) | 44 + our outstanding byte grant | B cannot send a flood message larger than the byte credit we gave it |
-| survey messages (21-24) | about 64,204 | `EncryptedBody<64000>`. **Not** flow-controlled, relayed to every peer, can arrive unsolicited |
+| survey messages (21-24) | 64,204 | `EncryptedBody<64000>`. **Not** flow-controlled, relayed to every peer, can arrive unsolicited |
 | TX_SET, GENERALIZED_TX_SET, SCP_QUORUMSET | up to the 5 MiB limit | only sent in reply to our request |
 
 A fixed receive buffer therefore needs 64,204 bytes or more, and more than 44 + the byte grant for flood messages. The MAC is the last 32 bytes and covers a contiguous prefix, so a message you do not care about can be HMACed as a stream and discarded without buffering.
@@ -87,7 +87,7 @@ A fixed receive buffer therefore needs 64,204 bytes or more, and more than 44 + 
 - Each direction has its own counter, starting at 0. AUTH is sequence 0 in both directions; HELLO does not count.
 - B requires the exact next sequence (no gaps, no reordering) and a valid MAC. Failure: `ERR_AUTH "unexpected auth sequence"` or `"unexpected MAC"`, then drop. REQUIRED.
 - For HELLO and ERROR_MSG B ignores `sequence` and `mac` completely, so zeros are CONVENTION.
-- **Receive rule: test for type 0 (ERROR_MSG) before checking sequence and MAC.** Every ERROR_MSG carries sequence 0 and a zero MAC, also after authentication (LIVE). A client that verifies first reports "bad sequence" and hides the reason it was dropped. The `stellar-overlay` Rust crate has this bug (`session.rs:184-215`).
+- **Receive rule: test for type 0 (ERROR_MSG) before checking sequence and MAC.** Every ERROR_MSG carries sequence 0 and a zero MAC, also after authentication (LIVE). A client that verifies first reports "bad sequence" and hides the reason it was dropped. The `stellar-overlay` Rust crate has this bug (`stellar-overlay/src/session.rs:180-204`).
 
 ## 2. HELLO
 
@@ -328,7 +328,7 @@ Not grounds for a drop:
 
 - Ignoring GET_SCP_STATE, PEERS, adverts, demands or GET_TX_SET from B. All CONVENTION. Every LIVE run ignored B's GET_SCP_STATE.
 - Asking too often. More than 10 GET_SCP_STATE per window (12 ledgers, about 60 s) are ignored without a reply. GET_TX_SET and GET_SCP_QUORUMSET allow 5 requests per hash per window and about 300 in total (`Peer.cpp:61, 1452-1490`).
-- Sending TRANSACTION without a prior FLOOD_ADVERT/FLOOD_DEMAND exchange. `OverlayManagerImpl.cpp:1214-1261` has no such check. Since confirmed live: every transaction `bare` has sent was pushed this way, and accepted.
+- Sending TRANSACTION without a prior FLOOD_ADVERT/FLOOD_DEMAND exchange. `OverlayManagerImpl.cpp:1214-1261` has no such check. LIVE: `submit` in `src/client.c` pushes every transaction this way, and validators accept them.
 
 ### 6.4 How a drop looks on the wire
 
@@ -346,14 +346,14 @@ ERROR_MSG body, N = 56 + padded length: offset 12 type = 0, 16 code (int32), 20 
 | 1 | ERR_DATA | "received corrupt XDR", "crypto error" |
 | 2 | ERR_CONF | section 2.3 rows 5-9, "flow control bytes disabled" |
 | 3 | ERR_AUTH | "unexpected auth sequence", "unexpected MAC" |
-| 4 | ERR_LOAD | "peer rejected", "preferred peer selected instead" |
+| 4 | ERR_LOAD | "peer rejected", "preferred peer selected instead", "random disconnect due to out of sync" |
 
 ### 6.5 Slots, preferred peers, bans
 
 - **An unknown, non-preferred inbound peer is authenticated normally while a slot is free.** It gets `ERR_LOAD "peer rejected"` only when inbound slots are full or the operator set `PREFERRED_PEERS_ONLY` (`OverlayManagerImpl.cpp:207-276`, `Peer.cpp:2013-2018`). LIVE: every testnet attempt with a throwaway key that passed the other checks was accepted.
 - Default inbound limit: 64 authenticated (`TARGET_PEER_CONNECTIONS` 8 x 8, `core/main/Config.cpp:2215-2221`) and 444 pending. SDF's real values are unknown.
 - Pending limit reached: B accepts TCP and closes at once, with no bytes (`core/overlay/PeerDoor.cpp:82-104`).
-- A preferred peer can evict us at any time: `ERR_LOAD "preferred peer selected instead"`.
+- When all of a peer's slots are taken, a preferred peer can evict us: `ERR_LOAD "preferred peer selected instead"`.
 - Bans are by peerID and only made by an operator command (`core/main/CommandHandler.cpp:538`). No misbehavior bans us automatically, and there is no IP ban or reconnect penalty in this code. Backing off between reconnects is CONVENTION.
 
 ## 7. MessageType
