@@ -1,35 +1,30 @@
-# Tweet-token verification suites
+# Tests of the older tweet-sized tokens
 
-Two Rust harnesses verify the WASM builds in `contracts/tweet-token/`:
+Two Rust programs test `fable-core.wasm` and `fable-full.wasm`, one folder up:
 
-1. **`harness/`** — Links unmodified `brson/soroban-token-fuzzer` (pinned to commit `6f9a96bae084266e1cf9ba735260b7774d1d71f2`) against pinned `soroban-sdk 20.4.0` (`a2499dd`) and `soroban-env-host 20.2.2` (`f035dda`). Runs 419 directed cases + N randomized inputs (model-biased + raw `arbitrary` bytes), checks for vacuous passes, and runs 11 extra SEP-41 audit checks.
-2. **`xaudit/`** — 17 crafted-input adversarial security checks (allowance forgery via `Map`/`Vec` credit targets, non-Address/non-i128/non-u32 Val injection, 64-bit limb carry/borrow, self-transfer, shorter-expiry overwrite, event isolation).
+1. **`harness/`** links [`brson/soroban-token-fuzzer`](https://github.com/brson/soroban-token-fuzzer), unchanged, at commit `6f9a96bae084266e1cf9ba735260b7774d1d71f2`, with `soroban-sdk` 20.4.0 (`a2499dd`) and `soroban-env-host` 20.2.2 (`f035dda`). It runs 419 fixed cases and as many random ones as you ask for, three quarters of them likely calls and a quarter raw bytes. It fails if nothing ever succeeded, which the fuzzer alone would pass. Then come 11 checks of its own, which only report.
+2. **`xaudit/`** makes 17 checks with crafted input: forging an allowance through a map or a vec as the receiver, values of the wrong type, carries between the two 64-bit halves of an amount, paying oneself, replacing an allowance with a shorter one. Five of them, marked `INFO`, only report.
 
-`brson/soroban-token-fuzzer` has no license and is not vendored in this repo. Cargo fetches commit `6f9a96bae084266e1cf9ba735260b7774d1d71f2` directly, or you can clone it separately:
+Both passed for both tokens on 2026-12-24. `fable-core` sends no events, so the checks of events say `NO` for it.
+
+The fuzzer has no license, so it is not copied into this repository. Cargo fetches it.
+
+## Build and run
+
+From `legacy/tweet-token/`:
 
 ```sh
-git clone https://github.com/brson/soroban-token-fuzzer
-git -C soroban-token-fuzzer checkout 6f9a96bae084266e1cf9ba735260b7774d1d71f2
-```
-
-## Build & Run
-
-```sh
-# Rebuild contracts & Brotli stream (note: -w 16 is required for 374 bytes; -w 22 gives 375)
-cd contracts/tweet-token
-./build.sh
-brotli -q 11 -w 16 -o fable-core.br fable-core.wasm
+./build.sh                                                  # needs wabt and python3
+brotli -f -q 11 -w 16 -o fable-core.br fable-core.wasm      # 374 bytes. With -w 22 it is 375
 shasum -a 256 -c SHA256SUMS
 
-# Full fuzzer + 11-row audit
-cd ../../tests/tweet-token/harness
-cargo run --release -- ../../../contracts/tweet-token/fable-core.wasm 5000
-cargo run --release -- ../../../contracts/tweet-token/fable-full.wasm 5000
+cd tests/harness
+cargo run --release -- ../../fable-core.wasm 5000           # 20 seconds
+cargo run --release -- ../../fable-full.wasm 5000
 
-# Crafted-input security audit
 cd ../xaudit
-cargo run --release -- ../../../contracts/tweet-token/fable-core.wasm
-cargo run --release -- ../../../contracts/tweet-token/fable-full.wasm
+cargo run --release -- ../../fable-core.wasm
+cargo run --release -- ../../fable-full.wasm
 ```
 
-Building both binaries with `cargo build --release` also enables all three local Rust runners in `site/server.mjs` (`http://127.0.0.1:4173/`).
+`harness/fuzz.sh` lets libFuzzer look for inputs instead. `testnet.py` used the tokens on testnet with the old client, and does not run any more.

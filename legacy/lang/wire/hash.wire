@@ -1,5 +1,5 @@
 # A wallet that a quantum computer cannot open. It checks an SLH-DSA-SHA2-128s signature (FIPS 205), which is made of nothing but
-# SHA-256, does whatever was signed, and stores nothing. See spec/14. This form of it is Astra's, a tenth smaller than ours was.
+# SHA-256, does whatever was signed, and stores nothing. See spec/14.
 #
 # given: whoever created the wallet, and 7888 bytes: R, the public key, the rest of the signature. R is its first 16 bytes
 # The salt of the wallet's address is the public key. So the address stands for it, and nobody can bring another.

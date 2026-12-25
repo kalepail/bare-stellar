@@ -1,17 +1,17 @@
 # 08. Other ways to write Stellar contracts
 
-Surveyed 2026-12-23. Nothing below was built or run by me; sources were cloned and read.
+Surveyed 2026-12-23, checked against the sources again on 2026-12-24. Every statement about another project holds for the commit or version named with it. Nothing below was built or run for this survey; sources were cloned and read.
 
-Marks: **[code]** I read it in source. **[claim]** a README, doc or report says so. **[inferred]** my reasoning. Repos are cited as `owner/repo@commit path:line`. "Ours" is `legacy/lang/` and `legacy/src/lang.c` in this project. "Soro" is `reference/sorolang` at 1d7b383.
+Marks: **[code]** I read it in source. **[claim]** a README, doc or report says so. **[inferred]** my reasoning. Repos are cited as `owner/repo@commit path:line`. "Ours" is Cable, in `legacy/lang/` and `legacy/src/lang.c`, which is not developed any more. "Soro" is `reference/sorolang` at 1d7b383.
 
 ## Short version
 
 - **Is working out the footprint at compile time new?** Not as an idea. CoSplit (PLDI 2021, for Zilliqa) published the same rule: a map access is known in advance when its key is a parameter of the call. On Stellar, I found no other language or compiler that outputs enough to build a transaction without simulation. That is a statement about my search, not proof.
 - **The nearest things on Stellar** are Soro's `audit` (lists storage sites per function for a reviewer, builds no keys), the JavaScript and Go SDKs (one hard-coded token transfer), and PageBook (keys worked out by hand).
-- **What breaks it first** is not the language. A transaction must say which entries are archived, and only ledger state tells you that. We mark none, and we do not extend rent, so an entry hits this about 7 days after it is created on testnet (120 days on mainnet) unless someone else renews it.
+- **What breaks it first** is not the language. A transaction must say which entries are archived, and only ledger state tells you that. We mark none, and our contracts do not extend their own rent, so an entry hits this about 7 days after it is created on testnet (120 days on mainnet) unless someone renews it.
 - **What breaks it next** is calling other contracts, then keys or signers that come out of storage.
-- **Soro is the serious comparison.** It does far more than ours: 8 integer types, cross-contract calls, rent, an interface description, tests, a prover. It is also ten days old, unaudited, and about 14,000 lines of core compiler with 232 locked packages against our 609 lines and none.
-- **Almost nobody ships anything but Rust.** Of 6,551 mainnet wasm files, 6,502 carry the Rust SDK's markers and 7 carry AssemblyScript's.
+- **Soro is the serious comparison.** It does far more than ours: 8 integer types, cross-contract calls, rent, an interface description, tests, a prover. It was also ten days old, unaudited, and about 14,000 lines of core compiler with 232 locked packages against our 641 lines and none.
+- **Almost nobody ships anything but Rust.** Of 6,550 mainnet wasm files, 6,502 carry the Rust SDK's markers and 7 carry AssemblyScript's.
 
 ## Comparison
 
@@ -19,9 +19,9 @@ Spec = the module carries `contractspecv0`, so other tools can list its function
 
 | Language | What it is, last commit | Protocol | Needs | Deps | Spec | Overflow | Argument types checked | Auth | Published size or cost |
 |---|---|---|---|---|---|---|---|---|---|
-| **Ours** | own language to wasm, one pass | 30 | C compiler | 0 | no | stops | yes, all | `auth` on own parameter only | counter 187 B, token 883 B |
+| **Ours** | own language to wasm, one pass | 30 | C compiler | 0 | no | stops | yes, all | `auth` on own parameter only | counter 187 B, token 753 B |
 | **Rust soroban-sdk** 30.1.0 | official, 2026-12-18 | 30 | Rust, wasm target | 304 (117 reachable from the SDK) | yes | stops if the Cargo profile says so | yes | by hand | token 2,029 B [1] |
-| **Soro** | own language to wasm, 2026-12-23, ten days old | 28, 30 | Rust to build it | 232 | yes | stops | yes; nested values partly | by hand; `audit` flags gaps | token 1,571 B [1] |
+| **Soro** | own language to wasm, 2026-12-23, repository created 2026-12-13 | 28, 30 | Rust to build it | 232 | yes | stops | yes; nested values partly | by hand; `audit` flags gaps | token 1,571 B [1] |
 | **Blood** 0.0.19 | general language, "early pre-alpha", 2026-12-23 | 30 as tested [1] | blood, Binaryen, wasm-ld | not counted | from hand-written JSON [1] | in library code [1] | in library code [1] | `Authorized` type in library [1] | token 3,750 B [1] |
 | **Solang** 0.4.0 | Solidity to wasm, "pre-alpha", 2026-12-21 | 23 | LLVM 16, Rust | 632 | yes | stops, two exceptions [2] | **not `u32`, `i32`, address** | `requireAuth` | larger than Rust in 23 of 23 pairs; in 18 with `--release` [2] |
 | **PySoroban** 0.20.0a2 | typed Python subset to wasm, 2026-10-24 | 25 | Python 3.9 | 1 direct | yes | **32/64-bit wrap**; 128/256 stop | 64-bit yes; rest not confirmed | `require_auth` | `Map` 726 B [claim] |
@@ -30,7 +30,7 @@ Spec = the module carries `contractspecv0`, so other tools can list its function
 | **C SDK** | "toy experiments", 2026-03-02 | 25 | clang, lld | 0 | written by hand in `.S` | 128-bit helpers checked | only if you call `require_*` | by hand | none found |
 | **Kyne** | own language to Rust, 2026-08-05, unfinished | SDK 23.5.3 | Rust | 35, plus the SDK | via Rust | stops | via Rust | security analyzer is a stub | none found |
 | **Tama** | Python to Rust, 2026-05-20 | SDK 20.5.0 | Rust | 6 direct, plus the SDK | via Rust | stops | via Rust | via Rust | none found |
-| **Helium Airship** | Lean 4 to wasm, several chains, 2026-12-05 | 21 | Lean 4.14 | not counted | yes [claim] | not checked | not checked | not checked | 1,960 and 3,493 B [claim] |
+| **Helium Airship** | Lean 4 to wasm, several chains, 2026-12-05 | 21 | Lean 4.14 | not counted | yes | not checked | not checked | not checked | 1,960 and 3,493 B [claim] |
 | **Hand-written WAT** | examples only | 20 to 25 | wasm tools | 0 | optional | by hand | by hand | by hand | 65 B, does nothing |
 
 [1] Measured in a separate comparison that is not published. The tokens in this column are different programs with different features, so do not rank by size.
@@ -51,7 +51,7 @@ Spec = the module carries `contractspecv0`, so other tools can list its function
 | Soro `audit` | Per function: storage names read, written, deleted, extended; sites such as `write totals[user]`; auth; external calls | No ledger keys, no transaction. Its header says it "never certifies authority" (`src/audit.rs:1-2`) |
 | JavaScript SDK `addSacTransferOperation` | Full footprint and auth for one token transfer; "removes the need for simulation" (`src/base/transaction_builder.ts:797-807`) | One function, written by hand |
 | Go SDK `NewPaymentToContract` | Same (`txnbuild/invoke_host_function.go:54-161`) | Same |
-| PageBook | Client computes keys and adds spares: "predictable keys, paddable footprints" (`tomerweller/pagebook docs/03-soroban-constraints.md`) | By hand, for one contract |
+| PageBook | Client computes keys and adds spares: "predictable keys ⇒ paddable footprints" (`tomerweller/pagebook docs/03-soroban-constraints.md:81`) | By hand, for one contract |
 | soroban-upgrade-safeguard | Reads wasm: which function does which storage operation, and its durability | Key is always unknown (`ShippedLabs/...@0112aaf src/storage_inference.rs:172`) |
 | storage-schema | Proposes a `contractstoragev0` section describing key shapes (`sorobase/storage-schema@8b9fe0c SPEC.md`) | Does not say which function touches which key |
 
@@ -61,7 +61,7 @@ Searches of Stellar's protocol discussions and SDK, CLI and host issues found no
 
 | System | Method | Where it gives up |
 |---|---|---|
-| **CoSplit / Scilla** ([paper](https://ilyasergey.net/assets/pdf/papers/cosplit-pldi21.pdf)) | Analyses ordinary contracts. "We only assign an informative effect to accesses when the keys used to index into the map are transition parameters" | Falls back to "unknown". One contract per transaction. Built for sharding, not to skip simulation |
+| **CoSplit / Scilla** ([paper](https://ilyasergey.net/assets/pdf/papers/cosplit-pldi21.pdf)) | Analyses ordinary contracts. "We only assign an informative effect to accesses when the keys used to index into the map are transition parameters" | Falls back to an "uninformative effect". One contract per transaction. Built for sharding, not to skip simulation |
 | **Solana, Anchor** ([docs](https://solana.com/docs/programs/anchor/pda)) | Caller lists accounts. The interface file publishes how addresses are derived from constants, arguments and other accounts | Variable-length lists; addresses seeded by account data need a network read ([docs](https://solana.com/developers/docs/tokens/extensions/transfer-hook-integration)) |
 | **Solang, Solana target only** | Collects accounts through the call graph, including called contracts (`src/codegen/targets/solana/accounts/account_collection.rs`) | Error if one function calls the same contract twice; only in external functions. Not used for Soroban |
 | **Aptos AIP-56** ([text](https://github.com/aptos-foundation/AIPs/blob/main/aips/aip-056-resource-access-control.md)) | Programmer writes `writes *(to)` | Order books and tables keyed by address "cannot be expressed naturally" |
@@ -69,22 +69,22 @@ Searches of Stellar's protocol discussions and SDK, CLI and host issues found no
 | **Ethereum** | EIP-2930 lists are optional; `eth_createAccessList` is a simulation | EIP-7928 records the list while building the block instead |
 | **Starknet** ([post](https://www.starknet.io/blog/starknet-performance-roadmap)) | None. "We do not know the transaction dependencies in advance"; run, detect clashes, re-run | |
 
-**What is different about ours** [inferred]. CoSplit accepts any program and reports "unknown" when it fails. We reject the program, so every contract that compiles has a complete plan. And we use the plan to build the transaction itself.
+**What is different about ours** [inferred]. CoSplit accepts any program and reports that it does not know when it fails. We reject the program, so every contract that compiles has a complete plan. And we use the plan to build the transaction itself.
 
 ### Where it stops working
 
 | Cause | Why | What can be done | Basis |
 |---|---|---|---|
-| **Archived entries** | The transaction must list which keys are archived (`cap-0066.md:380`). That is ledger state, not program text. We always send an empty list (`src/tx.c:100`), so the call fails with `ENTRY_ARCHIVED` (`spec/04:275`) | Read the entries first (a state read, not a simulation), or extend rent so they stay live | source |
+| **Archived entries** | The transaction must list which keys are archived (`cap-0066.md:380`). That is ledger state, not program text. Calls always send an empty list (`w_soroban_data` in `src/tx.c`), so they fail with `ENTRY_ARCHIVED` (`spec/04` section 3.5) | Restore the entries first, as `bare renew` and `pq renew` do, or extend their rent so that they stay live | source |
 | **Calling another contract** | You need its plan too, and its address. If the address is stored, you need a read. If it is upgraded, your plan is stale | Allow only callees whose plan is known; pin them by code hash. The built-in token contract is fixed, which is why the SDKs can hard-code it | CoSplit and Solang limits; rest inferred |
 | **Key or signer read from storage** | An admin, an owner, the next free id | Pass it as a parameter and compare. CoSplit suggests exactly this, and our `mint(by, ...)` does it. A stale value fails safely | source |
 | **Keys the call invents** | Counters and order books: another call may take the id first | Declare spare keys, or retry. Soro's PageBook port returns key hints from a simulated quote (`examples/pagebook/pagebook.soro:514`) | source |
 | **Lists of keys** | The number of entries varies per call | Still knowable if the list is an argument; needs a richer plan than ours | inferred |
-| **Accounts that are contracts** | `auth` on one runs its `__check_auth`, which is arbitrary code with its own entries (`core/cap-0046-11.md:374, 450`) | Needs that account's plan. We refuse any signer but the sender (`legacy/src/contract.c:92-94`) | source |
-| **Resource amounts** | The footprint is exact, but instruction counts are not. We send a flat 10,000,000 | Go's fixed numbers became too low in protocol 26 and calls failed ([PR 5921](https://github.com/stellar/go-stellar-sdk/pull/5921)). Ours can fail the same way | source |
+| **Accounts that are contracts** | `auth` on one runs its `__check_auth`, which is arbitrary code with its own entries (`core/cap-0046-11.md:374, 450`) | Needs that account's plan. We refuse any signer but the sender (`contract_call` in `legacy/src/contract.c`) | source |
+| **Resource amounts** | The footprint is exact, but instruction counts are not. We declare 1,000,000 plus 1,000 for each byte of the contract, and 20,000,000 more if the function has a loop, which is a guess (`most_work` in `legacy/src/lang.c`) | Go's fixed numbers became too low in protocol 26 and calls failed ([PR 5921](https://github.com/stellar/go-stellar-sdk/pull/5921)). Ours can fail the same way | source |
 | **Branches** | The plan lists both sides of every `if` | Accept it: unused entries cost fees that are not refunded (`spec/04`), and unused writes block parallel execution | source, inferred |
 
-**The 7 days**: a new persistent entry lives at least 120,960 ledgers (`spec/04:378`), about 7 days at 5 seconds each, and our contracts never renew one. That is testnet's setting; mainnet's is 2,073,600, about 120 days (`spec/04` section 2.4). This includes the contract's own code and instance (`README.md:74`). It is the first thing a real user would hit.
+**The 7 days**: a new persistent entry lives at least 120,960 ledgers, about 7 days at 5 seconds each, and our contracts never renew one. That is testnet's setting; mainnet's is 2,073,600, about 120 days (`spec/04` section 2.4). This includes the contract's own code and instance. It is the first thing a real user would hit.
 
 **Rejected today but knowable** [inferred]: keys built from parameters alone, such as `allowance[from, spender]` or `balance[n / 2048]`. The client can compute these. Anchor's published seeds are the model. This would add allowances without losing the guarantee.
 
@@ -94,7 +94,7 @@ Searches of Stellar's protocol discussions and SDK, CLI and host issues found no
 
 ### Soro (`reference/sorolang`, 1d7b383)
 
-Local clone. Upstream had moved 3 commits further when checked. No license, no release, one author.
+Local clone. On 2026-12-24 upstream was at e929a3b, 24 commits further, and still changing daily. **MIT license since 2026-12-23**, which 1d7b383 does not have yet. No release, one author.
 
 **Checked by the compiler [code]**
 - *Effects*: reads, writes, deletes, rent changes, events and auth are collected per function and through calls (`src/ir.rs:278-325`; reads in `src/ir/expressions.rs:299, 465`). Recursion is refused (`src/ir.rs:540`). A `view` function that does anything but read or fail is refused (`src/ir.rs:591`).
@@ -113,12 +113,12 @@ Local clone. Upstream had moved 3 commits further when checked. No license, no r
 - *Tests*: written in the language and run on the real host; property tests, fuzzing, hostile contracts, mutation, and comparison against a reference wasm.
 - *Dependencies*: 232 packages in `Cargo.lock` (`grep -c '^\[\[package\]\]'`), 8 direct and 3 for tests. My walk of the lockfile reaches 210 from the non-test ones, an upper bound.
 - *Size*: 35,650 lines in `src` (`wc -l`). Core compiler, my selection, leaving out Certora, audit, guarantees and the test runner: 14,167, or 13,356 without blank and `//` lines. Some inline tests are still in that count.
-- *Limits it states*: not audited; imports are local files only; nested argument checks are partial. Open PR 304 is titled "Fix Soro-specific security audit findings".
+- *Limits it states*: not audited; imports are local files only; nested argument checks are partial. PR 304, "Fix Soro-specific security audit findings", was merged on 2026-12-23, after this commit.
 - *Its own figures [claim]*: against Rust, median 27.8% smaller wasm and 26.1% fewer instructions (`README.md`, `conformance/README.md`). The independent comparison found it smaller too, but slower on a compute-heavy loop: 3,638,664 against 1,374,952 for tuned Rust [1]. It has no loop statement.
 
 ### Rust soroban-sdk (`stellar/rs-soroban-sdk@47c3174`)
 The official SDK and the baseline. The 117 reachable packages are an upper bound that includes the native test host. No footprint feature.
-- *Variants*: soroban-kit (2024) adds macros on top. The "tweaked" SDK (2023) is an old fork. soroban-flux adds compile-time number constraints and calls itself a feasibility spike.
+- *Variants*: soroban-kit (since December 2023) adds macros on top. The "tweaked" SDK (2023) is an old fork. soroban-flux adds compile-time number constraints and calls itself a feasibility spike.
 - *Minimal SDKs*: I found none. **Slender is a lending protocol** (`eq-lab/slender`), not an SDK. Contracts depending on `soroban-env-guest` directly exist (Certora's prover tests), but the one I opened uses the full SDK as well.
 
 ### Blood (`anomalyco/blood@5b03d46`)
@@ -141,24 +141,25 @@ The closest in spirit to ours: a small language straight to wasm with no LLVM, 6
 - *WAT*: `FredericRezeau/tiny-soroban` is a 65-byte contract with mainnet transactions listed.
 
 ### New languages that go through Rust or Lean
-- *Kyne* (`kyne-legacy/lang/kyne@cee9df4`), 14,417 lines: only Counter and Token work end to end.
+- *Kyne* (`kyne-lang/kyne@cee9df4`), 14,417 lines: only Counter and Token work end to end.
 - *Tama* (`codegeni3/tama@5f7b40c`), 679 lines.
-- *Helium Airship* (`0xStruct/helium-airship@130fa30`), 7,454 lines of Lean: has proofs of its math; targets four chains.
+- *Helium Airship* (`0xStruct/helium-airship@130fa30`), 7,454 lines of Lean: has proofs of its math; targets four chains. Writes the interface description itself (`Soroban.lean:288`).
 - *Quasar* writes calls, not contracts.
 
 ### Not found
 No Go, Move, Vyper, Cairo or plain JavaScript/TypeScript compiler for Soroban. AssemblyScript is the only TypeScript-like one.
 
 ### What is on mainnet
-From `stellar-experimental/contract-wasms@97d3698`: 6,551 files, 6,502 with Rust SDK markers, 7 AssemblyScript (all look like examples), 41 with no markers. 23 of those 41 have Rust-looking names. Kyne and Tama output would count as Rust.
+From `stellar-experimental/contract-wasms@97d3698`, which grows every day: 6,550 files, 6,502 with Rust SDK markers, 7 AssemblyScript (all look like examples), 41 with no markers. 23 of those 41 have Rust-looking names. Kyne and Tama output would count as Rust.
 
 ## What I could not verify
 
-- **I built and ran none of these**, and did not run our own tests. Sizes and costs are other people's.
+- **None of these was built or run for this survey.** Sizes and costs are other people's. `spec/10` has measurements of Soro and Rust.
 - **"First on Stellar"** rests on GitHub and web search. Several GitHub code searches returned nothing at all, which may mean a weak index. Private work would not show up.
 - Whether Solang's slot limit and interface-call crash are fixed in the commit I read.
 - Argument checks in PySoroban beyond 64-bit integers, and all safety checks in Helium.
 - Dependency counts for Blood and Helium. The AssemblyScript SDK has no lockfile, so only direct ones are given.
-- Soro's test, fuzzing and prover features work as described: I read the code and docs only.
-- Soro after 1d7b383, and what PR 304 fixes.
+- Whether Soro's test, fuzzing and prover features work as described: only the code and docs were read.
+- What changed in Soro after 1d7b383, except the license and PR 304.
+- PySoroban's `Map` of 726 B: not found again in its README or docs on 2026-12-24.
 - When, or whether, full state archival with proofs will ship.

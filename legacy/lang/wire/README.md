@@ -1,25 +1,25 @@
-# Every contract we have, and what is peculiar about it
+# Every contract written in Wire, and what is peculiar about it
 
-All of them are compiled by `./build.sh`, by both compilers with the same result, and tested. Sizes are bytes of wasm.
+None of them is built, tested or used by a client here any more. The two compilers agreed on every byte of each, and `legacy/tests/` attacked them in the test host, except where it says otherwise. Sizes are bytes of wasm.
 
 ## Wallets
 
-Take `pq`. For money that stays for years take `hash`, which does not depend on ML-DSA.
+**For real use take the wallet in [`pq/`](../../../pq)**, 209 bytes, which can have several keys. `hash` is the one to come back to if ML-DSA is broken.
 
 | | Size | Sends | Deposits, swaps | Peculiar |
 |---|---|---|---|---|
-| [`pq`](pq.wire) | **207** | any asset | yes | The default. **Safe from quantum computers** as long as ML-DSA-65 is: that is the only signature it wants. Its first instance creates all the others, so it needs no `maker`. Stores nothing. One payment costs 22,185 stroops |
+| [`pq`](pq.wire) | **207** | any asset | yes | What the wallet in `pq/` comes from, with a single key that can never change. **Safe from quantum computers** as long as ML-DSA-65 is: that is the only signature it wants. Its first instance creates all the others, so it needs no `maker`. Stores nothing. One payment costs 22,185 stroops |
 | [`hash`](hash.wire) | 1,025 | any asset | yes | **Safe from quantum computers.** Checks an SLH-DSA signature itself, with nothing but SHA-256. Stores nothing. One payment costs 36,769 stroops and takes a second to sign |
 | [`setup`](setup.wire) | 112 | | | Stores one address and turns into the contract you name. Creates `vault`, and the legacy `small` |
 | [`maker`](maker.wire) | 99 | | | Creates `hash` wallets, for anybody, and can create nothing else. So their addresses stand for their code too, and money can arrive before they exist. It is on testnet |
 
-Which one is safe against what, and why they are this small: [spec/12](../../spec/12-smallest-contracts.md). Quantum computers: [spec/14](../../spec/14-quantum.md).
+Which one is safe against what, and why they are this small: [spec/12](../../../spec/12-smallest-contracts.md). Quantum computers: [spec/14](../../../spec/14-quantum.md).
 
 Any other contract is as safe from quantum computers as its owner. An ordinary account as the owner is not, but `pq` and `hash` can own a `pool`, for example.
 
 ## Legacy
 
-In [`legacy/`](legacy), kept for the history and for wallets that exist. **Do not create new ones.** All but `lattice` and `lattice-only` obey an ordinary account, so whoever breaks its Ed25519 key has the money. They are still built, and all but the two lattice ones are still attacked in the test host. Those two only have to compile to the bytes that were tested. `bare` does not know any of them: to use one that exists, take version `8cac4b0`. `pq` does what they do. `once` is not safe even with a safe owner: the money is there before the contract is, and until then only the key of an ordinary account protects it.
+In [`legacy/`](legacy), for wallets that exist. **Do not create new ones.** All but `lattice` and `lattice-only` obey an ordinary account, so whoever breaks its Ed25519 key has the money. No client here can pay from them. `once` is not safe even with a safe owner: the money is there before the contract is, and until then only the key of an ordinary account protects it.
 
 | | Size | Sends | Deposits, swaps | Peculiar |
 |---|---|---|---|---|
@@ -30,7 +30,7 @@ In [`legacy/`](legacy), kept for the history and for wallets that exist. **Do no
 | [`purse`](legacy/purse.wire) | 122 | any asset, through an allowance | no | Anybody can call it. All they can do is cancel the allowance or send the money to its owner. Never approve the purse itself as a spender |
 | [`once`](legacy/once.wire) | **78** | one payment | no | The smallest. Has no code at all: creating it is the payment. What is left in it is lost |
 | [`lattice`](legacy/lattice.wire) | 230 | any asset | yes | **Safe from quantum computers** as far as anybody knows. No longer recommended, because it still needs Ed25519. Wants two signatures, ML-DSA-65 and Ed25519, so one of them may turn out to be weak. Stores nothing. One payment costs 22,611 stroops |
-| [`lattice-only`](legacy/lattice-only.wire) | **193** | any asset | yes | ML-DSA-65 alone, so Ed25519 is not why: it needs `maker`, which `pq` does not. Together they are 292 bytes to its 207. `bare` does not sign for it |
+| [`lattice-only`](legacy/lattice-only.wire) | **193** | any asset | yes | ML-DSA-65 alone, so Ed25519 is not why: it needs `maker`, which `pq` does not. Together they are 292 bytes to its 207 |
 
 ## Contracts that work with others
 
@@ -41,7 +41,7 @@ In [`legacy/`](legacy), kept for the history and for wallets that exist. **Do no
 | [`pool`](examples/pool.wire) | 336 | Swaps. **While one side is empty, the other is free for anybody**, so fund and empty both sides in one `batch`. Its owner cannot be a `wallet` |
 | [`batch`](examples/batch.wire) | 138 | Several calls, all or none. Everyone agrees to their own calls, not to the list. Money sent to it belongs to anybody |
 
-What was tried, and the transactions on testnet: [spec/13](../../spec/13-contracts-calling-contracts.md).
+What was tried, and the transactions on testnet: [spec/13](../../../spec/13-contracts-calling-contracts.md).
 
 ## Variants
 
@@ -54,7 +54,7 @@ The same contracts with something traded for something else.
 | [`coin-installed`](variants/coin-installed.wire) | **193** | `coin` 209 | No constructor. Needs [`setup-any`](variants/setup-any.wire), 120, to create it |
 | [`pool-installed`](variants/pool-installed.wire) | **289** | `pool` 336 | No constructor. Needs [`setup-pool`](variants/setup-pool.wire), 132, to create it |
 | [`batch-signed`](variants/batch-signed.wire) | 163 | `batch` 138 | One person signs the whole list. Whoever sends it for them can leave nothing out |
-| [`hash-small`](variants/hash-small.wire) | **983** | `hash` 1,025 | The smallest that needs nothing but SHA-256. About 600 stroops more per payment. `bare` does not sign for it |
+| [`hash-small`](variants/hash-small.wire) | **983** | `hash` 1,025 | The smallest that needs nothing but SHA-256. About 1,000 stroops more per payment |
 | [`bank`](variants/bank.wire) | 396 | `coin` and `vault` 488 | Both in one. Deposits can be passed on like a token. Every call costs more |
 
 ## Issued assets
@@ -70,8 +70,8 @@ XLM is not special to any of these: the asset is an argument. On testnet with an
 | Strangers try both | [wallet](https://stellar.expert/explorer/testnet/tx/1664bf5870fb52e5b1419199df58c4bc4b57a168877251dc212238befddfdf6c), [small](https://stellar.expert/explorer/testnet/tx/17315d6861c2438bb3a680cdd08eed002d940cf0d2eee3dcc8bb08b8e26c1e76) | refused |
 
 - **Contracts need no trustline.** They can receive any asset at once. An ordinary account still needs one, or the payment fails.
-- **Nothing arrives by an ordinary payment.** Those only go to accounts. Whoever pays a contract has to call the asset's `transfer`, as `bare pay` does. Not every wallet or exchange can.
+- **Nothing arrives by an ordinary payment.** Those only go to accounts. Whoever pays a contract has to call the asset's `transfer`, as `pq` does with XLM. Not every wallet or exchange can.
 - **The issuer keeps the powers they have over anybody.** If the asset allows it, they can freeze what a wallet holds or take it back. Nobody can do that with XLM.
 - **An asset has to be put on the ledger as a contract once**, by anybody. The common ones are.
-- **Balances keep themselves alive** for 30 days after each use. The wallet's own code does not, so `bare renew` is still needed. For a balance nobody touches: `bare renew KEYFILE DAYS ASSET-CONTRACT - '+data:[sym:Balance,WALLET]'`.
-- **`bare pay` only sends XLM.** For another asset use `bare invoke`. That reaches contracts, but not yet ordinary accounts, because `bare` cannot name a trustline. When a contract gets an asset for the first time, the call also has to name the issuer: `+balance:G-ISSUER`. The payments to and from an ordinary account above were sent with Stellar's own command line tool.
+- **Balances keep themselves alive** for 30 days after each use. The wallet's own code does not, and neither does a balance nobody touches. Somebody has to extend them.
+- **No client here sends anything but XLM.** A call that pays an ordinary account in another asset has to list that account's trustline among what it touches. When a contract gets an asset for the first time, the call also has to list the issuer. The payments to and from an ordinary account above were sent with Stellar's own command line tool.

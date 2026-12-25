@@ -1,8 +1,6 @@
 # Legacy
 
-What was here before each contract got its own folder and client. Nothing uses it, nothing tests it, and it is not built any more. It is kept to be read.
-
-The versions that built it are from before this repository was published, and are not in its history. Short commit IDs of this project in `spec/` and here, like `15cac54`, are from that time too. Contracts that are on testnet stay there.
+One client for everything, two languages, and the contracts written in them. Nothing uses it, nothing tests it, and it cannot be built any more: it needs an older `src/` that this repository does not have. It is kept to be read. Contracts that are on testnet stay there.
 
 | | |
 |---|---|

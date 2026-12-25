@@ -1,4 +1,4 @@
-# A token that checks everything: the receiver, and also what its creator says there is. By Astra. 14 bytes more than
+# A token that checks everything: the receiver, and also what its creator says there is. 14 bytes more than
 # examples/coin.wire. Creation and both halves of a transfer are the same function.
 #
 # All its checks are one multiplication: for an address and a proper amount it gives the number of the place to store in, for

@@ -1,6 +1,6 @@
 # The smallest contracts that pay XLM
 
-**Legacy, since 2026-12-23.** The wallets on this page obey an ordinary account, whose Ed25519 key a quantum computer could break. Their source is in [`legacy/lang/wire/legacy`](../legacy/lang/wire/legacy). For new wallets take `pq`, in [spec/14](14-quantum.md). `bare` does not know these any more. Version `8cac4b0` was the last that did, and what this page says about `bare` is about that one. What is said here about size and safety still holds.
+**Legacy.** The wallets on this page obey an ordinary account, whose Ed25519 key a quantum computer could break. Their source is in [`legacy/lang/wire/legacy`](../legacy/lang/wire/legacy). For new wallets take `pq`, in [spec/17](17-pq.md). No client here can pay from these any more. What this page says about size and safety still holds. `bare` is the old client, in `legacy/`.
 
 Checked in the protocol 30 host (`legacy/tests/wire.py`) and live on testnet, 2026-12-23. Sources: `legacy/lang/wire/`.
 
@@ -44,7 +44,7 @@ There is no function and no code: the module imports `call` and exports it again
 
 Exporting `call` under an empty name instead gives 65 bytes and a contract that anyone can empty.
 
-No smaller one was found, by us or by a second model asked to beat it. The argument that none exists: only `call` and `try_call` can move a contract's XLM, both need this type and this import, and only two names are protected from strangers, `__constructor` and `__check_auth`. The second is longer in total, because no host function fits it. This is an argument from the list of 202 host functions, not a machine-checked proof.
+No smaller one was found. The argument that none exists: only `call` and `try_call` can move a contract's XLM, both need this type and this import, and only two names are protected from strangers, `__constructor` and `__check_auth`. The second is longer in total, because no host function fits it. This is an argument from the list of 202 host functions, not a machine-checked proof.
 
 ### 78 bytes, many payments, with a deadline
 
@@ -62,7 +62,7 @@ The caller says who the creator is. The host checks that this person agreed. The
 
 This saves a constructor, a storage write and a storage read, and 88 bytes of rent for as long as the contract lives. It costs 156 bytes more in every payment's transaction. On testnet: 18,891 stroops less to create, 295 more per payment.
 
-It also means the wallet's address follows from the key. `bare pay KEYFILE TO STROOPS wallet` needs no contract address.
+It also means the wallet's address follows from the key, so nobody has to write it down.
 
 ## Why 109
 
@@ -84,19 +84,19 @@ Storing the owner takes 22 bytes more: another import and another export. That i
 
 The owner's permission names the token, the function and all its arguments. It does not cover the number and the expiry in the wallet's own permission, which anyone may choose. It does not need to: the owner's permission can only be used once.
 
-Five models were asked to beat 134 bytes. Four found `account`, each on its own, and none found a smaller one without a second contract or a deadline. One named 109 as possible, but with an installer that strangers could hijack. The fifth was stopped by its provider's filter. By counting, a wallet must read who owns it and ask them, and the shortest way to do both in a function the host will call is these 109 bytes. That is an argument, not a proof.
+No smaller one was found without a second contract or a deadline. The installer is the dangerous part: if storing the owner and replacing the code were two steps, a stranger could come in between. By counting, a wallet must read who owns it and ask them, and the shortest way to do both in a function the host will call is these 109 bytes. That is an argument, not a proof.
 
 ## What was tried against them
 
 110 calls in `legacy/tests/wire.py`, among them: a stranger paying themselves, naming the real owner, naming themselves, repeating the owner's call, taking the XLM directly, running the constructor again, approving themselves, calling the contract back from inside, another salt, another token, negative amounts, other functions of the asset contract. Three of them live: ledger 6404904 (`owned`), 6404969 (`wallet`) and 6406051 (`small`), all refused.
 
-**Permissions signed separately.** An owner can sign a permission and let someone else send it. With `small`, `account` and `wallet`, that person can use it once, unchanged. Another receiver, amount, function or token is refused, and so is a second use. This was run in the host with real signatures. `bare` cannot make such permissions yet: it always sends as the owner.
+**Permissions signed separately.** An owner can sign a permission and let someone else send it. With `small`, `account` and `wallet`, that person can use it once, unchanged. Another receiver, amount, function or token is refused, and so is a second use. This was run in the host with real signatures. `bare` never made such permissions: it always sent as the owner.
 
-**`owned` and detached signatures.** The owner agrees to the arguments of the transfer, not to the function's name. In a transaction the owner sends themselves, as `bare` does, the whole transaction is signed and this does not matter. If the owner signs separately and someone else sends it, that person could put another function's name in. The asset contract has one other function with these arguments, `burn_from`, and it refuses XLM. For other tokens, use `wallet`.
+**`owned` and detached signatures.** The owner agrees to the arguments of the transfer, not to the function's name. In a transaction the owner sends themselves, as `bare` did, the whole transaction is signed and this does not matter. If the owner signs separately and someone else sends it, that person could put another function's name in. The asset contract has one other function with these arguments, `burn_from`, and it refuses XLM. For other tokens, use `wallet`.
 
 **`purse`.** Anyone can call it. All it can say is "from me, to my creator". A stranger can therefore set the allowance to zero or move the XLM to the creator's account. And if the creator ever approves the purse itself as a spender of their own XLM, a stranger can use that. Never do that.
 
-**What none of them protect against:** a stolen key. A contract whose rent runs out is archived, not lost, and `bare renew` brings it back. Using it does not extend its rent.
+**What none of them protect against:** a stolen key. A contract whose rent runs out is archived, not lost, and any tool that can restore entries brings it back. Using it does not extend its rent.
 
 ## Live on testnet
 

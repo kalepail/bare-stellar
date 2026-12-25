@@ -1,17 +1,13 @@
 # Wire
 
-A language in which every byte of the contract is visible in the source. It has no types and no runtime, no memory unless you ask for it, and it adds nothing you did not write. It compiles itself: `lang/wire/wire.wire` is its compiler, 140 lines, and is itself a contract.
+A language in which every byte of the contract is visible in the source. It has no types and no runtime, no memory unless you ask for it, and it adds nothing you did not write. It compiles itself: [`wire.wire`](wire/wire.wire) is its compiler, 142 lines, and is itself a contract. Legacy: the other compiler, `barec`, is not built any more.
 
 ```
 use call d _ 3
 pub __constructor = call
 ```
 
-That is a whole contract, and 78 bytes. It pays XLM once. See [spec/12](../spec/12-smallest-contracts.md) for how, and for the others in `lang/wire/`.
-
-```
-build/barec lang/wire/pq.wire pq.wasm
-```
+That is a whole contract, and 78 bytes. It pays XLM once. See [spec/12](../../spec/12-smallest-contracts.md) for how, and [the list](wire/README.md) for the others.
 
 ## Reference
 
@@ -43,7 +39,7 @@ A body is one expression, or several with `;` between them, of which the last is
 
 What each piece costs: using a parameter or calling something 2 bytes, `;` 1, a host function 6, a function 4, exporting 3 and its name, `mem` 9 and its name, and the first function with a given number of parameters 4 plus one for each.
 
-`lang/wire/examples/` has a token, a vault, a pool and a batch, with the reasoning behind each trick written next to it. Three that save the most:
+[`wire/examples/`](wire/examples) has a token, a vault, a pool and a batch, with the reasoning behind each trick written next to it. Three that save the most:
 
 - Stellar's numbers are words with their type in the lowest 8 bits. Adding 1 turns an amount (11) into a 256-bit number (12), and the host's arithmetic for those refuses every other type, every overflow and everything below zero.
 - A host function that returns nothing returns a 2. That can be the next argument.
@@ -68,18 +64,14 @@ A call can only touch what you list by hand when you send it (`bare invoke`), be
 
 `wire.wire` compiles to 3,222 bytes. Given its own source, that contract returns the same 3,222 bytes. It takes 128 million instructions, of the 400 million a transaction may use.
 
-It runs on testnet as [`CBHVVZ347CUTKQ6HMDYJNQJHCBCHOUGGWGFU5KUTP5N53OICGRIFTOV6`](https://stellar.expert/explorer/testnet/contract/CBHVVZ347CUTKQ6HMDYJNQJHCBCHOUGGWGFU5KUTP5N53OICGRIFTOV6). In ledger 6408393 it [compiled itself](https://stellar.expert/explorer/testnet/tx/c819ac090f961d4510ee243296ee2a0492b5f02030fd8273e880c0d5a4c3cafa) there, for 71,434 stroops, and in ledger 6408837 the largest contract here after itself, the [`hash` wallet](https://stellar.expert/explorer/testnet/tx/b7a34ab8626d3702b551fa98add5e6f2f12aaffabbe44e9b53a44d69ad8be5f4), for 40,514. The archive proves what it returned:
+It runs on testnet as [`CBHVVZ347CUTKQ6HMDYJNQJHCBCHOUGGWGFU5KUTP5N53OICGRIFTOV6`](https://stellar.expert/explorer/testnet/contract/CBHVVZ347CUTKQ6HMDYJNQJHCBCHOUGGWGFU5KUTP5N53OICGRIFTOV6). In ledger 6408393 it [compiled itself](https://stellar.expert/explorer/testnet/tx/c819ac090f961d4510ee243296ee2a0492b5f02030fd8273e880c0d5a4c3cafa) there, for 71,434 stroops, and in ledger 6408837 the largest contract here after itself, the [`hash` wallet](https://stellar.expert/explorer/testnet/tx/b7a34ab8626d3702b551fa98add5e6f2f12aaffabbe44e9b53a44d69ad8be5f4), for 40,514. The ledger's results have the hash of what it returned.
 
-```
-build/bare result 6408393 ffe0c68f8aeb4e3041bd64fadce4baae39e42d894d68d654ad9acd1634eee996 c819ac090f961d4510ee243296ee2a0492b5f02030fd8273e880c0d5a4c3cafa file:build/wire.wasm
-```
+There are two compilers because each is good at something. `legacy/src/wire.c` explains mistakes with a line number, and was needed once, to compile the other. `wire.wire` needs nothing but Stellar, and just stops at a mistake. It misses some that `wire.c` refuses, and then what it returns can be wrong. `legacy/tests/wire.py` compares them on every contract here and on random programs.
 
-There are two compilers because each is good at something. `src/wire.c` explains mistakes with a line number, and was needed once, to compile the other. `wire.wire` needs nothing but Stellar, and just stops at a mistake. It misses some that `wire.c` refuses, and then what it returns can be wrong, so compile with `barec` first. `tests/wire.py` compares them on every contract here and on random programs.
+## From source to contract in one call: not worth it
 
-## Tried and dropped: from source to contract in one call
+A 171-byte contract can take source, have the compiler on the ledger compile it, upload the result and create the contract, at an address that stands for the source. It worked on testnet: [6409101](https://stellar.expert/explorer/testnet/tx/f4e47b5df35948a7b6048dbe649c6c3a32b464129c7e6f072a24f4481a12b27e). It does nothing for a wallet, and is not kept here:
 
-A 171-byte contract took source, had the compiler on the ledger compile it, uploaded the result and created the contract, at an address that stood for the source. It worked on testnet: [6409101](https://stellar.expert/explorer/testnet/tx/f4e47b5df35948a7b6048dbe649c6c3a32b464129c7e6f072a24f4481a12b27e). It is gone because it did nothing for a wallet:
-
-- **It saved nothing.** 665,981 stroops for a new contract, and 665,782 for uploading and creating it directly.
-- **It could not create `hash` or `lattice`.** Their salt has to be the key, and its salt was the hash of the source.
-- **It trusted more.** The address stood for whatever the compiler on the ledger makes of the source, and that one accepts mistakes that `barec` refuses: with a name defined twice, it takes the second. [`maker`](wire/maker.wire) makes an address stand for the code itself, in 99 bytes and without a compiler.
+- **It saves nothing.** 665,981 stroops for a new contract, and 665,782 for uploading and creating it directly.
+- **It cannot create `hash` or `lattice`.** Their salt has to be the key, and its salt is the hash of the source.
+- **It trusts more.** The address stands for whatever the compiler on the ledger makes of the source, and that one accepts mistakes that `barec` refuses: with a name defined twice, it takes the second. [`maker`](wire/maker.wire) makes an address stand for the code itself, in 99 bytes and without a compiler.

@@ -163,7 +163,7 @@ ENTRY {
         if (span == 8) sent_twice += done > 1; else late_twice += done > 1;
     }
     print_u64(worlds); print(" worlds, "); print_u64(repeats); print(" repeats, "); print_u64(stale); print(" with an old view, "); print_u64(recognized); print(" recognized, "); print_u64(applied); print(" applied\n");
-    print("applied twice when repeated within 8 ledgers: "); print_u64(sent_twice); print("\napplied twice when repeated much later: "); print_u64(late_twice); print(" (possible, which is what seq=N is for)\n");
+    print("applied twice when repeated within 8 ledgers: "); print_u64(sent_twice); print("\napplied twice when repeated much later: "); print_u64(late_twice); print(" (possible: by then it is a new payment)\n");
     print(sent_twice || !late_twice ? "FAILED\n" : "all passed\n");
     return sent_twice || !late_twice;
 }

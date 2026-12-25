@@ -1,4 +1,4 @@
-# A token and a vault in one, by Fable. Created with (owner, supply, true) it is a token. Created through setup.wire with a token
+# A token and a vault in one. Created with (owner, supply, true) it is a token. Created through setup.wire with a token
 # it is a vault, and then `transfer` moves deposits from one person to another: a deposit is a token itself.
 # It is 92 bytes less than the two apart, but every call costs more, because all of the code is loaded.
 use call d _ 3

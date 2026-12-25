@@ -1,17 +1,17 @@
 # Contracts that call each other
 
-**Legacy, since 2026-12-24.** These contracts, and the client `bare` that called them, are only kept as source in [`legacy/`](../legacy/). What is used today is in [spec/17](17-pq.md).
+**Legacy.** These contracts, and the client `bare` that called them, are only kept as source in [`legacy/`](../legacy/). What is used today is in [spec/17](17-pq.md).
 
 Deposits, swaps and several calls at once, with every wallet and with other contracts. Sources: `legacy/lang/wire/examples/`. Checked in the protocol 30 host (`legacy/tests/examples.py`), on real stellar-core on a private network (`legacy/tests/archival.py`), and live on testnet, 2026-12-23.
 
 ## The contracts
 
-| | Wasm | First version | Billed for rent | What it does |
-|---|---|---|---|---|
-| `coin` | **209** | 228 | 27,167 | A token with a fixed supply |
-| `vault` | **279** | 331 | 31,960 | People put one token in, and take out what they put in |
-| `pool` | **336** | 395 | 34,690 | Swaps between two tokens, at a price that follows from what it holds |
-| `batch` | **138** | 185 | 24,087 | Several calls in one transaction. All happen or none |
+| | Wasm | Billed for rent | What it does |
+|---|---|---|---|
+| `coin` | **209** | 27,167 | A token with a fixed supply |
+| `vault` | **279** | 31,960 | People put one token in, and take out what they put in |
+| `pool` | **336** | 34,690 | Swaps between two tokens, at a price that follows from what it holds |
+| `batch` | **138** | 24,087 | Several calls in one transaction. All happen or none |
 
 The network bills a contract's code for the memory it takes once it is loaded, not for its bytes. So 24,000 to 35,000 bytes are paid for whatever the size of these files, and a byte of code saved counts little. What a call reads and writes counts more, and none of these stores anything it could work out.
 
@@ -53,9 +53,9 @@ There are three ways for a contract to agree to a payment, and they explain the 
 - The variants in `legacy/lang/wire/variants/`, in the same way.
 - 21 versions broken on purpose. All are noticed.
 
-`legacy/tests/archival.py` does the same deposits, swaps and batches through `bare` and real consensus, with a thief who is refused. `legacy/tests/wire.py` compiles all four with both compilers, which agree on every byte.
+Two things a test like this has to do, or it misses real mistakes: look at `balance` too, also for a stranger, and grant only what was asked. One that grants whatever is asked cannot see a contract that asks for too little.
 
-Five models reviewed the first versions. Four wrote smaller ones, and most of what is here is from the smallest set. They found that the first vault failed when asked about a stranger's balance, that the test never looked at `balance`, and that it granted whatever was asked, so it could not see a contract that asks for too little. All three are fixed.
+`legacy/tests/archival.py` does the same deposits, swaps and batches through `bare` and real consensus, with a thief who is refused. `legacy/tests/wire.py` compiles all four with both compilers, which agree on every byte.
 
 ## Live on testnet
 

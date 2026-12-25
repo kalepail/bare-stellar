@@ -2,7 +2,7 @@
 
 For contracts with state, balances and arithmetic. For the smallest possible ones there is [Wire](WIRE.md).
 
-One pass from source to Soroban wasm, in 641 lines. `counter.cable` becomes 187 bytes and `token.cable` 753.
+One pass from source to Soroban wasm, in 641 lines (`legacy/src/lang.c`). `counter.cable` becomes 187 bytes and `token.cable` 753. Legacy: its compiler, `barec`, is not built any more.
 
 ```
 state count: u32
@@ -24,11 +24,11 @@ A Stellar transaction must list every ledger entry it will touch before it runs.
 So `balance[from]` is allowed and `balance[from + 1]` is not. In exchange, a call needs no server and no guess. `barec` prints the plan it derives:
 
 ```
-$ build/barec lang/examples/token.cable token.wasm
+$ barec examples/token.cable token.wasm
 fn transfer instance=read write=2[0] write=2[1] auth=0 cpu=1753000
 ```
 
-`transfer` writes state 2 (`balance`) at parameters 0 and 1, needs parameter 0 to authorize it, and will be allowed 1,753,000 instructions. `tests/lang.py` checks that the real host never touches anything outside the plan.
+`transfer` writes state 2 (`balance`) at parameters 0 and 1, needs parameter 0 to authorize it, and will be allowed 1,753,000 instructions. `legacy/tests/lang.py` checks that the real host never touches anything outside the plan.
 
 ## Reference
 
@@ -61,6 +61,6 @@ fn mint(by: address, to: address, n: amount) {
 
 Leave out the second line and anyone can mint. The compiler cannot tell that it is missing. It does mark functions that write without asking for any authorization: `barec` prints `anyone-can-write`. For a counter that is fine. For a balance it is not.
 
-## Not there yet
+## What it cannot do
 
-Calling other contracts, extending rent, larger numbers, text and lists. The compiled module carries no interface description, so other tools cannot list its functions.
+Call other contracts, extend rent, use larger numbers, text or lists. The compiled module carries no interface description, so other tools cannot list its functions.
