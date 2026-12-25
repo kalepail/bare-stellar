@@ -180,6 +180,8 @@ const works = 'succeeded, fee 5 stroops\n', before = `the same was already ${sai
   const wrong = G.replace('Q', 'R'), M = `M${'A'.repeat(68)}`, key = 'SACQLR34F634EPEVCDRMFQ7QLW6USJXIBV2VV6JNG3Q5LA66ILUPSXRZ';
   check('a wrong address is noticed when it is pasted, but not while one is typed', /isn’t a complete address/.test(typed(wrong)[0]) && /M… addresses/.test(typed(M)[0]) && /secret key/.test(typed(key)[0]) && !typed(G.slice(0, 55))[0] && !typed(` ${G}\n`)[0]);
   check('and the button names only somebody who can be paid', typed(G)[1] === 'Send 5 XLM to GAIH…ZNSR' && [wrong, M, key, '', G.slice(0, 55)].every(to => typed(to)[1] === 'Send 5 XLM'));
+  const note = async (token, to) => { w = rich(); w.tokens[0].id = `USD:${G}`; w.tokens.push({ ...w.tokens[0], id: USD }); f = form(w); await f.pay(token, '5'); f.$('to').value = to; f.$('to').oninput(); return /only gets USD if/.test(f.$('to-note').textContent); };
+  check('it is said before sending that an account has to have added an asset, and only then', await note(USD, G) && !await note(USD, C) && !await note(USD, wrong) && !await note('own', G) && !await note('', G) && !await note(`USD:${G}`, G));
   w = rich(); w.tokens[1].read.amount = '-5'; f = form(w); await f.pay('own', '7'); await f.submit();
   check('and nothing is sent from less than nothing', !f.sent.length);
   // The wallet's own token. Making it fails if there is one already, and then there is nothing to say about it. Making more fails if there is none

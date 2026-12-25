@@ -259,6 +259,9 @@ function label() {
   const t = chosen(), n = unitsOf($('amount').value, t.digits), to = $('to').value.replace(/\s/g, ''), kind = kindOf(to);
   $('go').textContent = sending || (n ? `Send ${sum(n, t).replace(' ', '\u00a0')}${kind && kind !== 'S' ? ` to ${short(to)}` : ''}` : 'Send');
   $('go').disabled = !!sending;
+  const asked = kind === 'G' && t.id?.includes(':') && !t.id.endsWith(to); // an account has to ask for an asset first, but not for the one it issues
+  $('to-note').textContent = asked ? `This address only gets ${t.name} if its owner has added ${t.name} there before.` : 'It starts with G or C.';
+  $('to-note').className = asked ? 'asked' : '';
 }
 $('send').onsubmit = async e => {
   e.preventDefault();

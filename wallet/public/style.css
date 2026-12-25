@@ -93,14 +93,15 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px
 #send form { padding-top: 20px; }
 #which, #which + label { display: block; margin-top: 20px; }
 .also { font-size: 18px; line-height: 24px; font-weight: 700; margin-bottom: 4px; }
+.asked { color: var(--ink); font-weight: 600; }
 #nothing { margin-top: 12px; }
 #items { margin-top: 8px; }
 #more { text-align: left; padding-left: 0; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
 #tokens { display: grid; gap: 28px; }
 #tokens h2, #tokens ol:not(:empty) { margin-bottom: 12px; }
 #items li, #token-list li { padding: 14px 0; border-bottom: 1px solid var(--faint); }
-.what { display: flex; justify-content: space-between; gap: 16px; font-size: 18px; line-height: 24px; font-weight: 600; }
-.what span { font-weight: 700; white-space: nowrap; }
+.what { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 16px; font-size: 18px; line-height: 24px; font-weight: 600; }
+.what span { font-weight: 700; white-space: nowrap; margin-left: auto; }
 .what a { min-width: 0; overflow-wrap: anywhere; }
 .what a:not([href]) { text-decoration: none; }
 .what a { text-decoration-color: #9a9a9a; }
