@@ -21,9 +21,8 @@
   <meta name="theme-color" content="#17130E" />
   <link rel="icon" href="./icon.png" />
   <link rel="apple-touch-icon" href="./icon.png" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Dela+Gothic+One&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="preload" href="./display.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="./body.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
@@ -69,7 +68,7 @@
             <blockquote cite="https://x.com/tomerweller/status/1738312351345254746">
               <p>“Your next challenge is demonstrate a <span class="nb">tweet-sized</span> token implementation that passes @NewbieBrian's token fuzzer. Godspeed&nbsp;:)”</p>
             </blockquote>
-            <figcaption><a href="https://x.com/tomerweller/status/1738312351345254746" target="_blank" rel="noopener">Tomer Weller's dare</a></figcaption>
+            <figcaption><a href="https://x.com/tomerweller/status/1738312351345254746" target="_blank" rel="noopener">Tomer Weller's dare</a> <a href="https://x.com/kalepail/status/2136113908167365118" target="_blank" rel="noopener">Our answer on&nbsp;X</a></figcaption>
             <p class="dare-met"><strong>Dare met</strong> <a href="https://github.com/brson/soroban-token-fuzzer/pull/16" target="_blank" rel="noopener">with our Protocol 30 update of the&nbsp;fuzzer</a></p>
           </figure>
         </div>
@@ -77,7 +76,6 @@
         <section class="tweet-card" id="tweet-card" aria-labelledby="tweet-title">
           <p class="card-bar">
             <span><b id="bar-name">tweet-token</b> · <span id="bar-size">677 B</span> · <span id="bar-protocol">Protocol 30</span></span>
-            <a class="bar-post" href="https://x.com/kalepail/status/2136113908167365118" target="_blank" rel="noopener noreferrer" aria-label="Our answer on X to the dare (opens in a new tab)">Our answer on X <span aria-hidden="true">↗</span></a>
           </p>
           <div class="card-body">
             <h2 class="card-title" id="tweet-title">The 280-character contract</h2>

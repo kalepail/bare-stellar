@@ -147,4 +147,4 @@ The tests use Node, Rust and Python as independent judges. The product does not.
 
 ## License
 
-[Apache-2.0](LICENSE). Bundled with the web pages, under their own licences: [the packages in `vendor.js`](site/public/vendor.LICENSES.txt) and [the fonts](wallet/public/fonts.LICENSES.txt). This is an experiment, not audited, and comes without any warranty.
+[Apache-2.0](LICENSE). Bundled with the web pages, under their own licences: [the packages in `vendor.js`](site/public/vendor.LICENSES.txt) and the fonts of [the wallet's pages](wallet/public/fonts.LICENSES.txt) and [the token's](site/public/fonts.LICENSES.txt). This is an experiment, not audited, and comes without any warranty.

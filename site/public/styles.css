@@ -5,6 +5,12 @@
    Sizing: no column has a fixed width. Tracks are minmax(0, fr), gutters and type use clamp(), and
    anything that has to rearrange itself (calls, balances, tabs, byte bars) asks its own container. */
 
+@font-face { font-family: "Dela Gothic One"; src: url(display.woff2) format("woff2"); font-display: swap; }
+@font-face { font-family: "Bricolage Grotesque"; src: url(body.woff2) format("woff2"); font-weight: 400 800; font-display: swap; }
+@font-face { font-family: "IBM Plex Mono"; src: url(mono-400.woff2) format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "IBM Plex Mono"; src: url(mono-500.woff2) format("woff2"); font-weight: 500; font-display: swap; }
+@font-face { font-family: "IBM Plex Mono"; src: url(mono-600.woff2) format("woff2"); font-weight: 600; font-display: swap; }
+
 :root {
   --paper: #F1EADB;
   --paper-deep: #DDD3BE;
@@ -161,7 +167,7 @@ h3 { font-size: 17px; line-height: 1.35; font-weight: 700; }
 
 .dare { flex: 1; display: grid; grid-template-rows: 1fr auto auto 1fr auto; background: var(--sheet); border: var(--rule); }
 .dare blockquote { grid-row: 2; padding: 12px var(--pad) 2px; font-size: 17px; line-height: 1.38; font-weight: 700; text-indent: -0.42em; }
-.dare figcaption { grid-row: 3; padding: 2px var(--pad) 12px; font-size: 15px; }
+.dare figcaption { grid-row: 3; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 16px; padding: 2px var(--pad) 12px; font-size: 15px; }
 .dare-met { grid-row: 5; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 8px; padding: 7px var(--pad); background: var(--lime); border-top: var(--rule); font-size: 16px; }
 .dare-met strong { font: 400 clamp(13.5px, 4vw, 17px)/1.5 var(--display); }
 .dare-met a { font-weight: 700; }
@@ -169,10 +175,6 @@ h3 { font-size: 17px; line-height: 1.35; font-weight: 700; }
 .tweet-card { min-width: 0; display: flex; flex-direction: column; background: var(--sheet); border: var(--rule); box-shadow: var(--drop) var(--drop) 0 var(--ink); }
 .card-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 7px var(--pad); background: var(--ink); color: var(--sheet); font: 500 15px/1.4 var(--mono); }
 .card-bar b { color: var(--lime); font-weight: 600; }
-.bar-post { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 38px; margin-left: auto; padding: 4px 10px; background: var(--yellow); color: var(--ink); border: 2px solid var(--sheet); font: 700 14px/1.2 var(--body); text-decoration: none; white-space: nowrap; }
-.bar-post span { font: 600 19px/1 var(--mono); }
-@media (hover: hover) { .bar-post:hover { background: var(--lime); } }
-.bar-post:focus-visible { outline: 3px solid var(--lime); outline-offset: 3px; }
 .card-body { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto minmax(0, 1fr) auto; grid-template-areas: "title stamp" "meta stamp" "post post" "act act"; gap: 0 16px; padding: 12px var(--pad) var(--pad); }
 .card-body .card-title { grid-area: title; align-self: end; }
 .tweet-meta { grid-area: meta; align-self: start; font: 500 14px/1.4 var(--mono); font-variant-numeric: tabular-nums; }
