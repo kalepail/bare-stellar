@@ -1,12 +1,12 @@
 # 15. A tweet-sized Soroban token
 
-[`token/token.wat`](../token/token.wat) is a Stellar token that fits in one post on X. Stock `wat2wasm` makes 677 bytes of it, standard Brotli makes 384 of those, and Base2048 makes 280 characters, which is all that X allows. No tool of our own is needed to get from the text back to the contract.
+[`token/token.wat`](../token/token.wat) is a Stellar token that fits in one post on X. Stock `wat2wasm` makes 682 bytes of it, standard Brotli makes 382 of those, and Base2048 makes 278 characters, within X’s 280-character limit. No tool of our own is needed to get from the text back to the contract.
 
 | | |
 |---|---|
-| Raw WASM | **677 bytes**, SHA-256 `6b23fa579004ec8dfa68197963b2b8683e430fb89b2e5a4867959db0b8825cb4` |
-| Brotli, `-q 11 -w 16` | **384 bytes**. With `-w 22` it is 385 |
-| Base2048 | **280 characters**, all of weight 1 in `twitter-text` |
+| Raw WASM | **682 bytes**, SHA-256 `17137c9e176ffe9412cf93b585a1b75865f7ebc7edd804709fc6bff0d6d7a19d` |
+| Brotli, `-q 11 -w 16` | **382 bytes**. With `-w 22` it is also 382 |
+| Base2048 | **278 characters**, all of weight 1 in `twitter-text` |
 | Functions | the ten of SEP-41, `mint`, and `__constructor(admin)` |
 | `transfer` goes to | plain, `M...` (CAP-67) and `W...` (CAP-84) addresses |
 | `name` and `symbol` | the admin's address as text. `decimals` is 0 |
@@ -14,9 +14,9 @@
 | Needs | protocol 30 |
 | On the ledger | one entry for each balance and two or three for each approval: [how it stores things](../token/STORAGE.md) |
 
-It is a size experiment, **not for real money**. It has run [on testnet](16-testnet.md#the-token-in-token), not on mainnet.
+It is a size experiment, **not for real money**. This 682-byte build ran [on testnet](16-testnet.md#the-token-in-token) and passed the Protocol 30 native host and browser checks. It has not run on mainnet.
 
-**The first approval is expensive.** `approve` gives the code and the instance the longest life there is, 180 days, and whoever calls it pays for that. On testnet the first one cost 40,840,597 stroops, about 4 XLM. In the test host another one right after it cost 43,153, and one a day later 243,946.
+**The first approval is expensive.** `approve` gives the code and the instance the longest life there is, 180 days, and whoever calls it pays for that. On testnet the first one cost 40,964,715 stroops, about 4.1 XLM.
 
 It answers a challenge. In December 2023 Tomer Weller replied (`x.com/tomerweller/status/1738312351345254746`) to a post with a 66-byte contract in Base64 (`x.com/kalepail/status/1738301249349472546`):
 
@@ -33,9 +33,10 @@ That fuzzer is [`brson/soroban-token-fuzzer`](https://github.com/brson/soroban-t
 - **No function declares a local.** Helpers take a first parameter that they ignore, so what the call before returned has somewhere to go, and use it as scratch space.
 - **`approve` checks itself.** It writes the end and the amount, takes the amount away again through the same path as a payment, and puts it back. That refuses a negative amount, something that is not an `i128`, and an amount above zero whose end is over.
 - **An approval ends without an `if`.** The amount is under `{K: false}`, and what is read is `{K: is it over?}`. Once it is over that is `{K: true}`, which is always 0.
+- **The constructor checks its admin.** `a.2` rejects a non-Address admin before the contract writes storage.
 - **Receivers have to be addresses.** `a.2` (`address_to_strkey`) refuses everything else. Without it, a transfer to the map `{K: false}` would be an approval that nobody gave. The spender in `approve` and `from` in `burn_from` are checked in the same way.
 - **Muxed receivers.** The tag of a plain address is 77 and of a muxed one 78, so the lowest bit says whether `a.4` has to unwrap it.
-- **The order of declarations** is the one with the smallest Brotli stream among those tried. It changes neither the size of the WASM nor what it does.
+- **Equivalent shift counts and declaration order.** An i64 shift uses the low six bits of its count, so `-1` and `63` both shift by 63. The chosen order and encoding gave the smallest Brotli stream among those tried without changing behavior.
 
 ## Exact lower bounds
 
@@ -46,7 +47,7 @@ That fuzzer is [`brson/soroban-token-fuzzer`](https://github.com/brson/soroban-t
 2. **Delegating to a built-in Stellar Asset Contract (SAC) cannot pass.**
    `mock_auths_for_command` signs root invocations for the token contract with empty `sub_invocations`, so any child SAC calling `require_auth` on the user fails authorization.
 3. **X weight-1 Unicode capacity.**
-   Under `twitter-text` v3, code points in `U+0000..U+10FF` have weight 1 (280 chars max). Stock `Base2048` packs 11 bits per weight-1 char → **385 bytes** in 280 chars. The current token's 384 bytes leave room for one more.
+   Under `twitter-text` v3, code points in `U+0000..U+10FF` have weight 1 (280 chars max). Stock `Base2048` packs 11 bits per weight-1 char → **385 bytes** in 280 chars. The current token's 382 bytes leave room for three more.
 
 ## Other builds
 

@@ -24,7 +24,7 @@ Every command that sends something says what came of it, proven, about 12 second
 | | |
 |---|---|
 | [`pq/`](pq/) | the wallet: [contract](pq/pq.wat), [the one that creates it](pq/maker.wat), [client](pq/pq.c), and what attacks all three. And [three smaller wallets](pq/examples/), as examples |
-| [`token/`](token/) | a token in 677 bytes, which fit in one post on X as 280 characters, with its client and tests |
+| [`token/`](token/) | a token in 682 bytes, which fits in one post on X as 278 characters, with its client and tests |
 | [`src/`](src/) | what every client needs and what is expensive to get right. Each contract gets a client of its own on top of it, and nothing generic |
 | [`wallet/`](wallet/), [`site/`](site/) | the web pages of the two |
 | [`spec/`](spec/) | the research: each protocol rule with its source line, and whether it was run or only read |

@@ -60,7 +60,7 @@
         <div class="hero-copy">
           <h1 id="hero-title">This tweet <br />is a token.</h1>
           <p class="lede">
-            These 280 characters unpack, with standard Base2048 and Brotli, into a <span class="nb">677-byte</span> token contract for Stellar’s Protocol&nbsp;30. It’s written in <code>WAT</code>, the text form of WebAssembly, and compiled with the standard <code>wat2wasm</code>.
+            These 278 characters unpack, with standard Base2048 and Brotli, into a <span class="nb">682-byte</span> token contract for Stellar’s Protocol&nbsp;30. It’s written in <code>WAT</code>, the text form of WebAssembly, and compiled with the standard <code>wat2wasm</code>.
           </p>
           <p>Decode the text, run the token, then try the built-in tests.</p>
           <p>It’s a size experiment, not a token for real use. Every balance and spending permission has storage of its own, paid for some time ahead. When that time is up, it’s archived, not lost: the next transaction that uses it can bring it back, for a fee. <a href="./contracts/token.wat">Read its&nbsp;source</a>.</p>
@@ -75,11 +75,11 @@
 
         <section class="tweet-card" id="tweet-card" aria-labelledby="tweet-title">
           <p class="card-bar">
-            <span><b id="bar-name">tweet-token</b> · <span id="bar-size">677 B</span> · <span id="bar-protocol">Protocol 30</span></span>
+            <span><b id="bar-name">tweet-token</b> · <span id="bar-size">682 B</span> · <span id="bar-protocol">Protocol 30</span></span>
           </p>
           <div class="card-body">
-            <h2 class="card-title" id="tweet-title">The 280-character contract</h2>
-            <p class="tweet-meta" id="tweet-meta">280 / 280 · token text</p>
+            <h2 class="card-title" id="tweet-title">The 278-character contract</h2>
+            <p class="tweet-meta" id="tweet-meta">278 / 280 · token text</p>
             <div class="stamp" id="hero-stamp" data-state="idle" role="status">
               <span class="stamp-word" id="stamp-word">Checking</span>
               <span class="stamp-note" id="stamp-note">one moment</span>
@@ -107,11 +107,11 @@
           </li>
           <li class="stage" id="stage-packed" data-state="idle">
             <div class="stage-head"><h3>Letters to bytes</h3><span class="chip" data-chip>waiting</span></div>
-            <p class="stage-num"><span id="stat-packed">384</span> <small>B Brotli</small></p>
+            <p class="stage-num"><span id="stat-packed">382</span> <small>B Brotli</small></p>
           </li>
           <li class="stage" id="stage-wasm" data-state="idle">
             <div class="stage-head"><h3>Unzipped</h3><span class="chip" data-chip>waiting</span></div>
-            <p class="stage-num"><span id="stat-wasm">677</span> <small>B WASM</small></p>
+            <p class="stage-num"><span id="stat-wasm">682</span> <small>B WASM</small></p>
           </li>
           <li class="stage" id="stage-vm" data-state="idle">
             <div class="stage-head"><h3>WebAssembly VM</h3><span class="chip" data-chip>waiting</span></div>
@@ -121,7 +121,7 @@
 
         <section class="bytes" id="bytes" aria-labelledby="sec-crypto" data-state="idle">
           <div class="bytes-head">
-            <h2 class="card-title" id="sec-crypto">Where the 677 bytes go</h2>
+            <h2 class="card-title" id="sec-crypto">Where the 682 bytes go</h2>
             <ul class="byte-legend" id="byte-legend" role="list"></ul>
           </div>
           <div class="byte-bar" id="byte-bar" role="img" aria-label="WASM section sizes"></div>
@@ -321,7 +321,7 @@
             <div class="source-top">
               <div>
                 <h3 id="read-title">token.wat</h3>
-                <p class="source-stats" id="source-stats">677 B · 13 host functions · 0 locals · Protocol 30</p>
+                <p class="source-stats" id="source-stats">682 B · 13 host functions · 0 locals · Protocol 30</p>
               </div>
               <button type="button" class="btn btn-small" id="btn-source-copy">Copy source</button>
             </div>
@@ -331,7 +331,7 @@
       </div>
     </section>
 
-    <!-- ═════════════ Page 4: how 677 bytes holds a token ═════════════ -->
+    <!-- ═════════════ Page 4: how 682 bytes holds a token ═════════════ -->
     <section class="page band-sheet" id="fits" aria-labelledby="fits-title">
       <div class="wrap fits">
         <div class="split why">
@@ -344,7 +344,7 @@
               <li style="--b:210"><span class="scale-label">Room in raw Base64</span><span class="scale-track"><i></i></span><span class="scale-num">210 B</span></li>
               <li class="is-over" style="--b:219"><span class="scale-label">Token that only crashes</span><span class="scale-track"><i></i></span><span class="scale-num"><small>9 B over</small> 219 B</span></li>
               <li class="is-gap" style="--b:385"><span class="scale-label">Room in Base2048</span><span class="scale-track"><i></i></span><span class="scale-num">385 B</span></li>
-              <li class="is-fit" style="--b:384"><span class="scale-label">This token, packed with&nbsp;Brotli</span><span class="scale-track"><i></i></span><span class="scale-num"><small>1 B to spare</small> 384 B</span></li>
+              <li class="is-fit" style="--b:382"><span class="scale-label">This token, packed with&nbsp;Brotli</span><span class="scale-track"><i></i></span><span class="scale-num"><small>3 B to spare</small> 382 B</span></li>
             </ul>
           </div>
         </div>
@@ -354,18 +354,18 @@
             <h3>No custom decoder</h3>
             <p>Standard Base2048 and Brotli turn the text back into the contract. You can check it without running any of our code.</p>
             <pre class="code-sample"><code>brotli -q 11 -w 16
-<b>677 B → 384 B → 280 / 280 chars</b></code></pre>
+<b>682 B → 382 B → 278 / 280 chars</b></code></pre>
           </article>
           <article class="finding finding-wat">
             <span class="burst" aria-hidden="true"><span>280<small>ch</small></span></span>
             <h3>Plain WAT on Protocol 30</h3>
-            <p>Compile <code>token.wat</code> with the standard <code>wat2wasm</code> and you get exactly these 677 bytes. It needs no custom compiler or optimizer.</p>
-            <p>A constructor sets the admin once, when the token is created. Transfers accept muxed addresses. Stellar’s protocol proposals for these are CAP-58, CAP-67 and <span class="nb">CAP-84.</span> We tested both with the <a href="https://github.com/brson/soroban-token-fuzzer/pull/16" target="_blank" rel="noopener">fuzzer in PR&nbsp;#16</a>.</p>
+            <p>Compile <code>token.wat</code> with the standard <code>wat2wasm</code> and you get exactly these 682 bytes. It needs no custom compiler or optimizer.</p>
+            <p>A constructor checks and sets the admin once, when the token is created. Transfers accept muxed addresses. Stellar’s protocol proposals for these are CAP-58, CAP-67 and <span class="nb">CAP-84.</span> We tested both with the <a href="https://github.com/brson/soroban-token-fuzzer/pull/16" target="_blank" rel="noopener">fuzzer in PR&nbsp;#16</a>.</p>
           </article>
         </div>
 
         <section class="tricks" aria-labelledby="tricks-title">
-          <h2 id="tricks-title">How a token fits in 677&nbsp;bytes</h2>
+          <h2 id="tricks-title">How a token fits in 682&nbsp;bytes</h2>
           <ul class="split trick-grid" role="list">
             <li>
               <h3>0 locals, chained returns</h3>

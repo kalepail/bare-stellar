@@ -4,6 +4,7 @@
 size      wat2wasm, brotli -q 11 -w 16, Base2048 and twitter-text; token.wasm, token.br and tweet.txt are what token.wat gives
 random    random calls against a model in a few lines, with jumps in time that archive everything: results, every stored entry, admin, instance size
 crafted   values that are not what they should be, and calls without the agreement they need
+constructor rejects malformed admin values before creating a broken token
 entries   how long keys are, what each call touches, what is restored, that the instance does not grow, that nobody shares an entry
 changes   every byte one more and one less: is it noticed?
 
@@ -187,6 +188,21 @@ def entries():
     check("i128: the biggest number moves whole, one more is refused", [x[0] for x in g[:6]] == ["Void", None, "Void", None, "Void", f"I128 {BIG - 1}"], [x[0] for x in g])
     return not wrong
 
+def constructor_():
+    """An invalid admin must fail deployment; both account and contract addresses remain valid."""
+    cases = [("bool:false", False), ("i128:5", False), ("str:bad", False),
+             ("sym:bad", False), ("acct:7", True), ("contract:7", True)]
+    wrong = []
+    for admin, valid in cases:
+        p = subprocess.run([HOST, WASM, "--ctor", admin, "--network", "--state", "name"],
+                           capture_output=True, text=True)
+        ok = ("create: ok Address(" in p.stdout and "invoke name: ok String(" in p.stdout)
+        failed = "create: FAILED" in p.stdout and "state self Bool(false)" not in p.stdout
+        if (ok if valid else failed): continue
+        wrong.append(admin)
+    print(f"  {len(cases)} constructor cases: " + ("all correct" if not wrong else f"wrong {wrong}"))
+    return not wrong
+
 def size_():
     js = "const b=require('base2048'),t=require('twitter-text'),z=require('zlib'),s=b.encode(require('fs').readFileSync(0)),p=t.parseTweet(s);console.log(JSON.stringify({n:p.weightedLength,valid:p.valid,s,urls:t.extractUrls(s).length,nfc:s.normalize('NFC')===s,back:z.brotliDecompressSync(Buffer.from(b.decode(s))).toString('hex')}))"
     wasm = open(WASM, "rb").read(); br = subprocess.run(["brotli", "-q", "11", "-w", "16", "-c", WASM], check=True, capture_output=True).stdout
@@ -246,7 +262,7 @@ SAME = {
 
 if __name__ == "__main__":
     subprocess.run(["wat2wasm", WAT, "-o", WASM], check=True); good = True
-    for name, f in {"size": size_, "random": random_, "crafted": crafted_, "entries": entries, "changes": changes}.items():
+    for name, f in {"size": size_, "random": random_, "crafted": crafted_, "constructor": constructor_, "entries": entries, "changes": changes}.items():
         if args and name not in args: continue
         ok = f(); print("ok    " if ok else "FAIL  ", name, flush=True); good &= ok
     os.remove(WASM); print("all passed" if good else "FAILED"); sys.exit(not good)

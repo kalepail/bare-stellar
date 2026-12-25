@@ -1,9 +1,9 @@
-;; Stellar token, Protocol 30, with one ledger entry for each balance and two for each approval.
+;; Stellar token, Protocol 30, with one ledger entry for each balance and two or three for each approval.
 ;; Twelve exports: ten SEP-41 functions, mint, and the constructor. This small contract emits no SEP-41 events.
 ;;
-;;   wat2wasm token.wat -o token.wasm           677 B, stock WABT
-;;   brotli -q 11 -w 16                         384 B, standard RFC 7932
-;;   Base2048                                   280 / 280 X characters
+;;   wat2wasm token.wat -o token.wasm           682 B, stock WABT
+;;   brotli -q 11 -w 16                         382 B, standard RFC 7932
+;;   Base2048                                   278 / 280 X characters
 ;;
 ;; Every entry is persistent (StorageType 1). None is ever read as missing because its time is over: core restores an archived
 ;; entry within the transaction (protocol 23), or refuses the transaction. The instance entry holds nothing but the code's hash.
@@ -19,14 +19,16 @@
 ;; Keys cannot be mixed up. `credit` only takes an Address. In K, either `from` has agreed to `approve`, or the spender to spending,
 ;; and only an Address can agree. A K has an Address where {K: x} has a Map or a Bool.
 ;;
-;; Declaration order gave the smallest Brotli stream among the orders tried. It changes no behavior.
+;; The constructor checks that its admin is an Address before writing it. Shift counts use the low six bits, so -1 and 63
+;; mean the same shift. These equivalent encodings and declaration order compress this version to 278 characters.
 
 (module
   (type $t0 (func (result i64)))
   (type $t4 (func (param i64 i64 i64 i64) (result i64)))
-  (type $t1 (func (param i64) (result i64)))
   (type $t2 (func (param i64 i64) (result i64)))
+  (type $t1 (func (param i64) (result i64)))
   (type $t3 (func (param i64 i64 i64) (result i64)))
+
   (import "m" "_" (func $mnew (type $t0)))
   (import "l" "_" (func $put  (type $t3)))
   (import "l" "1" (func $get  (type $t2)))
@@ -39,7 +41,6 @@
   (import "i" "6" (func $box  (type $t2)))
   (import "a" "4" (func $base (type $t1)))
   (import "i" "7" (func $lo   (type $t1)))
-
   (import "x" "3" (func $seq  (type $t0)))
 
   ;; Adds $n to the entry $k (m = 0), or takes it away (m = -1): ~(~old + n) = old - n, in 128 bits.
@@ -63,19 +64,12 @@
                 (local.get $k))))
           (local.get $m)))
       (i64.xor (local.get $u) (local.get $m)))
-    (i64.xor (i64.const 1) (i64.shr_s (i64.or (call $hi (local.get $n)) (local.get $k)) (i64.const 63)))
+    (i64.xor (i64.const 1) (i64.shr_s (i64.or (call $hi (local.get $n)) (local.get $k)) (i64.const -1)))
     (call $put))
 
-  ;; A small i128 (tag 11) as an object. Everything else stays what it is, and `hi` refuses it unless it is an i128 object.
-  (func $norm (type $t1) (param $x i64) (result i64)
-    (local.get $x)
-    (br_if 0 (i64.ne (i64.extend8_s (local.get $x)) (i64.const 11)))
-    (call $box
-      (i64.shr_s (i64.const 63))
-      (i64.shr_s (local.get $x) (i64.const 8))))
-
-  (func $decimals (type $t0) (result i64)
-    (i64.const 4))
+  (func $init (type $t1) (param $admin i64) (result i64)
+    (drop (call $str (local.get $admin)))
+    (call $put (i64.const 0) (local.get $admin) (i64.const 1)))
 
   (func $burn_from (type $t3) (param $sp i64) (param $from i64) (param $n i64) (result i64)
     (drop (call $str (local.get $from)))
@@ -108,11 +102,19 @@
         (else (call $base (local.get $to))))
       (local.get $n)))
 
+  ;; A small i128 (tag 11) as an object. Everything else stays what it is, and `hi` refuses it unless it is an i128 object.
+  (func $norm (type $t1) (param $x i64) (result i64)
+    (local.get $x)
+    (br_if 0 (i64.ne (i64.extend8_s (local.get $x)) (i64.const 11)))
+    (call $box
+      (i64.shr_s (i64.const -1))
+      (i64.shr_s (local.get $x) (i64.const 8))))
+
   (func $pair (type $t2) (param $a i64) (param $b i64) (result i64)
     (call $mput (call $mnew) (local.get $a) (local.get $b)))
 
-  (func $init (type $t1) (param $admin i64) (result i64)
-    (call $put (i64.const 0) (local.get $admin) (i64.const 1)))
+  (func $decimals (type $t0) (result i64)
+    (i64.const 4))
 
   ;; name and symbol: the admin's address as text.
   (func $name (type $t0) (result i64)
@@ -146,18 +148,19 @@
     (br_if 0 (i64.eqz (call $has (local.get $k) (i64.const 1))))
     (drop)
     (call $get (local.get $k) (i64.const 1)))
+
+  (export "transfer_from" (func $transfer_from))
+  (export "transfer"      (func $transfer))
+  (export "__constructor" (func $init))
+  (export "balance"       (func $read))
+  (export "name"          (func $name))
+  (export "allowance"     (func $allowance))
+  (export "symbol"        (func $name))
+  (export "burn_from"     (func $burn_from))
+  (export "mint"          (func $mint))
   (export "burn"          (func $burn))
   (export "approve"       (func $approve))
-  (export "name"          (func $name))
-
-  (export "balance"       (func $read))
-  (export "allowance"     (func $allowance))
-  (export "mint"          (func $mint))
-  (export "burn_from"     (func $burn_from))
-  (export "transfer"      (func $transfer))
-  (export "transfer_from" (func $transfer_from))
-  (export "symbol"        (func $name))
-  (export "__constructor" (func $init))
   (export "decimals"      (func $decimals))
+
   (@custom "contractenvmetav0" "\00\00\00\00\00\00\00\1e\00\00\00\00")
 )

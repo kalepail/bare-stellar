@@ -1,6 +1,8 @@
 # Per-entry token storage
 
-`token/token.wat` is the 677-byte Protocol 30 contract used by the site. Stock `wat2wasm` produces 677 bytes; standard Brotli at quality 11 and window 16 produces 384 bytes; Base2048 encodes those bytes as 280 weighted X characters. The site verifies the WASM SHA-256 before running it.
+`token/token.wat` is the 682-byte Protocol 30 contract used by the site. Stock `wat2wasm` produces 682 bytes; standard Brotli at quality 11 and window 16 produces 382 bytes; Base2048 encodes those bytes as 278 weighted X characters. The site verifies the WASM SHA-256 before running it.
+
+The constructor rejects an admin that is not an Address before writing storage. It does not require that address to authorize deployment; the deployer chooses the admin.
 
 The contract uses persistent storage (`StorageType = 1`) for every value:
 
@@ -24,7 +26,7 @@ The token has no SEP-41 events and is a size experiment, not a token for real fu
 token/build.sh
 (cd tests/hostcheck && cargo build --release)
 (cd site && npm ci && npm test)
-python3 token/test.py size random crafted entries
+python3 token/test.py size random crafted constructor entries
 python3 token/testnet.py
 ```
 
