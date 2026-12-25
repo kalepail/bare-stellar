@@ -199,7 +199,8 @@ const works = 'succeeded, fee 5 stroops\n', before = `the same was already ${sai
   // What came of a payment can be known after the next one was sent
   w = rich(); w.items = [{ id: 1, kind: 'sent', to: G, amount: '-5000000', state: 'sent' }, { id: 2, kind: 'sent', to: G, token: USD, amount: '-50000000', state: 'sent' }]; f = form(w);
   f.became(1, 'failed'); const first1 = f.$('said').textContent; f.became(2, 'failed');
-  check('if a payment fails, it says which one', first1 === '0.5 XLM to GAIH…ZNSR didn’t go through.' && f.$('said').textContent === '5 USD to GAIH…ZNSR didn’t go through.', first1);
+  w = rich(); w.items = [{ id: 1, kind: 'sent', to: G, amount: '-5', state: 'sent' }]; const g = form(w); g.$('said').textContent = 'Sent'; g.became(1, 'confirmed');
+  check('if a payment fails, it says which one, and nothing if it did not', g.$('said').textContent === 'Sent' && first1 === '0.5 XLM to GAIH…ZNSR didn’t go through.' && f.$('said').textContent === '5 USD to GAIH…ZNSR didn’t go through.', first1);
   // The wallet's own token. Making it fails if there is one already, and then there is nothing to say about it. Making more fails if there is none
   const own = (kind, amount) => { const w = rich(); w.items = [{ id: 1, kind, state: 'sent', ...kind === 'mint' && { token: 'own', amount: '1000' } }]; w.tokens[1].read.amount = amount; form(w).became(1, 'failed'); return `${w.items.length} ${w.tokens.length}`; };
   check('a token that was there already stays, and one that never was does not', own('token', '0') === '0 2' && own('mint', '0') === '1 1' && own('mint', '7') === '1 2');
@@ -232,7 +233,8 @@ async function look(w, said, ledgers, archive = 191, silent) { // silent: the to
   const states = await Promise.all([{}, { over: true }, { token: undefined }].map(async more => (await look(item(more), 'failed, fee 5 stroops\n', ledgers)).w.items[0].state));
   check('a page that was closed too early looks up what came of a payment, and calls it failed only if nobody can send it any more. One in XLM it looks for in the ledgers', states.join() === 'unknown,failed,lost', states.join());
   check('it forgets its wallet if the network has begun again, and not if there is no answer', (await look({ ...item(), read: { ledger: 5000, amount: '1' } }, '', ledgers)).w === null && (await look({ ...item(), read: { ledger: 5000, amount: '1' } }, '', null)).w !== null && (await look({ ...item(), read: { ledger: 5000, amount: '1' } }, '', [])).w !== null);
-  check('nor if only the list of ledgers is far behind, and the archive is not', (await look({ ...item(), read: { ledger: 5000, amount: '1' } }, '', ledgers, 5100)).w?.read.ledger === 5000);
+  const stays = await Promise.all([5100, 4930, 4001].map(async archive => (await look({ ...item(), read: { ledger: 5000, amount: '1' } }, '', ledgers, archive)).w?.read.ledger));
+  check('nor if only the list of ledgers is far behind, and the archive is not, or less so', stays.every(n => n === 5000), String(stays));
   const asks = async n => (await look({ ...rich(), made: true }, '', ledgers.slice(0, n))).asked.filter(x => x.startsWith('/balance')).length;
   check('it asks for tokens only when there can be something newer', await asks(64) === 0 && await asks(65) === 2);
   const two = rich(); two.tokens[0].at = US;
