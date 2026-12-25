@@ -2,7 +2,7 @@
 """Everything after Stellar has cleared its test network. If it has not, this pays for what all wallets share for another 180 days, the most there is.
 
 pq/reset.py KEYFILE [deploy]    KEYFILE is the key of the account that made the maker, see pq/pq.c. With deploy, the wallet's page goes live at the end.
-Needs what pq/testnet.py, token/build.sh and wallet/build.sh need. About ten minutes after a reset, and a few seconds otherwise. spec/19 says what it does and why.
+Needs what pq/testnet.py and wallet/build.sh need. About ten minutes after a reset, and a few seconds otherwise. spec/19 says what it does and why.
 """
 import base64, datetime, os, re, subprocess, sys, time, urllib.request
 
@@ -30,7 +30,7 @@ else:
     here = {host: bytes(int(x, 16) for x in re.findall(r"0x(\w\w)", key)) for host, key in re.findall(r'\{"(core-testnet\d\.stellar\.org)", \{(.*?)\}\}', open("src/consensus.c").read(), re.S)}
     if {host: base64.b32decode(k)[1:33] for k, host in listed.items()} != here: sys.exit(f"The validators are not those in src/consensus.c any more. Compare them with {LIST}")
     change("src/consensus.c", FOLDER, newest)
-    run("./build.sh"); run("token/build.sh")
+    run("./build.sh")
     for _ in range(6):
         try: get(f"https://friendbot.stellar.org/?addr={account}"); break
         except OSError as e:
@@ -40,7 +40,7 @@ else:
     text = subprocess.run(["build/pq", "maker", KEY], capture_output=True, text=True).stdout; print(text)   # fails if an earlier run made it. The test looks at it
     FIRST = r"(?<=const FIRST = )\d+"; before = re.search(FIRST, open("wallet/worker.js").read())[0]
     change("wallet/worker.js", FIRST, str(min(int(before), int(re.search(r"included in ledger (\d+)", text)[1]))))   # if an earlier run made it, that one's is lower
-    run(sys.executable, "token/testnet.py"); run(sys.executable, "pq/testnet.py")                          # in this order: the first one uploads the token's code
+    run(sys.executable, "pq/testnet.py")                                                                   # which also uploads the token's code
     run("wallet/build.sh"); run("node", "tests/page.mjs")
     change("wallet/worker.js", FOLDER, newest)
 text = said("build/pq", "maker", KEY, "180"); print(text)

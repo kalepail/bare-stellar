@@ -2,8 +2,8 @@
 const $ = id => document.getElementById(id);
 const NAME = 'bare-wallet', FAUCET = 'GAIH3ULLFQ4DGSECF2AR555KZ4KNDGEKN4AFI4SU2M7B43MGK3QJZNSR', EXPLORER = 'https://stellar.expert/explorer/testnet/';
 const LEDGER_MS = 5000, WINDOW = 8; // a transaction is good for so many ledgers at most
-// What can be sent. id: how the program calls it, `at` its contract, digits: how many there are after the point. XLM needs no id.
-const XLM = { name: 'XLM', label: 'XLM', digits: 7, at: 'CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC' };
+// What can be sent, all with 7 digits after the point. id: how the program calls it, `at` its contract. XLM needs no id.
+const XLM = { name: 'XLM', label: 'XLM', at: 'CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC' };
 
 // ---- the program -------------------------------------------------------------------------------
 
@@ -112,13 +112,13 @@ function kindOf(s) {
   return sum === (b[33] | b[34] << 8) ? { 48: 'G', 16: 'C', 144: 'S' }[b[0]] ?? null : null;
 }
 // An amount as people write it, in the smallest unit.
-function unitsOf(s, digits) {
+function unitsOf(s) {
   const m = s.trim().replace(/^(\d*),(\d{1,2}|\d{4,7})$/, '$1.$2').match(/^(\d*)\.?(\d*)$/);
-  return m && m[1] + m[2] && m[1].length < 20 - digits && m[2].length <= digits ? BigInt(m[1] + m[2].padEnd(digits, '0')) : null;
+  return m && m[1] + m[2] && m[1].length < 13 && m[2].length < 8 ? BigInt(m[1] + m[2].padEnd(7, '0')) : null;
 }
-const plain = (n, digits) => { const s = String(n).padStart(digits + 1, '0'), i = s.length - digits; return digits ? `${s.slice(0, i)}.${s.slice(i)}`.replace(/\.?0+$/, '') : s; };
-const number = (n, digits) => plain(n, digits).replace(/^\d+/, d => BigInt(d).toLocaleString('en-US'));
-const sum = (n, t) => `${number(n, t.digits)} ${n === 1n && t.name === 'coins' ? 'coin' : t.name}`;
+const plain = n => { const s = String(n).padStart(8, '0'); return `${s.slice(0, -7)}.${s.slice(-7)}`.replace(/\.?0+$/, ''); };
+const number = n => plain(n).replace(/^\d+/, d => BigInt(d).toLocaleString('en-US'));
+const sum = (n, t) => `${number(n)} ${n === 10000000n && t.name === 'coins' ? 'coin' : t.name}`;
 const short = a => `${a.slice(0, 4)}…${a.slice(-4)}`;
 function time(at) {
   const d = new Date(at), today = d.toDateString() === new Date().toDateString();
@@ -240,12 +240,12 @@ function checkTo() {
 const chosen = () => tokenOf(load(), $('what').value || undefined);
 const most = t => { const n = balance(load(), t); return n < 0n ? 0n : n >> 63n ? 2n ** 63n - 1n : n; }; // in one payment
 function checkAmount(t) {
-  const n = unitsOf($('amount').value, t.digits), all = most(t);
-  return n === null ? (t.digits ? 'Enter an amount like 5 or 2.50, without commas.' : 'Enter a whole number like 5, without commas.') : n === 0n ? 'Enter an amount above 0.' : n > all ? `That’s more than the ${sum(all, t)} you have.` : '';
+  const n = unitsOf($('amount').value), all = most(t);
+  return n === null ? 'Enter an amount like 5 or 2.50, without commas.' : n === 0n ? 'Enter an amount above 0.' : n > all ? `That’s more than the ${sum(all, t)} you have.` : '';
 }
 $('what').onchange = () => { wrong('amount', ''); show(); label(); };
 $('faucet').onclick = () => { $('to').value = FAUCET; wrong('to', ''); label(); $('amount').focus(); };
-$('all').onclick = () => { const t = chosen(); $('amount').value = plain(most(t), t.digits); wrong('amount', ''); label(); $('amount').focus(); };
+$('all').onclick = () => { $('amount').value = plain(most(chosen())); wrong('amount', ''); label(); $('amount').focus(); };
 $('to').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('amount').focus(); } };
 $('to').onblur = () => { if ($('to').value && !checkTo()) wrong('to', ''); };
 $('amount').oninput = () => { if ($('amount').hasAttribute('aria-invalid')) wrong('amount', ''); label(); };
@@ -256,12 +256,9 @@ $('to').oninput = () => { // said at once if a whole address was pasted, and not
 };
 let sending = '';
 function label() {
-  const t = chosen(), n = unitsOf($('amount').value, t.digits), to = $('to').value.replace(/\s/g, ''), kind = kindOf(to);
-  $('go').textContent = sending || (n ? `Send ${sum(n, t).replace(' ', '\u00a0')}${kind && kind !== 'S' ? ` to ${short(to)}` : ''}` : 'Send');
+  const n = unitsOf($('amount').value), to = $('to').value.replace(/\s/g, ''), kind = kindOf(to);
+  $('go').textContent = sending || (n ? `Send ${sum(n, chosen()).replace(' ', '\u00a0')}${kind && kind !== 'S' ? ` to ${short(to)}` : ''}` : 'Send');
   $('go').disabled = !!sending;
-  const asked = kind === 'G' && t.id?.includes(':') && !t.id.endsWith(to); // an account has to ask for an asset first, but not for the one it issues
-  $('to-note').textContent = asked ? `This address only gets ${t.name} if its owner has added ${t.name} there before.` : 'It starts with G or C.';
-  $('to-note').className = asked ? 'asked' : '';
 }
 $('send').onsubmit = async e => {
   e.preventDefault();
@@ -270,7 +267,7 @@ $('send').onsubmit = async e => {
   const t = chosen(), badAmount = checkAmount(t), badTo = checkTo(); // the first wrong field gets the focus
   wrong('amount', badAmount);
   if (!wrong('to', badTo) || badAmount) return;
-  const to = $('to').value, n = unitsOf($('amount').value, t.digits);
+  const to = $('to').value, n = unitsOf($('amount').value);
   sending = 'Connecting…'; label();
   const said = await navigator.locks.request(NAME, () => send({ kind: 'sent', to, token: t.id, amount: String(-n) }, [...t.id ? ['send', 'key', t.id] : ['pay', 'key'], to, String(n)],
     `Sent ${sum(n, t)} to ${short(to)}.`, 'You sent exactly this a moment ago, so it wasn’t sent again. To repeat it, wait about a minute.'));
@@ -353,10 +350,11 @@ $('add-key').onclick = async () => {
 
 // ---- other tokens --------------------------------------------------------------------------------
 
-// The program knows how two kinds keep their balances, and has to: every asset of Stellar's, and the token in token/, which every wallet can
+// The program knows how two kinds keep their balances, and has to: every asset of Stellar's, and OpenZeppelin's token in coins/, which every wallet can
 // have one of its own of. Nothing here proves what others send. The archive says it, and this page adds what it sent itself since then.
-const OWN = { id: 'own', name: 'coins', label: 'Your token', digits: 0 };
-const unit = id => id.includes(':') ? { name: id.split(':')[0], digits: 7 } : { name: 'coins', digits: 0 };
+const OWN = { id: 'own', name: 'coins', label: 'Your token' };
+const USDC = 'USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5'; // https://developers.circle.com/stablecoins/usdc-contract-addresses
+const unit = id => ({ name: id.includes(':') ? id.split(':')[0] : 'coins' });
 let making = false;
 const add = (token, read) => change(w => { if (!w.tokens.some(t => t.at === token.at)) w.tokens.push({ ...token, read }); });
 const held = async token => { const { ledger, amount } = await look(load().address, 0, token.at); add(token, { ledger, amount: amount ?? '0' }); };
@@ -370,7 +368,7 @@ async function lookAgain(last) {
     change(w => { const t = w.tokens.find(t => t.at === at); if (t) looked(t, now); });
   }
 }
-const mint = () => send({ kind: 'mint', token: 'own', amount: '1000' }, ['mint', 'key', '1000'], '', 'You made 1,000 a moment ago. To make more, wait about a minute.');
+const mint = () => send({ kind: 'mint', token: 'own', amount: '10000000000' }, ['mint', 'key', '10000000000'], '', 'You made 1,000 a moment ago. To make more, wait about a minute.');
 const make = f => async () => {
   making = true; $('own-error').textContent = ''; show();
   const said = await navigator.locks.request(NAME, f).catch(() => ({ text: unreachable }));
@@ -383,6 +381,7 @@ $('make-token').onclick = make(async () => {
   return mint();
 });
 $('token').oninput = () => { if ($('token').hasAttribute('aria-invalid')) wrong('token', ''); };
+$('usdc').onclick = () => { if (!$('add-token').disabled) { $('token').value = USDC; $('add').requestSubmit(); } };
 $('add').onsubmit = async e => {
   e.preventDefault();
   const id = $('token').value.replace(/\s/g, '').replace('-', ':'), [code, issuer] = id.split(':'); // explorers write it with a -
@@ -393,7 +392,7 @@ $('add').onsubmit = async e => {
   try {
     const at = (await pq(['address', 'key', id], keyFile(load().secret))).said.match(/^token   (C\w{55})$/m)[1], { own, tokens } = load();
     if (at === XLM.at || tokens.some(t => t.at === at)) wrong('token', 'You have that one already.');
-    else if (!issuer && !(await ask(`/token/${at}`)).ours) wrong('token', 'This wallet can’t send that token. If it’s an asset with a code and an issuer, please add it by those. If it’s a new token that fits in a tweet, try again in about 6 minutes.');
+    else if (!issuer && !(await ask(`/token/${at}`)).ours) wrong('token', 'This wallet can’t send that token. If it’s an asset with a code and an issuer, please add it by those. If somebody just made it with this wallet, try again in about 6 minutes.');
     else {
       await held(at === own ? { ...OWN, at } : { id, at, ...unit(id), label: `${issuer ? code : 'Coins'} of ${short(issuer ?? at)}` });
       $('token').value = '';
@@ -463,7 +462,7 @@ function draw() {
     [...$('steps').children].forEach((li, i) => { li.className = i < at ? 'done' : i === at && !stopped ? 'now' : ''; li.setAttribute('aria-current', i === at ? 'step' : 'false'); });
   }
   if (where !== 'wallet') return;
-  const has = number(balance(w), 7);
+  const has = number(balance(w));
   $('balance').textContent = has;
   $('also').hidden = !w.tokens.length; $('also').firstChild.textContent = `and ${w.tokens.map(t => sum(balance(w, t), t)).join(', ')}`;
   $('which').hidden = !w.tokens.length;
@@ -475,7 +474,8 @@ function draw() {
   const t = chosen();
   $('available').textContent = sum(balance(w, t), t);
   $('unit').textContent = t.name; $('unit').parentNode.style.setProperty('--unit', t.name.length);
-  $('faucet').hidden = !!t.id && t.digits > 0; // it only takes assets that it has asked for
+  $('faucet').hidden = !!t.id?.includes(':'); // it only takes assets that it has asked for
+  $('usdc').hidden = w.tokens.some(t => t.id === USDC);
   $('balance').parentNode.style.setProperty('--digits', Math.max(5, has.length));
   $('checked').textContent = trouble ? 'Can’t check for new money right now. Trying again.'
     : `${w.items.some(x => x.kind === 'made') ? '' : 'What this wallet had when you opened it here is according to Stellar’s archive. '}Money sent to you usually shows up within 30 seconds.`;
@@ -522,7 +522,7 @@ function draw() {
     state.textContent = {
       sending: 'Sending…', sent: 'Sent. Checking that it went through…', confirmed: `${x.told ? 'According to Stellar’s archive' : 'Confirmed'}, ${time(x.at)}`, lost: 'Interrupted. In about a minute, this will say whether it went through.',
       unknown: `Interrupted. This page can’t tell whether it ${x.kind === 'key' ? 'was added' : 'went through'}, but the link above can.`,
-      failed: !x.hash ? 'Interrupted before it was sent.' : `Didn’t go through.${x.token && t.digits && x.to?.[0] === 'G' ? ` An account only gets ${t.name} if it has added it before.` : !x.token && x.to?.[0] === 'G' && n > -10000000n ? ' An address that nobody has used yet needs at least 1 XLM.' : ' This browser’s key may have been replaced, and then it no longer works.'}`,
+      failed: !x.hash ? 'Interrupted before it was sent.' : `Didn’t go through.${x.token?.includes(':') && x.to?.[0] === 'G' ? ` An account only gets ${t.name} if it has added it before.` : !x.token && x.to?.[0] === 'G' && n > -10000000n ? ' An address that nobody has used yet needs at least 1 XLM.' : ' This browser’s key may have been replaced, and then it no longer works.'}`,
     }[x.state];
     return li;
   }));
@@ -550,12 +550,12 @@ document.addEventListener('visibilitychange', refresh);
 setInterval(() => { if (Date.now() >= next) refresh(); }, 250);
 show();
 navigator.storage?.persist?.();
-// The address follows from the key and the contract. If the program finds another one today, the contract is a new one. (A backup key
-// brings its address along, so there it can't tell.)
+// The wallet's address and its token's follow from the key and the contracts. If the program finds others today, a contract is a new one. (A
+// backup key brings the wallet's address along, so there only the token's can tell.)
 const kept = load();
 if (kept) {
-  const { code, said } = await pq(['address', 'key'], keyFile(kept.secret));
-  if (code >= 0 && !said.includes(kept.address)) fresh(); // less than 0: the program itself could not be loaded
+  const { code, said } = await pq(['address', 'key', 'own'], keyFile(kept.secret));
+  if (code >= 0 && !(said.includes(kept.address) && said.includes(kept.own))) fresh(); // less than 0: the program itself could not be loaded
 }
 // A payment that no tab is working on any more was cut short. Without a hash it was never sent.
 navigator.locks.request(NAME, { ifAvailable: true }, lock => {

@@ -75,7 +75,7 @@
       <label for="to">To</label>
       <textarea id="to" rows="2" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="next" aria-describedby="to-error to-hint"></textarea>
       <p class="error" id="to-error" role="alert"></p>
-      <p class="hint" id="to-hint"><span id="to-note" role="status">It starts with G or C.</span> <button type="button" class="link" id="faucet">Use the test faucet’s address</button></p>
+      <p class="hint" id="to-hint">It starts with G or C. <button type="button" class="link" id="faucet">Use the test faucet’s address</button></p>
 
       <div id="which" hidden><label for="what">Token</label><select id="what"></select></div>
 
@@ -104,7 +104,7 @@
       <ol id="token-list" role="list"></ol>
       <template id="token-item"><li><p class="what"><a target="_blank" rel="noopener"></a><span></span></p><p class="hint"><button type="button" class="link"></button></p></li></template>
       <div id="own">
-        <p>You can make one of your own: <a href="https://tweet-token.stellar.buzz/">a token that fits in a tweet</a>. Only your wallet can make more of it, and you start with 1,000 coins.</p>
+        <p>You can make one of your own, with <a href="https://docs.openzeppelin.com/stellar-contracts/tokens/fungible/fungible">OpenZeppelin’s token contract</a>. Only your wallet can make more of it, and you start with 1,000 coins.</p>
         <div class="row"><button type="button" class="line" id="make-token">Make my token</button></div>
       </div>
       <p class="error" id="own-error" role="alert"></p>
@@ -113,7 +113,7 @@
       <label for="token">Add a token</label>
       <textarea id="token" rows="2" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done" aria-describedby="token-error token-hint"></textarea>
       <p class="error" id="token-error" role="alert"></p>
-      <p class="hint" id="token-hint">An asset’s code and issuer, like USDC:GBBD…, or the address of a token that fits in a tweet.</p>
+      <p class="hint" id="token-hint">An asset’s code and issuer, like USDC:GBBD…, or the address of a token made with this wallet. <button type="button" class="link" id="usdc">Add Circle’s test USDC</button></p>
       <div class="row"><button class="line" id="add-token">Add</button></div>
     </form>
   </section>

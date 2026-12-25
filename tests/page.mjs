@@ -2,9 +2,8 @@
 // however often the page is closed in between. And what worker.js answers when the archive has the balance, does not have it, or fails.
 //   node tests/page.mjs     A few seconds. Asks nobody anything: the ledgers and the archive are made up here. tests/ledgers.py reads the real ones.
 import { readFileSync } from 'node:fs';
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { gzipSync, zstdCompressSync } from 'node:zlib';
-import { execFileSync } from 'node:child_process';
 
 process.chdir(new URL('..', import.meta.url).pathname);
 const read = file => readFileSync(file, 'utf8'), between = (s, a, b) => { const i = s.indexOf(a), j = s.indexOf(b, i); if (i < 0 || j < 0) throw new Error(`the page has no "${i < 0 ? a : b}" any more`); return s.slice(i, j); };
@@ -157,7 +156,7 @@ function form(kept, says = [], code = 0) {
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const G = 'GAIH3ULLFQ4DGSECF2AR555KZ4KNDGEKN4AFI4SU2M7B43MGK3QJZNSR', C = 'CB72QEI3MTD4MGWTDHYWMEMN55SGTQVX2QGDAVW7PRZRWJFGNAVXGIC7', USD = `USD:${THEM}`;
 const h = c => c.repeat(64), sent = (n, until) => `sending ${h(n)}, good until ledger ${until}\n`, said = (n, at) => `included in ledger ${at}\nto check it later: pq result ${at} ${h('f')} ${h(n)}\n`;
-const rich = () => ({ address: US, secret: '', items: [], read: { ledger: 100, amount: '1000000000' }, tokens: [{ id: USD, at: C, label: 'USD', name: 'USD', digits: 7, read: { ledger: 100, amount: '200000000' } }, { id: 'own', at: C, label: 'Your token', name: 'coins', digits: 0, read: { ledger: 100, amount: '1000' } }] });
+const rich = () => ({ address: US, secret: '', items: [], read: { ledger: 100, amount: '1000000000' }, tokens: [{ id: USD, at: C, label: 'USD', name: 'USD', read: { ledger: 100, amount: '200000000' } }, { id: 'own', at: C, label: 'Your token', name: 'coins', read: { ledger: 100, amount: '10000000000' } }] });
 const works = 'succeeded, fee 5 stroops\n', before = `the same was already ${said('a', 5)}`, archived = 'something it needs was archived, so it did nothing, fee 5 stroops. Trying again, and bringing it back\n';
 {
   let w = rich(), f = form(w, [sent('a', 7), said('a', 5), works]);
@@ -180,8 +179,6 @@ const works = 'succeeded, fee 5 stroops\n', before = `the same was already ${sai
   const wrong = G.replace('Q', 'R'), M = `M${'A'.repeat(68)}`, key = 'SACQLR34F634EPEVCDRMFQ7QLW6USJXIBV2VV6JNG3Q5LA66ILUPSXRZ';
   check('a wrong address is noticed when it is pasted, but not while one is typed', /isn’t a complete address/.test(typed(wrong)[0]) && /M… addresses/.test(typed(M)[0]) && /secret key/.test(typed(key)[0]) && !typed(G.slice(0, 55))[0] && !typed(` ${G}\n`)[0]);
   check('and the button names only somebody who can be paid', typed(G)[1] === 'Send 5 XLM to GAIH…ZNSR' && [wrong, M, key, '', G.slice(0, 55)].every(to => typed(to)[1] === 'Send 5 XLM'));
-  const note = async (token, to) => { w = rich(); w.tokens[0].id = `USD:${G}`; w.tokens.push({ ...w.tokens[0], id: USD }); f = form(w); await f.pay(token, '5'); f.$('to').value = to; f.$('to').oninput(); return /only gets USD if/.test(f.$('to-note').textContent); };
-  check('it is said before sending that an account has to have added an asset, and only then', await note(USD, G) && !await note(USD, C) && !await note(USD, wrong) && !await note('own', G) && !await note('', G) && !await note(`USD:${G}`, G));
   w = rich(); w.tokens[1].read.amount = '-5'; f = form(w); await f.pay('own', '7'); await f.submit();
   check('and nothing is sent from less than nothing', !f.sent.length);
   // The wallet's own token. Making it fails if there is one already, and then there is nothing to say about it. Making more fails if there is none
@@ -215,7 +212,7 @@ async function look(w, said, ledgers) {
   const asks = async n => (await look({ ...rich(), made: true }, '', ledgers.slice(0, n))).asked.filter(x => x.startsWith('/balance')).length;
   check('it asks for tokens only when there can be something newer', await asks(64) === 0 && await asks(65) === 2);
   const { unit } = await look({ ...rich(), made: true }, '', ledgers);
-  check('an asset has 7 digits, and a token like ours none', same(unit(USD), { name: 'USD', digits: 7 }) && same(unit(C), { name: 'coins', digits: 0 }));
+  check('an asset is called by its code, and any other token coins', same(unit(USD), { name: 'USD' }) && same(unit(C), { name: 'coins' }));
 }
 
 // ---- what the program says, and what people type -----------------------------------------------------------------------
@@ -228,23 +225,22 @@ let typos = 0, tried = 0;
 for (const a of [G, C]) for (let i = 0; i < 56; i++) for (const c of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567') if (a[i] !== c) { tried++; typos += page.kindOf(a.slice(0, i) + c + a.slice(i + 1)) !== null; }
 check(`addresses: both kinds are known, and every wrong letter is noticed`, page.kindOf(G) === 'G' && page.kindOf(C) === 'C' && page.kindOf('') === null && page.kindOf(G.slice(1)) === null && !typos, `${typos} of ${tried}`);
 check('amounts: what is typed is what is sent', [['1', 10000000n], ['0.5', 5000000n], ['.5', 5000000n], ['5.', 50000000n], ['2,50', 25000000n], ['0.0000001', 1n], ['123456789012', 1234567890120000000n], [' 7 ', 70000000n],
-  ['', null], ['.', null], ['1,000', null], ['1.00000001', null], ['1e5', null], ['-1', null], ['1 000', null], ['0x10', null], ['1234567890123', null]].every(([s, n]) => page.unitsOf(s, 7) === n)
-  && [['5', 5n], ['9223372036854775808', 2n ** 63n], ['5.', 5n], ['0', 0n], ['1.5', null], ['1,5', null], ['1,000', null], ['12345678901234567890', null], ['', null]].every(([s, n]) => page.unitsOf(s, 0) === n));
+  ['', null], ['.', null], ['1,000', null], ['1.00000001', null], ['1e5', null], ['-1', null], ['1 000', null], ['0x10', null], ['1234567890123', null]].every(([s, n]) => page.unitsOf(s) === n));
 let back = true;
-for (let i = 0; i < 20000; i++) { const n = BigInt(below(1e6)) * BigInt(below(1e6)) * BigInt(10 ** below(7)); for (const d of [0, 7]) back &&= page.unitsOf(page.plain(n, d), d) === n && page.number(n, d).replaceAll(',', '') === page.plain(n, d); }
-check('and what is shown can be typed again: 20,000 amounts', back && page.sum(12345n, { digits: 0, name: 'coins' }) === '12,345 coins' && page.sum(1n, { digits: 0, name: 'coins' }) === '1 coin' && page.sum(100n, { digits: 0, name: 'coins' }) === '100 coins' && page.sum(15000000n, { digits: 7, name: 'USDC' }) === '1.5 USDC');
+for (let i = 0; i < 20000; i++) { const n = BigInt(below(1e6)) * BigInt(below(1e6)) * BigInt(10 ** below(7)); back &&= page.unitsOf(page.plain(n)) === n && page.number(n).replaceAll(',', '') === page.plain(n); }
+check('and what is shown can be typed again: 20,000 amounts', back && page.sum(123450000000n, { name: 'coins' }) === '12,345 coins' && page.sum(10000000n, { name: 'coins' }) === '1 coin' && page.sum(1000000000n, { name: 'coins' }) === '100 coins' && page.sum(15000000n, { name: 'USDC' }) === '1.5 USDC');
 
 // ---- worker.js, with an archive that is made up ------------------------------------------------------------------------
 
 crypto.DigestStream = class extends WritableStream { constructor() { const h = createHash('sha256'); let done; super({ write(b) { h.update(b); }, close() { done(h.digest()); } }); this.digest = new Promise(r => { done = r; }); } };
 const WORKER = read('wallet/worker.js').replace(/import .* 'cloudflare:sockets';/, '');
-const { default: worker, balanceKeys, instanceKey } = await import('data:text/javascript,' + encodeURIComponent(WORKER + 'export { balanceKeys, instanceKey };'));
+const { default: worker, balanceKey, instanceKey } = await import('data:text/javascript,' + encodeURIComponent(WORKER + 'export { balanceKey, instanceKey };'));
 const u32 = n => { const b = Buffer.alloc(4); b.writeUInt32BE(n); return b; }, words = (...n) => Buffer.concat(n.map(u32));
-const XLM = 'CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC', T = 'CB7QVK4ON4MXGVIHHUUZAYGWXHE72BE56L5EWS75OCBX5PYEVC5GNORB', [MONEY] = balanceKeys(XLM, C).map(Buffer.from), COINS = Buffer.from(balanceKeys(T, C)[1]), ITSELF = Buffer.from(instanceKey(T));
+const XLM = 'CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC', T = 'CB7QVK4ON4MXGVIHHUUZAYGWXHE72BE56L5EWS75OCBX5PYEVC5GNORB', MONEY = Buffer.from(balanceKey(XLM, C)), COINS = Buffer.from(balanceKey(T, C)), ITSELF = Buffer.from(instanceKey(T));
 const row = body => Buffer.concat([u32((0x80000000 | body.length) >>> 0), body]);
 const value = (key, ledger, n) => row(Buffer.concat([words(0, ledger, 6, 0), key, words(17, 1, 3, 15, 6), Buffer.from('amount\0\0'), words(10, 0, 0, 0), u32(n), Buffer.alloc(40), words(0)]));
 const gone = key => row(Buffer.concat([words(1, 6, 0), key])), about = row(words(0xffffffff, 30, 0));
-const other = ledger => value(Buffer.concat([MONEY.subarray(0, -5), randomBytes(1), MONEY.subarray(-4)]), ledger, 77);
+const other = ledger => value(Buffer.concat([MONEY.subarray(0, -5), Buffer.of(MONEY.at(-5) ^ 1 + below(255)), MONEY.subarray(-4)]), ledger, 77);
 // levels: what is in each of the 22 pairs of files, from the newest, as [live, archived] lists of rows
 async function answer(address, since, levels, { broken, limit = 1000, damaged, token = XLM, cache, path = `balance/${token}/${address}/${since}` } = {}) {
   const files = {}, none = '0'.repeat(64), list = [];
@@ -287,7 +283,7 @@ const instance = code => row(Buffer.concat([words(0, L, 6, 0), ITSELF, words(19,
 const is = async rows => (await answer(C, 0, { 1: [rows] }, { path: `token/${T}` })).ours;
 check('a token is ours if it has our code, and nothing else is', await is([instance(CODE)]) === true && await is([instance('00'.repeat(32))]) === false && await is([]) === false && await is([value(MONEY, L, 5)]) === false
   && await is([row(Buffer.concat([words(0, L, 6, 0), ITSELF, words(19, 1, 0, 0)]))]) === false);
-check('and that is the code of token/token.wat, and of the program', createHash('sha256').update(execFileSync('wat2wasm', ['token/token.wat', '--output=-'])).digest('hex') === CODE && Buffer.from(read('pq/pq.c').match(/TOKEN\[32\] = \{.*?\n(.*?)\}/s)[1].split(',').map(Number)).toString('hex') === CODE);
+check('and that is the code of coins/coins.wasm, and of the program', createHash('sha256').update(readFileSync('coins/coins.wasm')).digest('hex') === CODE && Buffer.from(read('pq/pq.c').match(/TOKEN\[32\] = \{.*?\n(.*?)\}/s)[1].split(',').map(Number)).toString('hex') === CODE);
 // The list of ledgers. A page that was told of none would think that the network is a new one, and forget its wallet
 let files = 0;
 const list = async (file, times = 1) => { globalThis.fetch = async url => ++files && url.includes('list-type') ? new Response('<Key>x/FF--6500000.xdr.zst</Key><Key>x/FE--6500001.xdr.zst</Key>') : file(url); const { default: worker } = await import('data:text/javascript,' + encodeURIComponent(WORKER + `// ${Math.random()}`)); const once = async () => (await worker.fetch(new Request('https://x.test/ledgers'), {}, { waitUntil: p => p })).json(); while (--times) await once().catch(() => {}); return once(); };

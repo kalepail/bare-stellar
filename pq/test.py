@@ -5,7 +5,7 @@ contract  attacks.py: who gets in and who does not, in Stellar's own contract ho
 client    each command would send what it was told, signed for that alone, to the right wallet, and never a list of keys that would lock it
 host      what a transaction says it touches is what the host touches, and what it declares is enough
 games     seqtest.c, liars.c and tests/storetest.c: repeated commands, and validators and a store that lie, also against whole commands
-mutants   the protection against paying twice, losing the wallet and leaving keys in memory is broken in 85 ways, one at a time. Is each noticed?
+mutants   the protection against paying twice, losing the wallet and leaving keys in memory is broken in 88 ways, one at a time. Is each noticed?
 
 Needs wat2wasm, tests/hostcheck, and for one check an OpenSSL that knows ML-DSA. test.py NAME... runs only those, and several can run at once.
 """
@@ -16,7 +16,7 @@ DIR = os.environ.setdefault("PQ_DIR", "build/pqclient" + "".join("-" + a for a i
 os.environ["ATTACKS"] = os.path.abspath(f"{DIR}/attacks")
 sys.dont_write_bytecode = True
 import attacks
-WALLET = f"{attacks.BUILD}/pq"
+WALLET, COINS = f"{attacks.BUILD}/pq", "coins/coins.wasm"
 FLAGS = "-std=c11 -Oz -ffreestanding -nostdinc -fno-stack-protector -Wno-unused-function -Wl,-dead_strip".split()
 def cc(out, src, *more): subprocess.run(["clang", *FLAGS, *more, "-o", out, src], check=True)
 def out(*a, **k): return subprocess.run(a, capture_output=True, text=True, **k)
@@ -106,19 +106,19 @@ def commands(d):
     check("where the wallet is", W == hashlib.sha256(n4(8) + net + n4(0) + n4(1) + M + hashlib.sha256(made + wasm).digest()).digest())
     asked("wallet", call(M, "", attacks.contract(M), attacks.raw(wasm), made, attacks.void), False, "b", "wallet", path("b"), path("a"))
     # Other tokens: assets with short and long codes, and the wallet's own, which the maker puts at an address of its own.
-    issuer, tweet = attacks.ACCOUNT, bytes.fromhex(subprocess.run("wat2wasm token/token.wat --output=- | shasum -a 256", shell=True, capture_output=True, text=True).stdout[:64])
+    issuer, coins = attacks.ACCOUNT, hashlib.sha256(open(COINS, "rb").read()).digest()
     contract_of = lambda code: hashlib.sha256(n4(8) + net + n4(1) + (n4(1) + code.encode().ljust(4, b"\0") if len(code) < 5 else n4(2) + code.encode().ljust(12, b"\0")) + n4(0) + issuer).digest()
     for i, code in enumerate(("A", "USDC", "ABCDE", "abcdefghij12")):
         asked(f"send {code}", call(contract_of(code), "transfer", attacks.contract(W), attacks.account(G), attacks.i128(20 + i)), "a", "a", "send", path("a"), f"{code}:{key(6, issuer)}", key(6, G), 20 + i)
         check(f"where {code} is", strkey(re.search("token +(C.{55})", pq("address", path("a"), f"{code}:{key(6, issuer)}").stdout)[1]) == contract_of(code).hex())
-    owned = attacks.vec(attacks.contract(W)); T = hashlib.sha256(n4(8) + net + n4(0) + n4(1) + M + hashlib.sha256(owned + tweet).digest()).digest()
+    owned = attacks.vec(attacks.contract(W)); T = hashlib.sha256(n4(8) + net + n4(0) + n4(1) + M + hashlib.sha256(owned + coins).digest()).digest()
     asked("send a token of ours", call(T, "transfer", attacks.contract(W), attacks.contract(C), attacks.i128(8)), "c", "b", "send", path("b"), key(2, T), key(2, C), 8, path("c"))
-    asked("token", call(M, "", attacks.contract(M), attacks.raw(tweet), owned, attacks.void), False, "b", "token", path("b"), path("a"))
+    asked("token", call(M, "", attacks.contract(M), attacks.raw(coins), owned, attacks.void), False, "b", "token", path("b"), path("a"))
     asked("mint", call(T, "mint", attacks.contract(W), attacks.i128(9)), "a", "b", "mint", path("b"), 9, path("a"))
     asked("send own", call(T, "transfer", attacks.contract(W), attacks.account(G), attacks.i128(10)), "a", "b", "send", path("b"), "own", key(6, G), 10, path("a"))
     for what in ("token", path("a")), ("mint", path("a"), 3), ("address", path("a"), "own"): check(f"{what[0]} does not say where the token is", key(2, T) in pq(*what).stdout)
     # Rent: brought back first, then extended. For the wallet its code, itself and its XLM; for all the code there is, and the maker.
-    code = lambda b: ("code", b.hex()); shared = [code(wasm), code(maker), code(tweet), ("instance", M.hex())]; its = [code(wasm), ("instance", W.hex()), ("balance", xlm.hex(), W.hex())]
+    code = lambda b: ("code", b.hex()); shared = [code(wasm), code(maker), code(coins), ("instance", M.hex())]; its = [code(wasm), ("instance", W.hex()), ("balance", xlm.hex(), W.hex())]
     for words, what in (("maker", path("a"), 30), shared), (("renew", path("b"), 30, path("a")), its):
         sent = [declared(bytes.fromhex(t))[0] for t in re.findall(r"^tx (\w+)$", pq(*words).stdout, re.M)]
         check(f"what {words[0]} keeps", sent == [[[], sorted(what)], [sorted(what), []]])
@@ -173,9 +173,7 @@ def key(b, at): # one ledger key, and where it ends. Only the kinds this client 
     who, at = b[at + 8:at + 40].hex(), at + 40
     if u32(b, at) == 20: return ("instance", who), at + 8
     if u32(b, at) == 21: return ("nonce", who), at + 16
-    if u32(b, at) == 0: return ("admin", who), at + 12
-    if u32(b, at) == 18: return ("holding", who, b[at + 8 + 4 * (1 - u32(b, at + 4)):at + 40 + 4 * (1 - u32(b, at + 4))].hex()), at + 44 + 4 * (1 - u32(b, at + 4))
-    if u32(b, at) == 16 and b[at + 20:at + 27] == b"Balance" and u32(b, at + 32) == 1: return ("balance", who, b[at + 36:at + 68].hex()), at + 72
+    if u32(b, at) == 16 and b[at + 20:at + 27] == b"Balance": at += 4 * (u32(b, at + 32) == 0); return ("balance", who, b[at + 36:at + 68].hex()), at + 72   # an account has one word more
     raise ValueError
 def declared(tx):
     """The footprint and the resources at the end of a transaction: found by reading it from everywhere it could start."""
@@ -185,7 +183,8 @@ def declared(tx):
             if tx[start:start + 7] != b"\0\0\0\1\0\0\0" or tx[start + 7] > 1: continue
             at, sets, archived = start + 8, [], None
             if tx[start + 7]:                                                 # a list of entries that may be archived
-                archived = [u32(tx, at + 4 + 4 * i) for i in range(u32(tx, at) if u32(tx, at) < 10 else 0)]; at += 4 + 4 * u32(tx, at)
+                if u32(tx, at) > 10: raise ValueError
+                archived = [u32(tx, at + 4 + 4 * i) for i in range(u32(tx, at))]; at += 4 + 4 * u32(tx, at)
             for _ in range(2):
                 n, at, keys = u32(tx, at), at + 4, []
                 if n > 10: raise ValueError
@@ -201,37 +200,40 @@ def touched(text):
     for how, what in re.findall(r"^  (ro|rw) (.*) \(\d+ byte key\)$", text, re.M):
         c = re.findall(r"\b[CG][A-Z2-7]{55}\b", what)
         sets[how].append(("trustline", re.search(r"account_id: \S*Uint256\((\w+)\)", what)[1]) if what.startswith("Trustline") else ("account", re.search(r"Uint256\((\w+)\)", what)[1]) if what.startswith("Account") else ("code", what.split()[1]) if what.startswith("ContractCode") else
-                         ("instance", strkey(c[0])) if "Instance" in what else ("nonce", strkey(c[0])) if "Nonce" in what else ("admin", strkey(c[0])) if "Bool(false)" in what else ("holding" if "Vec[" not in what else "balance", *map(strkey, c)))
+                         ("instance", strkey(c[0])) if "Instance" in what else ("nonce", strkey(c[0])) if "Nonce" in what else ("balance", *map(strkey, c)))
     return [sorted(sets["ro"]), sorted(sets["rw"])], int(re.search(r"  cpu (\d+)", text)[1]), sum(map(int, re.findall(r"wrote (\d+) bytes", text)))
 def host(probe=None, quiet=False):
     PROBE = probe or f"{DIR}/probe"
     seed = "11" * 32; w = attacks.World("pq", WALLET, ml(seed)); own, made = out(PROBE, seed, "token").stdout.split()
+    coins = open(COINS, "rb").read()
     keys = lambda n: ["--", "agreed", "W.", "val:" + out(PROBE, seed, "keys", *[f"{k:02x}" * 32 for k in range(1, n + 1)]).stdout]
-    subprocess.run(["wat2wasm", "token/token.wat", "-o", f"{DIR}/token.wasm"], check=True)
     # In the order of probe.c. A long number is an address or a value of this test, and is not printed.
     calls = [attacks.words("agreed xlm.transfer W acct:9 i128:2"), attacks.words("agreed xlm.transfer W contract:9 i128:2"), keys(1), keys(7), None, None,
              *[attacks.words(f"agreed {c}") for c in ("A.transfer W acct:9 i128:2", "B.transfer W acct:9 i128:2", "A.transfer W contract:9 i128:2", "A.transfer W acct:7 i128:2")],
-             ["--", "@9", "M.", w.make[1], "hex:" + hashlib.sha256(open(f"{DIR}/token.wasm", "rb").read()).hexdigest(), f"val:{made}", "void"],
+             ["--", "@9", "M.", w.make[1], "hex:" + hashlib.sha256(coins).hexdigest(), f"val:{made}", "void"],
              *[attacks.words(f"agreed {c}") for c in ("T.mint W i128:9", "T.transfer W acct:9 i128:2", "T.transfer W contract:9 i128:2")]]
-    worked = w.host("--", "signs", f"W={PROBE} {seed}", *attacks.words("A.transfer source W i128:9"), *attacks.words("B.transfer source W i128:9"), *[x for c in calls if c for x in c],
-                    options=["--asset", "A=TEST", "--asset", "B=TESTTOKEN", "--also", f"{DIR}/token.wasm", "--name", f"T={own}"])
-    parts, ok = re.split(r"^(?=invoke [^\n]*: ok )", w.text, flags=re.M), all(worked)
-    if not ok:
-        if not quiet: print(w.text[-3000:])
-        return False
+    steps = ["--", "signs", f"W={PROBE} {seed}", *attacks.words("A.transfer source W i128:9"), *attacks.words("B.transfer source W i128:9"), *[x for c in calls if c for x in c]]
+    calls[4:6] = attacks.words("xlm.transfer source W"), ["--", "@9 M."]     # which happened before all others
+    def happened(*more):
+        if not all(w.host(*steps, options=["--asset", "A=TEST", "--asset", "B=TESTTOKEN", "--also", COINS, "--name", f"T={own}", *more])): return quiet or print(w.text[-3000:])
+        parts = re.split(r"^(?=invoke [^\n]*: ok )", w.text, flags=re.M); did = parts[-(len(calls) - 2):]
+        did[4:4] = [next(p for p in parts if p.startswith("invoke " + " ".join(c[1:]))) for c in calls[4:6]]
+        return did
+    did, anew = happened(), happened("--uncached")                              # the second time, all code has to be read anew, as after it was archived
+    if not isinstance(did, list) or not isinstance(anew, list): return False
+    ok = True
     sent = [bytes.fromhex(t) for t in out(PROBE, seed, "transactions").stdout.split()]
     if len(sent) != 2 * len(calls): return False
-    did = parts[-(len(calls) - 2):]; calls[4:6] = attacks.words("xlm.transfer source W"), ["--", "@9 M."]
-    did[4:4] = [next(p for p in parts if p.startswith("invoke " + " ".join(c[1:]))) for c in calls[4:6]]
-    for tx, again, call, happened in zip(sent, sent[len(calls):], calls, did):
+    for tx, again, call, once, later in zip(sent, sent[len(calls):], calls, did, anew):
         says, work, bytes_, read, _ = declared(tx)
         both, more = sorted(says[0] + says[1]), declared(again)              # sent again because something was archived: all is written, and all that can be archived is named, in order
-        back = more[0] == [[], both] and sorted(more[4] or []) == [k for k in both if k[0] not in ("account", "nonce", "trustline")] and more[1:4] == (work, bytes_ + 4096, read + 4096) and u32(again, 40) == u32(tx, 40) + 10**7
+        room = 4096 + (len(coins) if ("code", hashlib.sha256(coins).hexdigest()) in both else 0)
+        back = more[0] == [[], both] and sorted(more[4] or []) == [k for k in both if k[0] not in ("account", "nonce", "trustline")] and more[1:4] == (work + 250 * (room - 4096), bytes_ + room, read + room) and u32(again, 40) == u32(tx, 40) + 3 * 10**7
         back &= tx[112:264] == again[112:264]                               # and it is the same call
         back &= all(int.from_bytes(t[-84:-76], "big") == u32(t, 40) for t in (tx, again))   # what it says it may cost is all that is offered, here without a tip
-        does, cpu, wrote = touched(happened)
+        (does, cpu, wrote), hard = touched(once), touched(later)[1]; back &= hard <= more[1]
         ok &= says == does and cpu <= work and wrote <= bytes_ and back
-        if not quiet: print(f"  {' '.join(c if len(c) < 20 else '…' for c in call[1:])}: {'exactly' if says == does else 'NOT'} what it says it touches, {cpu:,} of {work:,} instructions, {wrote} of {bytes_} bytes written{'' if back else ', and WRONG when it is to bring entries back'}")
+        if not quiet: print(f"  {' '.join(c if len(c) < 20 else '…' for c in call[1:])}: {'exactly' if says == does else 'NOT'} what it says it touches, {cpu:,} of {work:,} instructions ({hard:,} of {more[1]:,} with code from the archive), {wrote} of {bytes_} bytes written{'' if back else ', and WRONG when it is to bring entries back'}")
         if says != does and not quiet: print("    says", says, "\n    does", does)
     return ok
 
@@ -328,10 +330,12 @@ MUTANTS = [ # what is broken, the file, what is there, what takes its place
     ("tokens: XLM is sent instead", "pq/pq.c", 'else if (!send) token_xlm(', 'else if (true) token_xlm('),
     ("tokens: the issuer is taken for a holder", "pq/pq.c", "    if (issuer) return;", "    if (issuer && false) return;"),
     ("tokens: a new holder's entry is not prepared", "pq/pq.c", "if (t->kind == ASSET && x->to.is_contract) {", "if (false) {"),
-    ("tokens: the code is not named", "pq/pq.c", "    if (t->kind == OURS) w_code_key(", "    if (false) w_code_key("),
-    ("tokens: ours is taken for an asset", "pq/pq.c", "        if (t->kind != OURS) { w_u32(w, SCV_VEC)", "        if (true) { w_u32(w, SCV_VEC)"),
+    ("tokens: the code is not named", "pq/pq.c", "w_code_key(footprint_add(f, false), TOKEN); r->", "r->"),
+    ("tokens: balances are looked for under another name", "pq/pq.c", 'w_var(w, "Balance", 7);', 'w_var(w, "Holding", 7);'),
     ("tokens: a trustline is taken for an account", "pq/pq.c", "        if (t->kind == ASSET) w_raw(w, t->asset", "        if (false) w_raw(w, t->asset"),
-    ("tokens: the admin is not named", "pq/pq.c", "if (x->mint) touch_admin(f, t, false); else", "if (!x->mint)"),
+    ("tokens: a mint is taken for a payment", "pq/pq.c", "if (!x->mint) touch_balance(", "touch_balance("),
+    ("tokens: no work to read the code anew", "src/tx.c", "RESTORE_WORK = 250", "RESTORE_WORK = 0"),
+    ("tokens: no room to bring the code back", "pq/pq.c", "r->code_bytes = TOKEN_BYTES;", ""),
     ("tokens: too little is declared", "pq/pq.c", "        r->write_bytes += 224;", "        r->write_bytes += 100;"),
     ("tokens: the payer owns what is made", "pq/pq.c", "w_u32(&w, SCV_VEC); w_u32(&w, 1); w_u32(&w, 1); w_holder(&w, &m->at);", "w_u32(&w, SCV_VEC); w_u32(&w, 1); w_u32(&w, 1); w_holder(&w, &m->maker);"),
     ("keys: one can be there twice", "pq/pq.c", "        if (equal(ids[k], ids[k - 1], 32)) return false;\n", ""),

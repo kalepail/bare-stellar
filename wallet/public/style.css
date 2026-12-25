@@ -93,7 +93,6 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px
 #send form { padding-top: 20px; }
 #which, #which + label { display: block; margin-top: 20px; }
 .also { font-size: 18px; line-height: 24px; font-weight: 700; margin-bottom: 4px; }
-.asked { color: var(--ink); font-weight: 600; }
 #nothing { margin-top: 12px; }
 #items { margin-top: 8px; }
 #more { text-align: left; padding-left: 0; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }

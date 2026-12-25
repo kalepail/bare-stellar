@@ -58,9 +58,8 @@ def has(who):
     return int.from_bytes(data[(at := data.index(b"amount\0\0") + 12):at + 16], "big")
 
 def holds(token, who):
-    """The same for another token: an asset, which has a map with an amount, or ours, which has only the number."""
-    at, holder = raw(token), n4(18) + (n4(1) if who[0] == "C" else n4(0) * 2) + raw(who)
-    data = entry(at, n4(16) + n4(1) + n4(2) + n4(15) + n4(7) + b"Balance\0" + holder) or entry(at, holder)
+    """The same for another token: an asset, which has a map with an amount, or OpenZeppelin's, which has only the number."""
+    data = entry(raw(token), n4(16) + n4(1) + n4(2) + n4(15) + n4(7) + b"Balance\0" + n4(18) + (n4(1) if who[0] == "C" else n4(0) * 2) + raw(who))
     if not data: return 0
     return int.from_bytes(data[(i := data.index(b"amount\0\0") + 12):i + 16] if b"amount" in data else data[-16:], "big")
 def cli(*a): return subprocess.run(["stellar", "--config-dir", f"{DIR}/cli", *a], capture_output=True, text=True, check=True).stdout.strip()
@@ -80,7 +79,9 @@ check("c is for a's wallet", wallet[C] == wallet[A])
 D = f"{DIR}/d"
 t = pq("key d", "keygen", D, sends=0); account[D], wallet[D] = [re.search(rf"\b{x}[A-Z2-7]{{55}}\b", t)[0] for x in "GC"]
 def tokens():
-    friendbot(account[D]); pq("d's wallet, which never gets any XLM", "wallet", D)
+    cli("keys", "generate", "anybody"); friendbot(cli("keys", "address", "anybody")); friendbot(account[D])
+    check("the token's code is on the network, or is now", cli("contract", "upload", "--wasm", "coins/coins.wasm", "--source", "anybody", "--network", "testnet") == hashlib.sha256(open("coins/coins.wasm", "rb").read()).hexdigest())
+    pq("d's wallet, which never gets any XLM", "wallet", D)
     own = re.search(r"token +(C\w+)", pq("d's own token", "token", D))[1]
     pq("d makes 1,000", "mint", D, 1000)
     pq("d sends some to an account", "send", D, "own", account[B], 300); pq("d sends some to a contract", "send", D, own, wallet[B], 200)

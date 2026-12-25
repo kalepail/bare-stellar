@@ -80,9 +80,9 @@ get="cp /p/history/{0} {1}"
 '''
 
 
-TOKEN = subprocess.run(["wat2wasm", "token/token.wat", "--output=-"], capture_output=True, check=True).stdout
-XLM_CONTRACT = "    static const u8 TWEET[] = {" + ", ".join(map(str, TOKEN)) + "};" + """
-    if (str_eq(cmd, "token-code")) { deliver("the token's code", payer, null, tx_code, &(code){TWEET, sizeof TWEET}); return 0; }
+TOKEN = open("coins/coins.wasm", "rb").read()
+XLM_CONTRACT = "    static const u8 COINS[] = {" + ", ".join(map(str, TOKEN)) + "};" + """
+    if (str_eq(cmd, "token-code")) { deliver("the token's code", payer, null, tx_code, &(code){COINS, sizeof COINS}); return 0; }
     if (str_eq(cmd, "create-xlm")) {                             // on a new network, nobody has created XLM's contract yet
         static footprint f; u8 xlm[32]; tx_params p = {.inclusion_fee = 10000}; receipt r; copy(p.source, k.pub, 32); xlm_contract(xlm, net);
         if (!client_open(&LINE, ON) || prepare(&LINE, &p)) die("no network");
@@ -128,7 +128,7 @@ def start():
         open(f"{DIR}/{file}", "w").write(t)
     key_of = lambda k: "{" + ", ".join(map(str, k)) + "}"
     change("src/consensus.c", (r"static const network TESTNET = \{.*?\}\};", f'static const network TESTNET = {{"{PASS}", "127.0.0.1", "/", 11625, 9, 1, 1, {{{{"{ip()}", {key_of(pub)}}}}}}};'))
-    change("src/client.c", (r"close_time \+ 7", "close_time + 1"))   # what counts as the newest ledger is at most 7 seconds old, which is 7 of these
+    change("src/client.c", (r"close_time \+ 5", "close_time + 1"))   # what counts as the newest ledger is at most 5 seconds old, which is 5 of these
     change("src/run.c", (r"\.by = by\}", ".by = by, .restore = RESTORE}"))
     change("pq/pq.c", (r"static const holder MADE_THE_MAKER = \{.*?\}\};", f"static const holder MADE_THE_MAKER = {{false, {key_of(root)}}};"),
            # reading an entry costs 59,052 instructions on a new network, and 331 where validators voted for it
@@ -148,7 +148,6 @@ def contract(c): return word(6) + word(1) + raw(c)
 def code_key(h): return word(7) + h
 def instance_key(c): return contract(c) + word(20) + word(1)
 def balance_key(xlm, c): return contract(xlm) + word(16) + word(1) + word(2) + word(15) + word(7) + b"Balance\0" + word(18) + word(1) + raw(c) + word(1)
-def holding_key(token, c): return contract(token) + word(18) + word(1) + raw(c) + word(1)
 def ask(what, keys):
     body = "&".join("key=" + urllib.parse.quote(base64.b64encode(k).decode(), safe="") for k in keys).encode()
     return json.load(urllib.request.urlopen(f"http://{ip()}:11627/{what}", body, timeout=5))
@@ -188,12 +187,12 @@ def main():
     code = hashed("PQ")
     stranger = strkey(2, bytes([7]) * 32)
     all_, purse, theirs = [code_key(code), instance_key(wallet), balance_key(xlm, wallet)], balance_key(xlm, wallet), balance_key(xlm, stranger)
-    coins = holding_key(token, wallet); its = [code_key(hashlib.sha256(TOKEN).digest()), instance_key(token), coins, contract(token) + word(0) + word(0) + word(1)]   # its code, itself, the wallet's balance and who may mint
-    check("and a token of the wallet's own, with 100 in it", states(its) == ["live"] * 4 and holds(coins) == 100, (states(its), holds(coins)))
+    coins = balance_key(token, wallet); its = [code_key(hashlib.sha256(TOKEN).digest()), instance_key(token), coins]   # its code, itself and the wallet's balance
+    check("and a token of the wallet's own, with 100 in it", states(its) == ["live"] * 3 and holds(coins) == 100, (states(its), holds(coins)))
     before = entries(all_)
     check("the code, a wallet and its XLM exist", states(all_) == ["live"] * 3 and has(purse) == 10**8, states(all_))
     mine = all_[:2]                                             # XLM's contract keeps a balance for 30 days whenever it moves, so that one is still there
-    wait(lambda: states(mine + its) == ["archived"] * 6 and not ask("getledgerentryraw", mine + its).get("entries"), LIFE + 90)
+    wait(lambda: states(mine + its) == ["archived"] * 5 and not ask("getledgerentryraw", mine + its).get("entries"), LIFE + 90)
     print(f"ledger {now()}: the rent has run out, and the wallet and its code have been moved to the archive", flush=True)
     pq("pay", stranger, 5)
     check("an archived wallet cannot pay", has(theirs) == 0 and states(mine) == ["archived"] * 2, states(all_))
@@ -203,11 +202,11 @@ def main():
     pq("pay", stranger, 8, with_="/again")
     check("and does no harm where nothing is archived", same() and has(theirs) == 14, has(theirs))
     pq("send", token, stranger, 3)
-    check("an archived token cannot be sent", states(its) == ["archived"] * 4, states(its))
+    check("an archived token cannot be sent", states(its) == ["archived"] * 3, states(its))
     pq("send", token, stranger, 4, with_="/again")
-    check("sent again, it brings back what it needs of the token, and pays", states(its) == ["live"] * 3 + ["archived"] and holds(coins) == 96 and holds(holding_key(token, stranger)) == 4, (states(its), holds(coins)))
+    check("sent again, it brings the token back, and pays", states(its) == ["live"] * 3 and holds(coins) == 96 and holds(balance_key(token, stranger)) == 4, (states(its), holds(coins)))
     pq("mint", 5, with_="/again")
-    check("and minting brings back who may mint", states(its) == ["live"] * 4 and holds(coins) == 101, (states(its), holds(coins)))
+    check("and more can be made", holds(coins) == 101, holds(coins))
     run(DIR + "/bin", "keygen", DIR + "/second"); run(DIR + "/bin", "keygen", DIR + "/third")
     wallet_at = lambda k: re.search(r"wallet  (C\w+)", run(DIR + "/bin", "address", DIR + k).stdout)[1]
     check("the maker is still in the archive", states(MAKER) == ["archived"] * 2, states(MAKER))

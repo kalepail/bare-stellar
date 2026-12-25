@@ -15,9 +15,9 @@ build/pq pay     keys/me G... 1000000                  # pay any account or cont
 build/pq renew   keys/me 30                            # everything the wallet needs, for 30 more days, or bring it back
 
 build/pq send    keys/me USDC:G... C... 5000000        # another asset, by its code and issuer, in its smallest unit
-build/pq token   keys/me                               # a token of the wallet's own, once: the one in token/
-build/pq mint    keys/me 1000                          # make some of it
-build/pq send    keys/me own G... 250                  # and send it. Somebody else's token goes by its address
+build/pq token   keys/me                               # a token of the wallet's own, once: OpenZeppelin's, in coins/
+build/pq mint    keys/me 10000000000                   # make 1,000 of it
+build/pq send    keys/me own G... 2500000000           # and send 250. Somebody else's token goes by its address
 
 build/pq keygen  keys/spare C...                       # a second key for the same wallet, and its name, X...
 build/pq allow   keys/me X...                          # from now on the wallet obeys keys/me and that one
@@ -29,7 +29,8 @@ Every command that sends something says what came of it, proven, about 12 second
 | | |
 |---|---|
 | [`pq/`](pq/) | the wallet: [contract](pq/pq.wat), [the one that creates it](pq/maker.wat), [client](pq/pq.c), and what attacks all three. And [three smaller wallets](pq/examples/), as examples |
-| [`token/`](token/) | a token in 682 bytes, which fits in one post on X as 278 characters, with its client and tests |
+| [`coins/`](coins/) | the token that a wallet can make for itself: [OpenZeppelin's](https://docs.openzeppelin.com/stellar-contracts/tokens/fungible/fungible), as their wizard writes it. It follows SEP-41, so explorers show it |
+| [`token/`](token/) | an experiment that the wallet does not use: a token in 682 bytes, which fits in one post on X as 278 characters, with its client and tests |
 | [`src/`](src/) | what every client needs and what is expensive to get right. Each contract gets a client of its own on top of it, and nothing generic |
 | [`wallet/`](wallet/), [`site/`](site/) | the web pages of the two |
 | [`spec/`](spec/) | the research: each protocol rule with its source line, and whether it was run or only read |
@@ -40,17 +41,17 @@ It obeys ML-DSA-65 keys (FIPS 204), one or several, and stores nothing but the S
 
 **Keys can be replaced, and the address stays.** Any one of the keys can add others and take others away. So make a second key, keep it somewhere else, and add it before you need it: with only one, a lost key is a lost wallet. A stolen key can also take yours away, so whoever is first wins. This client always keeps the key that signs, so no command can lock a wallet. Each key file has an account of its own that pays the fees, so the second one needs a little XLM too.
 
-It answers through `__check_auth`, the standard way for a contract to hold funds like an account. So it can hold and send any token and be asked from deep inside other contracts. This client sends XLM, every other asset of Stellar's, and tokens made of the contract in `token/`. Nobody is asked what a payment will touch, so the client has to know how a token keeps its balances. It knows these.
+It answers through `__check_auth`, the standard way for a contract to hold funds like an account. So it can hold and send any token and be asked from deep inside other contracts. This client sends XLM, every other asset of Stellar's, and tokens made of the contract in `coins/`. Nobody is asked what a payment will touch, so the client has to know how a token keeps its balances. It knows these.
 
 **Everything rests on ML-DSA.** It is young. If it is ever broken, so is this wallet, and there is nothing behind it. [What would be left then](spec/14-quantum.md#is-ml-dsa-alone-enough).
 
 **Ed25519 is still there where Stellar insists on it:** the account that pays the fees, the connection, and the votes of validators. None of them can move what is in the wallet. What else is safe, what is not, and what only Stellar can change: [spec/14](spec/14-quantum.md). How the wallet came to be 209 bytes: [spec/17](spec/17-pq.md).
 
-A contract has to be paid for in advance, and using it does not extend that. A new wallet is paid for about 7 days. When the time runs out it is archived, and nothing is lost: the next payment brings back what it needs, for about 0.01 XLM more, and `renew` brings back everything and keeps it. A wallet's XLM is archived after about 30 days without a payment in or out, and a token of the kind in `token/` after about 7 days, balances and all. They come back in the same way. 30 days cost a wallet about 0.007 XLM on testnet in December 2026. That is the lowest rate there is, and it can rise when the network stores more. What all wallets share, the code and the contract that creates them, costs about 0.7 XLM for 30 days and is paid for until June 2027, and so is the token's code.
+A contract has to be paid for in advance, and using it does not extend that. A new wallet is paid for about 7 days. When the time runs out it is archived, and nothing is lost: the next payment brings back what it needs, for about 0.01 XLM more, and `renew` brings back everything and keeps it. A wallet's XLM is archived after about 30 days without a payment in or out, a token that a wallet made after about 7 days, and a balance of it 7 to 30 days after it last moved. They come back in the same way. 30 days cost a wallet about 0.007 XLM on testnet in December 2026. That is the lowest rate there is, and it can rise when the network stores more. What all wallets share, the code and the contract that creates them, costs about 4 XLM for 30 days, most of it for the token's code, and is paid for until June 2027.
 
 ## In a browser
 
-[wallet.stellar.buzz](https://wallet.stellar.buzz) makes a `pq` wallet on testnet, pays from it, makes a token for it and gives it a backup key. It runs the same program as `build/pq`, compiled to WebAssembly: 72 KB, 35 KB to download. The key stays in the browser, which does all of the signing and talks to the validators itself. The page also pays for the wallet: for 180 days soon after it was made, and again when it is opened and less than half of that is left.
+[wallet.stellar.buzz](https://wallet.stellar.buzz) makes a `pq` wallet on testnet, pays from it, makes a token for it and gives it a backup key. It runs the same program as `build/pq`, compiled to WebAssembly: 66 KB, 33 KB to download. The key stays in the browser, which does all of the signing and talks to the validators itself. The page also pays for the wallet: for 180 days soon after it was made, and again when it is opened and less than half of that is left.
 
 | `wallet/` | |
 |---|---|
@@ -140,7 +141,7 @@ tests/hostcheck/probes/run.sh                          # the evidence behind spe
 
 They need clang, Python, Node, OpenSSL, `wat2wasm` (wabt), `brotli` and `zstd`. Beyond that:
 
-- `pq/testnet.py` needs the [Stellar CLI](https://github.com/stellar/stellar-cli), to issue an asset.
+- `pq/testnet.py` needs the [Stellar CLI](https://github.com/stellar/stellar-cli), to issue an asset and upload the token's code. So does building `coins/`, which nothing here needs.
 - `pq/test.py` and `token/test.py` need `tests/hostcheck`. The client against liars runs on macOS only.
 - `token/test.py` needs `(cd site && npm ci)`, for Base2048.
 - `tests/ledgers.py` needs `wallet/build.sh` for its last part.
@@ -151,11 +152,11 @@ The tests use Node, Rust and Python as independent judges. The product does not.
 ## Limits
 
 - **Testnet only.**
-- **Only tokens it knows:** Stellar's own assets, and tokens made of the contract in `token/`. Any other contract may keep its balances in its own way, and finding out takes a simulation, which this project does without.
+- **Only tokens it knows:** Stellar's own assets, and tokens made of the contract in `coins/`. Any other contract may keep its balances in its own way, and finding out takes a simulation, which this project does without.
 - **`pq` does not say what a wallet has.** `pq moved` proves what came and went in the ledgers of the last minutes, but not what was there before. See [spec/06](spec/06-ledger-state-from-archives.md).
 - **Not audited.** `tests/timing.py` finds no timing leak in signing, in what clang makes for a 64-bit ARM. It says what it does not cover.
 - Validators' addresses and keys, and the store's folder, are fixed in `src/consensus.c`. A testnet reset changes the folder: [spec/19](spec/19-after-a-testnet-reset.md) says what to do.
 
 ## License
 
-[Apache-2.0](LICENSE). Bundled with the web pages, under their own licences: [the packages in `vendor.js`](site/public/vendor.LICENSES.txt) and the fonts of [the wallet's pages](wallet/public/fonts.LICENSES.txt) and [the token's](site/public/fonts.LICENSES.txt). This is an experiment, not audited, and comes without any warranty.
+[Apache-2.0](LICENSE). The token in `coins/` is OpenZeppelin's, under [the MIT License](coins/LICENSE). Bundled with the web pages, under their own licences: [the packages in `vendor.js`](site/public/vendor.LICENSES.txt) and the fonts of [the wallet's pages](wallet/public/fonts.LICENSES.txt) and [the token's](site/public/fonts.LICENSES.txt). This is an experiment, not audited, and comes without any warranty.

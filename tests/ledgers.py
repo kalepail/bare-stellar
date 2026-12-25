@@ -63,11 +63,10 @@ globalThis.fetch = async url => { const b = readFileSync(dir + '/' + url.split('
 crypto.DigestStream = class extends WritableStream { constructor() { const h = createHash('sha256'); let done; super({ write(b) { h.update(b); }, close() { done(h.digest()); } }); this.digest = new Promise(r => { done = r; }); } };
 const { names, search } = await import('data:text/javascript,' + encodeURIComponent(js));
 for (const j of jobs) {
-  const [file, key] = j.split(':'), keys = [Buffer.from(key ?? '', 'hex')];
+  const [file, key] = j.split(':'), want = Buffer.from(key ?? '', 'hex');
   if (!key) { all[file] = await names(file); continue; }
-  keys.unshift(Buffer.concat([keys[0], Buffer.alloc(1, 7)])); // one that is nowhere, as the Worker asks for two at a time
-  all[j] = await search(file, keys);
-  for (damage of [.2, .4, .6, .8]) await search(file, keys).then(f => { if (JSON.stringify(f) !== JSON.stringify(all[j])) all[j] = 'took a damaged file'; }, () => {});
+  all[j] = await search(file, want);
+  for (damage of [.2, .4, .6, .8]) await search(file, want).then(f => { if (JSON.stringify(f) !== JSON.stringify(all[j])) all[j] = 'took a damaged file'; }, () => {});
   damage = null;
 }
 console.log(JSON.stringify(all));"""

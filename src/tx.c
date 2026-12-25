@@ -20,8 +20,8 @@ typedef struct { u8 wallet[32], request[32]; bool one; } permission; // one: all
 typedef struct { u8 source[32]; i64 seq; u32 max_ledger, inclusion_fee; const permission *by; u32 doubled; bool restore; } tx_params; // doubled: how often what it declares was. restore: with whatever it needs that is archived. See deliver()
 enum { WINDOW = 8 };         // ledgers that a transaction is made for, see pick() in client.c. Validators remember 12
 
-typedef struct { u32 instructions, write_bytes, disk_read_bytes; i64 fee; } tx_resources; // fee: whatever is not used up comes back
-enum { RESTORE_BYTES = 4096, RESTORE_FEE = 10000000 }; // what bringing entries back may take, on top of that
+typedef struct { u32 instructions, write_bytes, disk_read_bytes, code_bytes; i64 fee; } tx_resources; // code_bytes: of code that RESTORE_BYTES has no room for. fee: whatever is not used up comes back
+enum { RESTORE_BYTES = 4096, RESTORE_FEE = 30000000, RESTORE_WORK = 250 }; // what bringing entries back may take, on top of that. WORK: for each of code_bytes, because code that was archived is read anew
 
 static const u8 *tx_envelope(const transaction *t) { return t->buf + 32; }
 static usize tx_size(const transaction *t) { return t->w.len - 32; }
@@ -107,7 +107,7 @@ static const footprint *in_one_list(const footprint *f, bool write) {
 // writes, so then all are in that list.
 static void w_soroban_data(writer *w, const tx_params *p, const footprint *f, const tx_resources *r) {
     u32 archived[16], n = 0;
-    const u32 more = p->restore ? RESTORE_BYTES : 0;
+    const u32 more = p->restore ? RESTORE_BYTES + r->code_bytes : 0;
     if (p->restore) {
         f = in_one_list(f, true);
         reader keys = r_over(f->keys[1].p, f->keys[1].len);
@@ -121,7 +121,7 @@ static void w_soroban_data(writer *w, const tx_params *p, const footprint *f, co
     w_u32(w, 1); w_u32(w, p->restore); // Soroban data, and whether there is a list of archived entries: by their places among those it writes
     if (p->restore) { w_u32(w, n); for (u32 i = 0; i < n; i++) w_u32(w, archived[i]); }
     for (int i = 0; i < 2; i++) { w_u32(w, f->count[i]); w_raw(w, f->keys[i].p, f->keys[i].len); w->bad |= f->keys[i].bad; }
-    w_u32(w, r->instructions << p->doubled);
+    w_u32(w, (r->instructions + (p->restore ? RESTORE_WORK * r->code_bytes : 0)) << p->doubled);
     w_u32(w, (r->disk_read_bytes + more) << p->doubled); // only accounts and the like, and what was archived: live contract state is in memory and is not counted
     w_u32(w, f->count[1] ? (r->write_bytes + more) << p->doubled : 0);
     w_u64(w, (u64)r->fee + p->restore * RESTORE_FEE);

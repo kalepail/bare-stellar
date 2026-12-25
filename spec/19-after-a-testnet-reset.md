@@ -17,7 +17,7 @@ KEYFILE holds the key of the account that made the maker, `GBU3VYB3TDQXFQZGB5YGI
 1. **Finds the store's new folder**, which is named after the day, and puts it into `src/consensus.c`. If it is the one that is there already, testnet was not cleared, and it goes on with step 6.
 2. **Compares the validators** with [Stellar's list](https://github.com/stellar/go-stellar-sdk/blob/main/ingest/ledgerbackend/configs/captive-core-testnet.cfg). If their addresses or keys are others now it stops, because everything else rests on them. Look at why, and change `src/consensus.c` by hand.
 3. **Creates the maker**, with money from friendbot.
-4. **Tests everything** on the new network: `pq/testnet.py` and `token/testnet.py`, which also puts the token's code there.
+4. **Tests everything** on the new network with `pq/testnet.py`, which also puts the token's code there.
 5. **Tells the page** the new folder, and with `FIRST` in `wallet/worker.js` the ledger before which it has nothing to look for. A number from before the reset would be higher than any new ledger, and the page would find nothing.
 6. **Pays for what all wallets share**: the maker, the wallet's code and the token's, for 180 days, which is the most there is.
 7. **Puts the wallet's page online.**
@@ -26,7 +26,7 @@ Then open the page, create a wallet and pay. Browsers that kept an old wallet st
 
 ## Without a reset
 
-What all wallets share is paid for until ledger 9,547,870, about 23 June 2027. Without it no new wallet or token can be created. Nothing is lost, and a payment brings back what it needs, but it costs more. The same command pays for another 180 days and changes nothing else but this date, here and in the README. So does `build/pq maker KEYFILE 180`, from any account.
+What all wallets share is paid for until ledger 9,550,367, about 23 June 2027. Without it no new wallet or token can be created. Nothing is lost, and a payment brings back what it needs, but it costs more. The same command pays for another 180 days and changes nothing else but this date, here and in the README. So does `build/pq maker KEYFILE 180`, from any account.
 
 ## If the key of the maker's account is lost
 
