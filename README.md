@@ -19,18 +19,16 @@ build/pq allow   keys/me X...                          # from now on the wallet 
 build/pq allow   keys/spare                            # from now on only keys/spare, for example when keys/me is lost
 ```
 
-Every command that sends something says what came of it, proven, about 12 seconds after sending. It ends with 0 if all worked, 1 if not, and 3 if that is not known: then look before you repeat it.
+Every command that sends something says what came of it, proven, about 12 seconds after sending. It ends with 0 if all worked, 1 if not, 2 if it was not understood, and 3 if the outcome is not known: then look before you repeat it.
 
 | | |
 |---|---|
 | [`pq/`](pq/) | the wallet: [contract](pq/pq.wat), [the one that creates it](pq/maker.wat), [client](pq/pq.c), and what attacks all three. And [three smaller wallets](pq/examples/), as examples |
-| [`token/`](token/) | the current 677-byte, 280-character Protocol 30 token, its tests, and a [link to the original tweet](https://x.com/kalepail/status/2136113908167365118) |
+| [`token/`](token/) | a token in 677 bytes, which fit in one post on X as 280 characters, with its client and tests |
 | [`src/`](src/) | what every client needs and what is expensive to get right. Each contract gets a client of its own on top of it, and nothing generic |
 | [`wallet/`](wallet/), [`site/`](site/) | the web pages of the two |
 | [`spec/`](spec/) | the research: each protocol rule with its source line, and whether it was run or only read |
-| [`legacy/`](legacy/) | what was here before: a hash-based wallet, two contract languages and their compilers, and a client for everything |
-
-The current token keeps each balance and approval in separate persistent entries; its instance holds no token state. Approval expiry is checked against a stored ledger number, so extending an entry's lifetime cannot revive an expired approval. It still has no events and is a size experiment, unsuitable for real funds. The [storage design and tests](token/STORAGE.md) and the [finding in the original tweet](spec/15-tweet-token.md#oversized-storage-finding-december-2026) are documented separately. The site starts from the current contract text and links out to the original tweet; it never loads that post as code.
+| [`legacy/`](legacy/) | not used any more, kept to be read: a hash-based wallet, two contract languages and their compilers, a client for everything, and other small tokens |
 
 ## The wallet
 
@@ -78,6 +76,12 @@ It is a demo and only goes forward. A wallet kept in a browser is dropped withou
 
 After a testnet reset a few things have to be done by hand: [spec/19](spec/19-after-a-testnet-reset.md).
 
+## The token
+
+It has the ten functions of SEP-41 and `mint`, but sends none of SEP-41's events. Each balance and each approval is a ledger entry of its own, so the contract does not fill up, however many people hold it. An approval ends at its ledger number, also when its entry is kept longer. It is a size experiment, not for real money.
+
+Its page is [tweet-token.stellar.buzz](https://tweet-token.stellar.buzz). [How it stores things, and its tests](token/STORAGE.md). [How it became that small](spec/15-tweet-token.md).
+
 ## What the protocol requires, and nothing else
 
 | To do this | You need | Where |
@@ -119,8 +123,8 @@ python3 pq/attacks.py bytes                            # the wallet and the thre
 python3 pq/testnet.py                                  # live
 python3 pq/archival.py                                 # a private network, the real Stellar Core, where everything expires: does renew bring it back?
 python3 token/test.py                                  # the token against a model, crafted calls, and every byte changed
-token/build.sh && python3 token/testnet.py             # live, using the current per-entry token
-python3 tests/mldsa.py                                    # ML-DSA against NIST's and Wycheproof's vectors, and OpenSSL
+token/build.sh && python3 token/testnet.py             # live
+python3 tests/mldsa.py                                 # ML-DSA against NIST's and Wycheproof's vectors, and OpenSSL
 python3 tests/ledgers.py                               # the newest real ledgers of both networks, the decoder against zstd, and what worker.js finds
 python3 tests/timing.py                                # whether the time that signing takes depends on the key
 node tests/crosscheck.mjs                              # the other crypto against OpenSSL
@@ -131,17 +135,17 @@ tests/hostcheck/probes/run.sh                          # the evidence behind spe
 
 They need clang, Python, Node, OpenSSL, `wat2wasm` (wabt), `brotli` and `zstd`. Beyond that:
 
-- `pq/test.py` and `token/test.py` need `tests/hostcheck`.
+- `pq/test.py` and `token/test.py` need `tests/hostcheck`. The client against liars runs on macOS only.
 - `token/test.py` needs `(cd site && npm ci)`, for Base2048.
 - `tests/ledgers.py` needs `wallet/build.sh` for its last part.
-- `pq/archival.py`, `tests/linux.sh` and `tests/timing.py` need Apple's `container`, or Docker with `RUN` set as they say.
+- `pq/archival.py`, `tests/linux.sh` and `tests/timing.py` need Apple's `container`, or Docker with `RUN` set as they say. The last two also need LLVM with lld.
 
 The tests use Node, Rust and Python as independent judges. The product does not. `tests/hostcheck` builds against the host source in `reference/stellar-core`, which is not checked in: `git clone --recurse-submodules -b v30.0.0 https://github.com/stellar/stellar-core reference/stellar-core`.
 
 ## Limits
 
 - **Testnet only**, and only XLM.
-- **No balance.** `pq moved` proves what came and went in the ledgers of the last minutes, but not what was there before. See [spec/06](spec/06-ledger-state-from-archives.md).
+- **`pq` does not say what a wallet has.** `pq moved` proves what came and went in the ledgers of the last minutes, but not what was there before. See [spec/06](spec/06-ledger-state-from-archives.md).
 - **Not audited.** `tests/timing.py` finds no timing leak in signing, in what clang makes for a 64-bit ARM. It says what it does not cover.
 - Validators' addresses and keys, and the store's folder, are fixed in `src/consensus.c`. A testnet reset changes the folder: [spec/19](spec/19-after-a-testnet-reset.md) says what to do.
 

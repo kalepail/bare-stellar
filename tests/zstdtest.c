@@ -1,4 +1,4 @@
-// src/zstd.c on its own, for zstd.py: unpacks files, or damaged copies of them, built with a hosted compiler and its sanitizers.
+// src/zstd.c on its own, for ledgers.py: unpacks files, or damaged copies of them, built with a hosted compiler and its sanitizers.
 //   zstdtest FILE...            writes FILE.out, or says that it could not
 //   zstdtest -N FILE...         N damaged copies of each. Whatever they hold, it has to end, within its buffers
 #include <stdio.h>

@@ -11,7 +11,7 @@ Three smaller ways to do what [`pq.wat`](../pq.wat) does. Each gives up somethin
 
 Costs are what Stellar's own contract host charges for the same payment. On testnet, a payment from `pq` cost 22,006 to an ordinary account and 21,191 to another wallet.
 
-- **`nothing-stored`** compares the address that would follow from the key with its own, and the result, 0, is where it looks for the signature. It is also its own maker, so there is no second contract. It is what `pq` was before.
+- **`nothing-stored`** compares the address that would follow from the key with its own, and the result, 0, is where it looks for the signature. It is also its own maker, so there is no second contract.
 - **`whole-key`** has payments that cost a fifth less than those of `pq`, because the key does not have to come along each time. That makes up for its rent from about 180 payments a month.
 - **`smallest`** is the smallest one that we found, and its payments cost as little. A key that somebody else has seen, or that is lost, cannot be replaced.
 

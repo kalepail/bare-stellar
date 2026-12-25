@@ -21,8 +21,8 @@
   ;; The constructor is the host's own function. It is given void, the first map, void. Nobody can call it afterwards.
   (export "__constructor" (func $save))
 
-  ;; Other keys from now on, if the wallet agrees to this very call. Paying changes nothing about the keys. An earlier version named the
-  ;; next keys in every signature and was 13 bytes smaller, but a payment that somebody had held back brought back a key that was gone.
+  ;; Other keys from now on, if the wallet agrees to this very call. Paying changes nothing about the keys. Naming the
+  ;; next keys in every signature would save 13 bytes, but then a payment that somebody held back can bring back a key that is gone.
   ;; What it is given is not checked. A map without a key that somebody has locks the wallet for ever, so the client has to see to that.
   (func (export "") (type $1) (param $keys i64) (result i64)
     (call $save (call $ask (call $self)) (local.get $keys) (i64.const 2)))

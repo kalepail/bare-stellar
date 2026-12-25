@@ -7,11 +7,12 @@ crafted   values that are not what they should be, and calls without the agreeme
 entries   how long keys are, what each call touches, what is restored, that the instance does not grow, that nobody shares an entry
 changes   every byte one more and one less: is it noticed?
 
-Needs tests/hostcheck built, and base2048 and twitter-text in site/node_modules (NODE_PATH=site/node_modules). SEED=N ROUNDS=N PART=I/N (of random and changes).
+Needs tests/hostcheck built, and `npm ci` in site/ for base2048 and twitter-text. SEED=N ROUNDS=N PART=I/N (of random and changes).
 usage: test.py [NAME...] [--wat FILE]
 """
 import concurrent.futures as cf, json, os, random, re, subprocess, sys
 os.chdir(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+os.environ.setdefault("NODE_PATH", "site/node_modules")
 args = sys.argv[1:]; WAT = "token/token.wat"
 if "--wat" in args: i = args.index("--wat"); WAT = args[i + 1]; del args[i:i + 2]
 import importlib.util
