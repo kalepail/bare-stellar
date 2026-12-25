@@ -38,6 +38,7 @@ typedef struct {
     bool rival;                          // another computer with the same key sends something else at the same moment, and wins
     enum { NO_WALLET, NOBODY, AT_ONCE, LATER, UNKNOWN } thief; bool whole; enum { NO_STORE, WORKED, FAILED, LATE, LIAR, LITTLE, TOO_LITTLE, GONE, ALL_GONE, BOTH } store; // the payment is from a wallet, and somebody else sends what it signed. LITTLE: the first one declared too little. TOO_LITTLE: all did. GONE: the first one needed something archived. ALL_GONE: all did. BOTH: too little, then archived
     u64 dropped;                         // the validators agree to leave out what this ledger's set holds
+    bool due;                            // the newest ledger is so old that the next one should be there
 } scenario;
 static scenario S;
 static int listen_on(u16 *port);
@@ -236,6 +237,7 @@ static const char *send_payment(receipt *r) {
     const char *problem = build(&p);
     if (problem) return problem;
     check(p.max_ledger == LAST + 1 && !same_request(&C, &T, p.by, 0), "it is made for this window, and is new");
+    if (S.due) check(C.made >= FIRST, "it waits for the ledger that is due");
     static transaction kept;
     if (S.rival) {
         static transaction ours; ours = T;
@@ -451,7 +453,7 @@ static const scenario ALL[] = {
     {"accepted, never included", "hhh", NOTHING, 0, 0, 0, 0, 0}, {"never accepted", "qqq", NOTHING, 0, 0, 0, 0, 0}, {"votes for far-off ledgers", "phh", INCLUDE, 0, 0, 0, 0, 0},
     {"stops mid-message", "shh", INCLUDE, 0, 0, 0, 0, 0}, {"false set", "whh", NOTHING, 0, 0, 0, 0, 0}, {"false set, interrupted", "whh", NOTHING, 0, 0, 1, 0, 0}, {"disagreement", "hdn", INCLUDE, 0, 1, 0, 0, 0},
     {"wrong key", "hhi", NOTHING, 0, 0, 0, 0, 0}, {"forged certificate", "hhc", NOTHING, 0, 0, 0, 0, 0}, {"bad MAC", "hhm", INCLUDE, 0, 0, 0, 0, 0}, {"repeated message", "hhr", INCLUDE, 0, 0, 0, 0, 0},
-    {"last year's votes", "hho", INCLUDE, 0, 0, 0, 0, 0},
+    {"last year's votes", "hho", INCLUDE, 0, 0, 0, 0, 0},  {"the next ledger is due", "hhh", INCLUDE, .due = true},
     {"interrupted, was included", "hhh", INCLUDE, 0, 0, 1, 0, 0}, {"interrupted, expires", "hhh", NOTHING, 0, 0, 1, 0, 0}, {"a rival", "hhh", INCLUDE, 0, 0, 0, 1, 0},
     {"a wallet, no thief", "hhh", INCLUDE, 0, 0, 0, 0, NOBODY, 0}, {"a wallet, a thief is first", "hhh", NOTHING, 0, 0, 0, 0, AT_ONCE}, {"a wallet, a thief as well", "hhh", INCLUDE, 0, 0, 0, 0, AT_ONCE},
     {"a wallet, a thief is later", "hhh", INCLUDE, 0, 0, 0, 0, LATER}, {"a wallet, interrupted", "hhh", INCLUDE, 0, 0, 1, 0, NOBODY, 0}, {"a wallet, interrupted by a thief", "hhh", NOTHING, 0, 0, 1, 0, AT_ONCE},
@@ -486,7 +488,7 @@ ENTRY {
         usleep(3000);
         if ((child[i] = fork())) continue;
         S = ALL[i];
-        t0 = now_seconds(); start = now_ms() + 700; shared = mmap(0, sizeof got, 3, 0x1001, -1, 0);
+        t0 = now_seconds() - S.due; start = now_ms() + 700; shared = mmap(0, sizeof got, 3, 0x1001, -1, 0);
         int l = listen_on(&NET.port), kids[8], n = 0, us = fork();
         if (!us) { sys_close(l); run(); sys_exit(failures != 0); }
         for (;;) { // validators, in the order the client connects to them; a refused one is tried again

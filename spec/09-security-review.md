@@ -137,7 +137,7 @@ Testnet is reset from time to time and starts again from ledger 1 with the same 
 
 Whether testnet's validators kept their keys across a reset was not checked.
 
-**Now:** `observe` refuses votes more than an hour from this computer's clock, and `client_sync` fails if the newest ledger is more than 7 seconds old. A wrong clock therefore stops the client.
+**Now:** `observe` refuses votes more than an hour from this computer's clock, and `client_sync` fails if the newest ledger is more than 5 seconds old. A wrong clock therefore stops the client.
 
 ### Low
 

@@ -255,6 +255,7 @@ MUTANTS = [ # what is broken, the file, what is there, what takes its place
     ("number follows the sequence number", "pq/pq.c", "permission_number(&x->by, p->max_ledger);", "(u64)p->seq;"),
     ("what is asked for is not in the number", "pq/pq.c", "    w_agreed(&w, &x->call);\n    load_key", "    load_key"),
     ("anybody can work the number out", "pq/pq.c", 'k.seed, "bare permission"', '(const u8[32]){0}, "bare permission"'),
+    ("starts from a ledger that is too old", "src/client.c", "v->close_time + 5 >=", "v->close_time + 7 >="),
     ("second form not known", "src/client.c", "by && form <= 3", "by && form <= 2"),
     ("first form not known", "src/client.c", "u8 form = 2; by", "u8 form = 3; by"),
     ("others not noticed beforehand", "src/client.c", "if (all > ours) c->elsewhere = slot;", ""),

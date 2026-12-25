@@ -64,13 +64,14 @@ static bool client_step(client *c, session **from, reader *m, u32 *type, u64 dea
 static void broadcast(client *c, u32 type, const void *a, usize an, const void *b, usize bn) {
     for (u32 i = 0; i < c->net->count; i++) overlay_send(&c->peer[i], type, a, an, b, bn);
 }
-// Catches up to the newest closed ledger. Peers replay about a minute of history, oldest first.
+// Catches up to the newest closed ledger. Peers replay about a minute of history, oldest first. A ledger comes every 5 seconds, so after an older
+// one there is a newer one already, or in a moment. Without it, a transaction of this account could be overlooked, and its number used again.
 static bool client_sync(client *c, u64 deadline) {
     session *from; reader m; u32 type;
     for (u32 i = 0, sent = 0; i < c->net->count && !sent; i++) sent = overlay_send_u32s(&c->peer[i], MSG_GET_SCP_STATE, 0, 0, 1);
     for (;;) {
         const ledger_value *v = final_value(c, c->seen.latest);
-        if (v && v->close_time + 7 >= now_seconds()) return true;
+        if (v && v->close_time + 5 >= now_seconds()) return true;
         if (!client_step(c, &from, &m, &type, deadline)) return false; // an old ledger is no use: everything built on it would be stale
     }
 }
