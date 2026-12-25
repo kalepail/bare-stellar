@@ -282,7 +282,7 @@ $('send').onsubmit = async e => {
   sending = '';
   const same = $('to').value === to && $('amount').value === amount && $('what').value === (t.id ?? ''); // or the next one is being typed
   if (said.ok && same) $('to').value = $('amount').value = '';
-  $('said').textContent = said.ok || same ? said.text : `${sum(n, t)} to ${short(to)}: ${said.text}`;
+  $('said').textContent = said.ledger || !said.text ? said.text : `${sum(n, t)} to ${short(to)}: ${said.text}`; // the form can be changed later too
   label();
 };
 // What came of an item, proven. over: nobody can use any more what the wallet signed for it. Until then, one that failed can still be paid
@@ -326,7 +326,7 @@ const carryOut = (item, args, sent, twice) => new Promise(done => {
     }
     if (now.ledger && !ledger) {
       ledger = now.ledger;
-      set({ ...now, state: 'sent', ...!told && { at: Date.now() } }); // the first time only, or it would come before a newer one
+      set({ ...now, state: 'sent' });
       told = true;
       done({ ok: true, text: sent, ledger });
     } else if (now.header) set({ ...now, state: 'sent' }); // whatever a tab that was opened meanwhile took it for
@@ -340,7 +340,7 @@ const carryOut = (item, args, sent, twice) => new Promise(done => {
     if (outcome(said).header) return set({ over: /^whether it worked is not known yet$/m.test(said) });
     if (!outcome(said).hash) drop(`${unreachable} Nothing was sent.`);
     else if (!ledger && code === 1) told ? became(id, 'failed') : drop('Stellar’s test network didn’t accept this, so nothing has changed. You can try again.'); // of an earlier one, this page has said that it was sent
-    else { change(w => { const x = w.items.find(x => x.id === id); if (x) cut(x); }); done({ ok: true, text: 'The connection broke while sending. Activity will show whether it went through.' }); }
+    else { change(w => { const x = w.items.find(x => x.id === id); if (x) cut(x); }); done({ ok: true, text: /^somebody else sent/m.test(said) ? twice : 'The connection broke while sending. Please check your balance and Activity before you try again.' }); }
   });
 });
 addEventListener('beforeunload', e => { if (sending || adding || making) e.preventDefault(); });
@@ -514,7 +514,7 @@ function draw() {
   $('make-key').disabled = busy || adding;
   $('make-key').textContent = added?.state === 'confirmed' ? 'Replace it' : 'Make a backup key';
   $('backup-use').hidden = added?.state !== 'confirmed';
-  $('backup-about').textContent = busy ? 'Adding it. This usually takes about 10 seconds.' : added?.state === 'confirmed' ? `Added, ${time(added.at)}.`
+  $('backup-about').textContent = busy ? 'Adding it. This usually takes about 10 seconds.' : added?.state === 'confirmed' ? 'Added.'
     : added?.state === 'unknown' ? 'This page can’t tell whether the last one was added, so please make another.' : added ? 'The last one wasn’t added. You can make another.'
     : alone ? 'This wallet has only one key. If you lose it, you lose the money. A backup key opens the wallet too.'
     : 'If you make one, only that key and the one in this browser will open the wallet. Any other key stops working.';
@@ -543,7 +543,7 @@ function draw() {
     if (n) li.querySelector('.what span').textContent = (n > 0n ? '+' : '−') + sum(size, t);
     state.className = `state ${x.state}`;
     state.textContent = {
-      sending: 'Sending…', sent: 'Sent. Checking that it went through…', confirmed: `${x.told ? 'According to Stellar’s archive' : 'Confirmed'}, ${time(x.at)}`, lost: 'Interrupted. In about a minute, this will say whether it went through.',
+      sending: 'Sending…', sent: 'Sent. Checking that it went through…', confirmed: `${time(x.at)}, ${x.told ? 'according to Stellar’s archive' : 'confirmed'}`, lost: 'Interrupted. In about a minute, this will say whether it went through.',
       unknown: `Interrupted. This page can’t tell whether it ${x.kind === 'key' ? 'was added' : 'went through'}. The link above may tell you.`,
       failed: !x.hash ? 'Interrupted before it was sent.' : `Didn’t go through.${x.token?.includes(':') && x.to?.[0] === 'G' ? ` An account only gets ${t.name} if it has added it before.` : !x.token && x.to?.[0] === 'G' && n > -10000000n ? ' An address that nobody has used yet needs at least 1 XLM.' : ' This browser’s key may have been replaced, and then it no longer works.'}`,
     }[x.state];

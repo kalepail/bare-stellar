@@ -236,8 +236,6 @@ const works = 'succeeded, fee 5 stroops\n', fails = 'failed, fee 5 stroops\n', t
   // The last one is in doubt, did nothing after all, and the one that the program sends for it is not accepted. Or that one goes through
   w = rich(); w.items = [going5({ state: 'unknown' })]; f = form(w, [before, archived, sent('b', 15)], 1); await f.pay(USD, '5');
   check('if a second try is not accepted, it says so, and the next one can be sent', /didn’t accept this/.test(await f.submit()) && !f.$('go').disabled && same(w.items.map(x => x.id), [1]), JSON.stringify([f.$('said').textContent, w.items]));
-  w = rich(); f = form(w, [sent('a', 7), { toString() { const end = Date.now() + 30; while (Date.now() < end); return said('a', 5); } }, works]); await f.pay(USD, '5'); await f.submit();
-  check('the time is when it got into a ledger, not when it was asked for', w.items[0].at >= w.items[0].id + 30, JSON.stringify(w.items));
   // The first is sent once more by itself, and gets into a later ledger than the second, which is in doubt
   w = rich(); f = form(w, [sent('a', 7), said('a', 5), archived], null); await f.pay(USD, '5'); await f.submit(); const f1 = f; await new Promise(done => setTimeout(done, 5));
   f = form(w, [sent('b', 15)], 3); await f.pay(USD, '5'); await f.submit(); const second1 = f.sent[0]; w.items[0].state = 'unknown'; f1.more(sent('c', 15) + said('c', 9)); page.take(w, '', 9);
@@ -250,6 +248,18 @@ const works = 'succeeded, fee 5 stroops\n', fails = 'failed, fee 5 stroops\n', t
   check('also if it is only another token', f.$('to').value === G && f.$('amount').value === '5');
   w = rich(); f = form(w, [before], 1); await f.pay('', '5'); const going3 = f.submit(); f.$('amount').value = '44'; const refused = await going3;
   check('and then a refusal says which one it is about', refused.startsWith('5 XLM to GAIH…ZNSR: Exactly this'), refused);
+  for (const [says, code, text] of [[[sent('a', 7), theirs], 3, '5 XLM to GAIH…ZNSR: Exactly this'], [[sent('a', 7)], 3, '5 XLM to GAIH…ZNSR: The connection broke'], [[sent('a', 7), said('a', 5), works], 0, 'Sent 5 XLM to GAIH…ZNSR.']]) {
+    w = rich(); f = form(w, says, code); await f.pay('', '5'); const going4 = f.submit(); f.$('amount').value = '44'; const told = await going4;
+    check('and so does whatever else is said then', told.startsWith(text) && f.$('amount').value === '44', told);
+  }
+  w = rich(); f = form(w, [before], 1); await f.pay('', '5'); const refused1 = await f.submit();
+  check('it always does, as the form can be changed later too', refused1.startsWith('5 XLM to GAIH…ZNSR: Exactly this'), refused1);
+  w = rich(); f = form(w, [], 0, () => { w.address = OTHER; }); await f.pay('', '5'); const nothing = await f.submit();
+  check('if another tab has made another wallet meanwhile, it says nothing', nothing === '' && !f.sent.length, nothing);
+  // Activity's time is when the wallet began with it. When it was confirmed is not always known, so it doesn't claim to say that
+  const clock = new Function(`${between(APP, 'function time(', '\n// ----')}\nreturn time;`)();
+  const shown = new Function('x', 'n', `${between(APP, 'function time(', '\n// ----')}\nconst state = {};\n${between(APP, 'state.textContent = {', '\n    return li;')}\nreturn state.textContent;`);
+  check('the time stands before what came of it', shown({ state: 'confirmed', at: 0 }, 0n) === `${clock(0)}, confirmed` && shown({ state: 'confirmed', told: true, at: 0 }, 0n) === `${clock(0)}, according to Stellar’s archive`, shown({ state: 'confirmed', at: 0 }, 0n));
   w = rich(); f = form(w, [sent('a', 7), said('a', 5), works]); await f.pay('', '5'); f.submit(); await f.submit();
   check('a second press while it is being sent does nothing, and then the form is empty', f.sent.length === 1 && !f.$('to').value && !f.$('amount').value && !f.$('go').disabled);
   let opened = 0; w = rich(); f = form(w, [sent('a', 7), 'included in ledger 5\n', { toString() { if (!opened++) w.items[0].state = 'unknown'; return said('a', 5).split('\n')[1] + '\n'; } }], 3); await f.pay(USD, '5'); await f.submit(); // a tab that is opened just then thinks that nobody works on it
@@ -276,6 +286,12 @@ const works = 'succeeded, fee 5 stroops\n', fails = 'failed, fee 5 stroops\n', t
   check('if the first one did nothing and the next never got into a ledger, it says so', w.items[0]?.state === 'failed' && f.$('said').textContent === '5 coins to GAIH…ZNSR didn’t go through.', `${w.items[0]?.state} ${f.$('said').textContent}`);
   w = rich(); f = form(w, [theirs], 3); await f.pay('own', '5');
   check('if somebody else has just sent what was signed for the same payment, that is not a broken connection', /wasn’t sent again/.test(await f.submit()) && !w.items.length, f.$('said').textContent);
+  for (const [token, doubt] of [['own', 'unknown'], ['', 'lost']]) {
+    w = rich(); f = form(w, [sent('a', 7), theirs], 3); await f.pay(token, '5');
+    check('nor if they did while it was being sent, and then it stays in Activity', /wasn’t sent again/.test(await f.submit()) && same(w.items.map(x => x.state), [doubt]), JSON.stringify([f.$('said').textContent, w.items]));
+  }
+  w = rich(); f = form(w, [sent('a', 7)], 3); await f.pay('own', '5');
+  check('and a broken connection is still called one', /connection broke.*Please check/.test(await f.submit()) && w.items[0].state === 'unknown', f.$('said').textContent);
   check('and what is proven to have worked, worked', await state(USD, [...first, works], 0) === 'confirmed' && await state(USD, [...first, late], 3, 'confirmed') === 'confirmed' && await state(USD, [...first, archived, theirs], 3, 'confirmed') === 'confirmed');
 }
 
