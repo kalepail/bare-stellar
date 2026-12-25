@@ -1,12 +1,12 @@
 # 11. Mainnet
 
-Tried 2026-12-23, read only. A scratch copy of `src/` was given mainnet's passphrase and validators. It could not sign or send anything. Nothing below is in `src/` yet.
+Tried 2026-12-23, read only. A scratch copy of `src/` was given mainnet's passphrase and validators. It could not sign or send anything. `src/consensus.c` knows only testnet.
 
 ## What works
 
 Four consecutive ledgers, 66150540 to 66150543, were followed live. Each needed signed votes from 5 of 6 organizations. Every transaction set (255 to 310 KB) matched its hash, and all four header hashes equal those that SDF's Horizon reports. The outcomes of two transactions in 66150540, one that succeeded and one that failed, were then proven from the archive. Result and fee match Horizon.
 
-The protocol version is 30, as on testnet. The bytes, the handshake, the votes and the archives are the same. Only the passphrase and the list of whom to believe differ.
+The protocol version is 30, as on testnet. The bytes, the handshake, the votes and the archives are the same. What differs: the passphrase, the list of whom to believe, the folder of the ledger files (`spec/18`), and settings that validators vote on. On 2026-12-25 UTC a new contract there had to be paid for 120 days instead of 7, and four accounts were frozen ([spec/04](04-soroban-resources-and-fees.md), sections 2.4 and 5.1). The contract that makes our wallets is not there.
 
 ## What does not
 
@@ -26,5 +26,4 @@ Each organization's keys were read from `stellar.toml` on its own domain and com
 2. **Organizations**: 2 of 3 validators in each, then 5 of 6 or 5 of 7 organizations. The trial used one validator per organization.
 3. **Submitting through relays** has not been tried on mainnet. Mainnet has fee competition, so the fee must be a choice.
 4. **Choosing mainnet** must be explicit, with a limit on the amount and fee.
-5. **Rent**: extend and restore.
-6. **Outside review** of the cryptography.
+5. **Outside review** of the cryptography.

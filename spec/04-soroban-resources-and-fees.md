@@ -6,7 +6,8 @@ How each statement is backed:
 
 - **[src]**: read in source, cited as file:line.
 - **[host]**: executed locally in the exact p30 host that stellar-core v30.0.0 links, enforcing mode, with live testnet cost parameters.
-- **[oracle]**: compared with the public testnet RPC (`simulateTransaction`, `getLedgerEntries`). The product must not depend on it. No transaction was ever sent.
+- **[oracle]**: compared with the public testnet RPC (`simulateTransaction`, `getLedgerEntries`). The product must not depend on it.
+- **[live]**: compared with what testnet charged for real transactions.
 
 Path prefixes, all under `reference/`, clones that are not checked in:
 
@@ -24,8 +25,8 @@ Path prefixes, all under `reference/`, clones that are not checked in:
 ## 0. Short version
 
 1. `tx.fee = resourceFee + inclusionFee`. `resourceFee` must cover a non-refundable part (computed from what you **declare**) plus a refundable part (rent + events, computed from what **happens**).
-2. For a small contract, rent on the code entry is nearly the whole cost: about 1.23M of 1.235M stroops for a 100-byte wasm. A 100-byte wasm is billed as 19,587 bytes.
-3. The rent rate is not a constant in config. It is derived from a moving average of network state size and changes every 64 ledgers. It rose from 1939 to 1957 in 74 ledgers while this was being written. Compute it from fresh ledger state right before signing.
+2. For a small contract, rent on the code entry is nearly the whole cost: 636,035 of 639,124 stroops for a 100-byte wasm, at the lowest rent rate there is. A 100-byte wasm is billed as 19,587 bytes.
+3. The rent rate is not a constant in config. It is derived from a moving average of network state size, which moves every 64 ledgers, and from settings that change by vote. On 2026-12-25 UTC it was 1000, the floor, on testnet and mainnet; two days earlier testnet's was 1957. Compute it from fresh ledger state right before signing.
 4. Live Soroban entries cost zero disk reads. `diskReadBytes = 0` is correct for upload, create and invoke unless an entry is archived or classic.
 5. `writeBytes` must cover the full final size of **every** existing key in `readWrite`, even untouched ones.
 6. Over-declaring instructions is cheap (300 stroops per extra million). Under-declaring fails the transaction and still costs the non-refundable fee.
@@ -60,7 +61,7 @@ Each term is rounded up separately, then summed.
 |---|---|---|---|
 | instructions, diskReadBytes, writeBytes | declared fields | declared | `core/transactions/TransactionFrame.cpp:1085-1121` |
 | diskReadEntries | classic keys in RO+RW, plus `archivedSorobanEntries.size()` | declared | same file `:68-102` |
-| write entries | `readWrite.size()` | declared | same file `:1111-1112` |
+| write entries | `readWrite.size()` | declared | same file `:1108-1109` |
 | txSize | XDR size of the whole `TransactionEnvelope`, signatures included | actual | same file `:2637-2641` |
 | events | contract event XDR + return value `ScVal` XDR | actual, refundable | `core/transactions/InvokeHostFunctionOpFrame.cpp:865-899` |
 | rent | rent changes after execution | actual, refundable | `env/e2e_invoke.rs:385-422` |
@@ -115,14 +116,17 @@ The window gets a new sample when `ledgerSeq % 64 == 0`, dropping the oldest (`N
 
 | state (bytes) | rate (stroops/KB) |
 |---|---|
-| 7,715,814,812 (first snapshot) | 1939 |
-| 8.0e9 | 2637 |
-| 9.0e9 | 5091 |
-| 10.0e9 | 7546 |
-| 11.0e9 (target) | 10000 |
-| 11.5e9 | 6,146,364 |
+| up to 8,666,666,666 | 1000, the floor |
+| 9.0e9 | 1693 |
+| 10.0e9 | 3770 |
+| 11.0e9 | 5847 |
+| 12.0e9 | 7924 |
+| 13.0e9 (target) | 10000 |
+| 13.5e9 | 5,202,308 |
 
-Past the target, growth factor 5000 makes rent practically unaffordable. If the average ever crosses 11e9, uploads stop being realistic.
+This is for testnet's target of 13e9, which a vote set in ledger 6,406,590 (2026-12-23); before, it was 11e9. The average was 8,283,951,097 at ledger 6,428,950 (2026-12-25 UTC). Past the target, growth factor 5000 makes rent practically unaffordable, and uploads stop being realistic.
+
+Each ledger's rate is also in its public file (`spec/18`), as `sorobanFeeWrite1KB` in `LedgerCloseMetaExtV1`. It was 1000 in 100 ledgers of each network [live].
 
 ### 2.2 Entry size for rent
 
@@ -189,16 +193,16 @@ live_until(new) = cur + minTTL - 1      so a new entry pays for exactly minTTL l
 | Temporary | 720 | 1 hour |
 | Maximum, any | 3,110,400 | 180 days |
 
-**These are testnet's values. Mainnet differs** (read from both networks' settings on 2026-12-23 with `stellar network settings --internal`):
+**These are testnet's values. Mainnet differs** (read from both networks' settings on 2026-12-25 UTC with `stellar network settings --internal`; both can change by vote):
 
 | | testnet | mainnet |
 |---|---|---|
 | Persistent minimum | 120,960 (7 days) | **2,073,600 (120 days)** |
 | Temporary minimum | 720 | 17,280 |
-| State size, of target | 7.78 GB of 11 GB | 1.75 GB of 3 GB |
-| Rent rate per KB (2.1) | 2,089 | 1,000, the floor |
+| State size, of target | 8.28 GB of 13 GB | 1.74 GB of 3 GB |
+| Rent rate per KB (2.1) | 1,000, the floor | 1,000, the floor |
 
-So a new contract on mainnet pays about 8 times testnet's rent, for 17 times the life.
+So a new contract on mainnet pays about 17 times testnet's rent, for 17 times the life.
 
 An entry is live while `liveUntilLedgerSeq >= ledgerSeq` (`core/ledger/LedgerTypeUtils.cpp:18-22`). TTL key = `LedgerKey{TTL, sha256(XDR(LedgerKey))}` (`:31-38`).
 
@@ -256,7 +260,7 @@ create body = 112 (address preimage + wasm executable),  auth = 124
 invoke body = 36 + (4 + pad4(name_len)) + 4 + args
 ```
 
-`PRECOND_NONE` saves 16 bytes. Marking `n` archived entries adds `4 + 4n`. All resource fields are fixed width, so changing their values does not change the size.
+`PRECOND_NONE` saves 16 bytes. Ledger bounds in `PRECOND_V2`, which this repository's client uses, take 28 more. Marking `n` archived entries adds `4 + 4n`. All resource fields are fixed width, so changing their values does not change the size.
 
 ### 3.3 Disk reads
 
@@ -354,7 +358,7 @@ create_cpu <= 110,000 + 2*(parse + inst) + 36*wasm_len
 invoke_cpu <=  75,000 +   (parse + inst) + 36*wasm_len  + 4*fuel + host_calls
 ```
 
-`host_calls` for the counter (two host calls on first use) was about 17,000 to 25,000. For your own contract, add 10,000 to 15,000 per simple storage call and check it once with the local harness.
+`host_calls` for the counter (two host calls on first use) was about 17,000 to 25,000. For your own contract, add 10,000 to 15,000 per simple storage call and check it once with `tests/hostcheck`.
 
 Practical rule: declare **2,000,000** for a small upload and **1,000,000** for create and simple invokes. This costs 300 to 600 stroops.
 
@@ -394,7 +398,7 @@ Every layout below decoded live entries with zero bytes left over [oracle].
 
 Needed for fees: 1, 2, 3, 4, 5, 7, 10, 12, 15. Needed for limits: 0, 1, 2, 4, 5, 8, 9, 15. Needed for the instruction bound: 6.
 
-Not needed: 13 (eviction iterator), 16 (SCP timing), 17 to 20 (CAP-77 frozen keys and bypass lists; 17 and 19 were empty, 18 and 20 were not returned). A footprint touching a frozen key fails with `txFROZEN_KEY_ACCESSED` (`TransactionFrame.cpp:1487-1490`).
+Not needed: 13 (eviction iterator), 16 (SCP timing), 17 to 20 (CAP-77 frozen keys and bypass lists; 17 and 19 were empty on testnet, 18 and 20 were not returned; mainnet has four frozen accounts in 17, on 2026-12-25 UTC). A footprint touching a frozen key fails with `txFROZEN_KEY_ACCESSED` (`TransactionFrame.cpp:1487-1490`).
 
 ### 5.2 ConfigSetting 2, in order
 
@@ -411,12 +415,12 @@ Not needed: 13 (eviction iterator), 16 (SCP timing), 17 to 20 (CAP-77 frozen key
 | feeDiskReadLedgerEntry | 781 |
 | feeWriteLedgerEntry | 1250 |
 | feeDiskRead1KB | 223 |
-| sorobanStateTargetSizeBytes | 11,000,000,000 |
+| sorobanStateTargetSizeBytes | 13,000,000,000 |
 | rentFee1KBSorobanStateSizeLow | -17,000 |
 | rentFee1KBSorobanStateSizeHigh | 10,000 |
 | sorobanStateRentFeeGrowthFactor | 5000 |
 
-Snapshot: testnet ledger 6402682, RPC 30.0.1, node running the same core commit as our clone. This entry had last been modified about 11,000 ledgers earlier, so validators do change these values. Do not hardcode them.
+Snapshot of 5.1 to 5.3: testnet ledger 6,428,950 (2026-12-25 UTC). Validators do change these values, the target size last on 2026-12-23. Do not hardcode them. Mainnet's cost tables were the same.
 
 ### 5.3 Cost table values used here
 
@@ -450,9 +454,11 @@ The set builder tries 1 to 4 stages, each with `ledgerMaxInstructions / stages` 
 
 ## 6. Worked examples
 
-Rent rate **1939**, one signature, time bounds, no memo, base values from section 5. "Minimum" is the exact fee if every declared value equals actual usage. CPU figures are module cache misses unless noted.
+Rent rate **1000**, one signature, time bounds, no memo, base values from section 5. "Minimum" is the exact fee if every declared value equals actual usage. CPU figures are module cache misses unless noted.
 
 An independent integer model reproduced the host's fee output for every row it was checked on.
+
+**Testnet charges the same** [live]. The model gives the charged fee to the stroop for three first uploads (ledgers 6408692, 6409698 and 6420074: 707,225, 969,257 and 941,235 stroops), two uploads of code that was there already (6424276, 6424278) and a create (6424283: 15,000).
 
 ### 6.1 The modules
 
@@ -474,14 +480,14 @@ Rent size: 200 + 19,387 = **19,587**.
 
 | Case | Footprint RO / RW | instr | writeBytes | txSize | non-ref | events | rent | **Minimum** |
 |---|---|---|---|---|---|---|---|---|
-| Upload 100-byte | - / CODE | 1,003,521 | 200 | 348 | 2991 | 98 | 1,232,079 | **1,235,168** |
-| Upload counter | - / CODE | 1,039,149 | 244 | 392 | 3117 | 98 | 1,496,187 | **1,499,402** |
-| Create | CODE / INST | 382,096 | 104 | 528 | 3156 | 98 | 20,877 | **24,131** |
+| Upload 100-byte | - / CODE | 1,003,521 | 200 | 348 | 2991 | 98 | 636,035 | **639,124** |
+| Upload counter | - / CODE | 1,039,149 | 244 | 392 | 3117 | 98 | 772,244 | **775,459** |
+| Create | CODE / INST | 382,096 | 104 | 528 | 3156 | 98 | 11,383 | **14,637** |
 | Invoke constant | CODE,INST / - | 210,746 | 0 | 340 | 1401 | 20 | 0 | **1,421** |
-| Counter, persistent, first | CODE,INST / DATA | 290,390 | 76 | 396 | 2830 | 20 | 15,599 | **18,449** |
+| Counter, persistent, first | CODE,INST / DATA | 290,390 | 76 | 396 | 2830 | 20 | 8,660 | **11,510** |
 | Counter, persistent, later (cache hit) | same | 158,791 | 76 | 396 | 2790 | 20 | 0 | **2,810** |
-| Counter, temporary, first | same | 290,390 | 76 | 396 | 2830 | 20 | 1,314 | **4,164** |
-| Counter, instance, first | CODE / INST | 276,828 | 128 | 340 | 2726 | 20 | 4,525 | **7,271** |
+| Counter, temporary, first | same | 290,390 | 76 | 396 | 2830 | 20 | 1,293 | **4,143** |
+| Counter, instance, first | CODE / INST | 276,828 | 128 | 340 | 2726 | 20 | 2,334 | **5,080** |
 | Counter, instance, later (cache hit) | same | 141,507 | 128 | 340 | 2685 | 20 | 0 | **2,705** |
 
 `diskReadBytes = 0` in every row. Instance storage is cheapest for a small counter: it adds 24 bytes to an entry whose rent is already paid.
@@ -489,13 +495,13 @@ Rent size: 200 + 19,387 = **19,587**.
 Rent for the 100-byte upload, step by step:
 
 ```
-part = ceil(19587 * 1939 * 120960 / (1024 * 1215)) = 3,692,422
-code = ceil(3692422 / 3)                           = 1,230,808
+part = ceil(19587 * 1000 * 120960 / (1024 * 1215)) = 1,904,292
+code = ceil(1904292 / 3)                           =   634,764
 TTL  = 1250 + ceil(48 * 437 / 1024) = 1250 + 21    =     1,271
-rent                                               = 1,232,079
+rent                                               =   636,035
 ```
 
-At rate 1957 (74 ledgers later) the same upload costs 1,246,595. At rate 10,000 (target state size) it costs 6,352,001.
+At rate 1957 the same upload costs 1,246,593. At rate 10,000 (target state size) it costs 6,351,999.
 
 ### 6.3 Recommended declarations
 
@@ -508,30 +514,30 @@ tx.fee      = resourceFee + inclusionFee
 
 | Case | instructions | diskReadBytes | writeBytes | resourceFee |
 |---|---|---|---|---|
-| Upload 100-byte | 2,000,000 | 0 | 200 | 2,467,643 |
-| Upload counter | 2,000,000 | 0 | 244 | 2,995,975 |
-| Create | 1,000,000 | 0 | 104 | 45,291 |
+| Upload 100-byte | 2,000,000 | 0 | 200 | 1,275,555 |
+| Upload counter | 2,000,000 | 0 | 244 | 1,548,089 |
+| Create | 1,000,000 | 0 | 104 | 26,303 |
 | Invoke constant | 1,000,000 | 0 | 0 | 1,677 |
-| Counter, persistent, first | 1,000,000 | 0 | 76 | 34,280 |
+| Counter, persistent, first | 1,000,000 | 0 | 76 | 20,402 |
 | Counter, persistent, later | 1,000,000 | 0 | 76 | 3,082 |
-| Counter, instance, first | 1,000,000 | 0 | 128 | 12,032 |
+| Counter, instance, first | 1,000,000 | 0 | 128 | 7,650 |
 
 If you do not know whether the counter exists yet, use the "first" figures. The surplus is refunded.
 
 The 2x margin covers rent-rate drift for a transaction signed and sent within a few hours. Recompute if it waits longer.
 
-Inclusion fee: 100 is the minimum. At the snapshot, recent Soroban inclusion fees were 100 at p80, 200 at p90 and 40,000 at p99 [oracle]. You pay at most the base fee the set settles on, so bidding 10,000 or more is reasonable.
+Inclusion fee: 100 is the minimum. On testnet, 95% of recent Soroban transactions paid 100 on 2026-12-25 UTC, and the highest of 809 paid 200. At a busier time 10% paid 200 or more, and 1% paid 40,000 or more [oracle]. You pay at most the base fee the set settles on, so bidding 10,000 or more is reasonable.
 
 ### 6.4 Cross-check against simulateTransaction [oracle]
 
 RPC's `minResourceFee` is deliberately higher than our minimum. It adds max(4%, 50,000) instructions, 15% on the refundable part, and max(10%, 500 bytes) on an envelope size estimated with 20 signatures (`sim/simulation.rs:342-352`, `sim/resources.rs:241-306`).
 
-I ran the same library locally on config entries fetched next to each call. It matched RPC to the stroop:
+The same rule, computed locally on the same config, matches RPC to the stroop:
 
-| Case | RPC minResourceFee | Local library | Our exact minimum, same config |
+| Case | RPC minResourceFee | Computed | Our exact minimum, same config |
 |---|---|---|---|
-| Upload 100-byte (rate 1948) | 1,431,384 | 1,431,384 | about 1,240,900 |
-| Upload counter (rate 1948) | 1,736,643 | 1,736,643 | about 1,506,300 |
+| Upload 100-byte (rate 1000) | 739,363 | 739,363 | 639,124 |
+| Upload counter (rate 1000) | 896,130 | 896,130 | 775,459 |
 | Create from an existing 5,788-byte testnet wasm (rate 1957) | 32,424 | 32,424 | 24,430 hit, 25,028 miss |
 | Read-only invoke of that contract (`decimals`) | 6,309 | 6,309 | 1,487 hit, 1,816 miss |
 
@@ -558,29 +564,20 @@ RPC's instruction counts assume a cache hit. For that `decimals` call RPC declar
 
 To detect archival yourself, read the TTL entry: missing or `liveUntilLedgerSeq < next ledger` means archived, if the entry ever existed.
 
-Example, restoring both entries while invoking the constant contract: RW = CODE, INST; `archivedSorobanEntries = [0, 1]`; `diskReadBytes = 304`; `writeBytes = 304`; 219,337 instructions; txSize 348. Minimum **1,258,653** stroops, nearly the same as uploading again.
+Example, restoring both entries while invoking the constant contract: RW = CODE, INST; `archivedSorobanEntries = [0, 1]`; `diskReadBytes = 304`; `writeBytes = 304`; 219,337 instructions; txSize 348. Minimum **653,115** stroops, nearly the same as uploading again.
 
 ---
 
 ## 8. Not verified
 
-- No transaction was submitted. Result codes and fee charging come from reading core. The host half was executed; core's apply path was not.
-- Create and invoke of our own two modules ran only in the local host. RPC checks for those operations used an existing testnet contract.
+- The result codes come from reading core. They were not provoked one by one.
+- Create and invoke of the two modules in section 6.1 ran only in the local host. RPC checks for those operations used an existing testnet contract.
 - State-changing invokes (the counter rows) were not compared with RPC.
-- Auto-restore was run in the host with the TTL values core would supply, not against an archived testnet entry.
-- `stellar-core-master` differs from v30.0.0 in the transaction frames. I skimmed those diffs for fee changes and did not review them fully.
+- Auto-restore was run in the host with the TTL values core would supply, not against an archived testnet entry. `RestoreFootprintOp` is what `pq renew` uses, and `pq/archival.py` runs it against real Core.
 - Instruction bounds hold for the cost tables in section 5.3 and the module shapes tested. Large modules with many functions or types need `parse` and `inst` computed from their own cost inputs.
-- How to obtain ConfigSetting entries without RPC is outside this document.
+
+ConfigSetting entries can be read without RPC, from the archives: `spec/06-ledger-state-from-archives.md`.
 
 ## 9. Reproducing
 
-These files were not kept. The table says what each did.
-
-| File | Purpose |
-|---|---|
-| `mkwasm.py` | builds the test modules |
-| `enforce/` | runs core's exact host in enforcing mode, prints cpu, sizes, rent and fees |
-| `model.py`, `worked.py`, `bounds.py` | independent integer model, section 6 tables, bound checks |
-| `simlocal/` | the simulation library on local config |
-| `fetch_config.py`, `xcheck.py`, `xcheck2.py` | RPC oracle scripts, simulation only |
-
+`tests/hostcheck` runs the host that core v30.0.0 embeds, in enforcing mode, and prints instructions, sizes, rent and fees for any contract. Its instruction counts for the modules above are within 0.3% of section 6.2, and its rent is the same.

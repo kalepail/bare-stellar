@@ -2,7 +2,7 @@
 
 Byte-exact layouts for the smallest signed Stellar transactions, for a C program with no SDK and no generated XDR.
 
-**Status of claims.** Everything here was read from source at the versions below. Statements marked **[ran]** were also executed. Section 10 lists what each oracle covered and what stays unverified. Nothing was submitted to any network.
+**Status of claims.** Everything here was read from source at the versions below. Statements marked **[ran]** were also executed. Section 10 lists what each oracle covered and what stays unverified. The vectors themselves were never submitted.
 
 | Source | Version | Path prefix used below |
 |---|---|---|
@@ -13,7 +13,7 @@ Byte-exact layouts for the smallest signed Stellar transactions, for a C program
 | CAPs, SEPs | clone | `caps/` = `reference/stellar-protocol/core/` |
 | ed25519-dalek | 2.2.0 (`reference/stellar-core/Cargo.lock:700`) | cargo registry |
 
-Live testnet, read-only query on 2026-12-23: protocol 30, core 30.0.0 (0e49751), base fee 100, base reserve 5000000 stroops.
+Live testnet, read at ledger 6,429,033 (2026-12-25 UTC): protocol 30, core 30.0.0 (0e49751), base fee 100, base reserve 5000000 stroops.
 
 ## 0. Sizes at a glance
 
@@ -128,7 +128,9 @@ Offsets are absolute. "Zero/void?" says whether the field may be zero, or could 
 
 Op types: `xdr/Stellar-transaction.x:39-68`. Op struct: `654-719`. Memo `764-785`. Preconditions `832-847`.
 
-**V0 envelopes do not help.** They would save 4 bytes, but are txNOT_SUPPORTED from protocol 13 (`TransactionFrame.cpp:1256-1264`). Only the HTTP `tx` endpoint converts V0 to V1 (`core/main/CommandHandler.cpp:1069-1080`); I found no such conversion on the overlay path. V0 also cannot carry Soroban data.
+This repository's own client (`tx_begin` in `src/tx.c`) sets a last ledger instead: PRECOND_V2 with ledger bounds, which makes every envelope 44 bytes longer than here.
+
+**V0 envelopes do not help.** They would save 4 bytes, but are txNOT_SUPPORTED from protocol 13 (`TransactionFrame.cpp:1256-1264`). Only the HTTP `tx` endpoint converts V0 to V1 (`core/main/CommandHandler.cpp:1069-1080`); nothing on the overlay path calls `convertForV13`. V0 also cannot carry Soroban data.
 
 ### 3.1 (a) CREATE_ACCOUNT, 196 bytes, S = 120
 
@@ -288,7 +290,7 @@ Header op type 24, fee 10100. Args: `xdr/Stellar-transaction.x:515-519`. Both ke
 | 72 | 4 | hostFunction type | 00000000 INVOKE_CONTRACT |  |
 | 76 | 4 | contractAddress SCAddress type | 00000001 CONTRACT |  |
 | 80 | 32 | contractAddress contract hash | 4153a273...77495b80 |  |
-| 112 | 4 | functionName length | 00000001 | No in practice |
+| 112 | 4 | functionName length | 00000001 | Yes, the empty name works |
 | 116 | 1 | functionName bytes | 66 |  |
 | 117 | 3 | functionName padding | 000000 | Must be zero |
 | 120 | 4 | args count | 00000000 | Yes, 0 = none |
@@ -322,7 +324,7 @@ As 3.5, with one SCVal of type 3 (U32) then the value. SCVal: `xdr/Stellar-contr
 | 72 | 4 | hostFunction type | 00000000 INVOKE_CONTRACT |  |
 | 76 | 4 | contractAddress SCAddress type | 00000001 CONTRACT |  |
 | 80 | 32 | contractAddress contract hash | 4153a273...77495b80 |  |
-| 112 | 4 | functionName length | 00000001 | No in practice |
+| 112 | 4 | functionName length | 00000001 | Yes, the empty name works |
 | 116 | 1 | functionName bytes | 67 |  |
 | 117 | 3 | functionName padding | 000000 | Must be zero |
 | 120 | 4 | args count | 00000001 | Yes, 0 = none |
@@ -442,7 +444,7 @@ auth V2 00000000000000020000000000000000000000008a88e3dd7409f195fd52db2d3cba5d72
 
 An invoke that never reaches `require_auth` uses an auth count of 0. If the contract does call `require_auth` on the source account, add an entry with credentials 0, function type 0 (CONTRACT_FN), then InvokeContractArgs (SCAddress, function name, args) and a subInvocations count.
 
-Function names: at most 32 bytes of `[A-Za-z0-9_]` (`xdr/Stellar-contract.x:11-12`, `reference/rs-soroban-env/soroban-env-common/src/symbol.rs:230-243`), and not starting with `__` (`env/host/frame.rs:39`, `1138-1145`).
+Function names: at most 32 bytes of `[A-Za-z0-9_]` (`xdr/Stellar-contract.x:11-12`, `reference/rs-soroban-env/soroban-env-common/src/symbol.rs:230-243`), and not starting with `__` (`env/host/frame.rs:39`, `1138-1145`). **[ran]** The empty name is allowed and saves 4 bytes. This repository's wallet and maker export it.
 
 **Wasm needs one custom section.** The host rejects a module without `contractenvmetav0` (`env/vm/parsed_module.rs:458-486`). Its payload is 12 bytes: `int32 0 || uint32 protocol || uint32 prerelease`. The protocol must not exceed the ledger's, and prerelease must be 0. **[ran]** The 40-byte module below, header plus that section only, uploads successfully, for a 272-byte envelope.
 
@@ -487,13 +489,13 @@ In the order core applies them. Source is `core/transactions/TransactionFrame.cp
 - **Mempool:** one pending transaction per source account; a second gets TRY_AGAIN_LATER (`core/herder/TransactionQueue.cpp:343-390`). Create, upload, deploy and invoke must each wait for a ledger, or use different source accounts.
 - **CREATE_ACCOUNT:** destination differs from the source and startingBalance >= 0 at validation (`core/transactions/CreateAccountOpFrame.cpp:174-193`). At apply it must be at least 2 x base reserve = 10000000 unless sponsored, and the account must not exist (`82-149`).
 - **PAYMENT:** amount > 0 (`core/transactions/PaymentOpFrame.cpp:138-152`); the destination must exist. A native payment to yourself succeeds (`46-64`).
-- **Upload:** wasm <= 131072 bytes (`InvokeHostFunctionOpFrame.cpp:1440-1470`).
+- **Upload:** wasm <= 131072 bytes (`InvokeHostFunctionOpFrame.cpp:1440-1470`). At apply the whole ledger entry, 100 bytes more, has to fit in the same limit, so 130972 is the most (`TransactionUtils.cpp:2012-2027`).
 
 ## 6. Soroban fee
 
 Summary only; `spec/04-soroban-resources-and-fees.md` has the full model.
 
-`env/fees.rs:149-205`, `290-416`; `core/transactions/TransactionFrame.cpp:1131-1145`. Every term rounds up. Live testnet rates, read 2026-12-23:
+`env/fees.rs:149-205`, `290-416`; `core/transactions/TransactionFrame.cpp:1131-1145`. Every term rounds up. Testnet's rates, which can change by vote, read at ledger 6,428,950 (2026-12-25 UTC):
 
 ```
 nonrefundable = ceil(instructions*3/10000) + 1250*writeEntries + ceil(writeBytes*437/1024)
@@ -504,21 +506,21 @@ rent          = sum over new entries of ceil(size*R*ttl / (1024*1215))   (code e
 ```
 
 - `txSize` is the whole envelope **including the signature** (`TransactionFrame.cpp:2637-2641`).
-- `ttl` = 120960 ledgers for a new persistent entry. R = rent per KB, **1957** now. It rises with total ledger state, to 10000 at the target size and beyond.
-- For code, `size` includes the compiled module's memory cost, about 20.5 KB for the 81-byte wasm.
+- `ttl` = 120960 ledgers for a new persistent entry. R = rent per KB: **1000**, the lowest it can be, on testnet and mainnet at that time. It follows total ledger state and can change every 64 ledgers, up to 10000 at the target size and far more beyond. On 2026-12-23 testnet's was 1957.
+- For code, `size` is the entry plus the compiled module's memory cost: 184 + 20369 = 20553 bytes for the 81-byte wasm.
 - Return values count as event bytes (`InvokeHostFunctionOpFrame.cpp:898-899`).
 
-**[ran]** with live cost parameters, and R computed from the live state-size window:
+**[ran]** with live cost parameters. Rent at R = 1000:
 
 | Vector | Instructions used | Rent | Needed at declared limits | Lowest possible resourceFee |
 |---|---|---|---|---|
-| (c) upload, 81 bytes | 988487 | 1304769 | 1307930 | 1307777 |
-| (d) create V1 | 413136 | 21059 | 24373 | 24287 |
-| (d) create V2 | 413932 | 21059 | 24391 | 24306 |
+| (c) upload, 81 bytes | 988487 | 667341 | 670502 | 670349 |
+| (d) create V1 | 413136 | 11383 | 14697 | 14611 |
+| (d) create V2 | 413932 | 11383 | 14715 | 14630 |
 | (e) invoke `f` | 225770 | 0 | 1432 | 1380 |
 | (e) invoke `g(7)` | 226276 | 0 | 1459 | 1407 |
 
-**Rent is 99.8% of an upload's fee, and validation does not check it.** An upload with too small a resourceFee is accepted, fails at apply with INSUFFICIENT_REFUNDABLE_FEE, and still pays the inclusion and non-refundable parts. Unused refundable fee is returned, so set resourceFee generously; the only cost is having the balance available.
+**Rent is over 99% of an upload's fee, and validation does not check it.** An upload with too small a resourceFee is accepted, fails at apply with INSUFFICIENT_REFUNDABLE_FEE, and still pays the inclusion and non-refundable parts. Unused refundable fee is returned, so set resourceFee generously; the only cost is having the balance available.
 
 The committed `reference/stellar-core/soroban-settings/testnet_settings_upgrade.json` does **not** match live testnet: its fee rates are about double and its cost parameters differ. Read the live config instead.
 
@@ -531,6 +533,7 @@ The committed `reference/stellar-core/soroban-settings/testnet_settings_upgrade.
 | G | 0x30 (6 << 3) | Ed25519 public key |
 | S | 0x90 (18 << 3) | Ed25519 seed |
 | C | 0x10 (2 << 3) | contract ID |
+| X | 0xB8 (23 << 3) | a SHA-256 hash. `pq` writes the name of a key this way |
 
 CRC16 is the **XMODEM** variant: polynomial 0x1021, initial value 0, no reflection, no final XOR, check value 0x31C3 for "123456789" (`reference/stellar-core/lib/util/crc16.cpp:32-90`). It covers the version byte and payload, and is appended **low byte first**, unlike everything else here.
 
@@ -549,7 +552,7 @@ C  CBAVHITTMECVUA5QGXD67IBTT623OAG5TAQX5MTJOOFUZM3XJFNYA72N
 | 23 | Parallel Soroban scheduling | CAP-63 | None on bytes |
 | 25 | Invoke op: memo and muxed source banned | none found | Must be void |
 | 25 | Ed25519 through dalek `verify_strict` | none found | Section 2 |
-| 26 | Frozen ledger keys | CAP-77 | New rejection; none are frozen on live testnet |
+| 26 | Frozen ledger keys | CAP-77 | New rejection. None are frozen on testnet, four accounts on mainnet (2026-12-25 UTC) |
 | 26 | SAC may create G accounts | CAP-73 | None |
 | 27 | Credential types 2 and 3; auth payload envelope type 10 | CAP-71, 71-01, 71-02 | None with source-account credentials |
 | 28 | External-reference executable | CAP-85 | **Larger**: at least 44 bytes against 36, plus a footprint key |
@@ -558,9 +561,9 @@ C  CBAVHITTMECVUA5QGXD67IBTT623OAG5TAQX5MTJOOFUZM3XJFNYA72N
 | 30 | Muxed contract address, strkey `W` | CAP-84 | None |
 | 30 | Millisecond close times | CAP-88 | TimeBounds stay in whole seconds |
 
-**No newer form makes any of these transactions smaller.** The one saving is the protocol 23 drop in read cost. CAPs that only add host functions (68, 69, 74, 75, 78, 79, 80, 82, 86, 87) or change consensus or operations (65, 70, 76, 83) do not affect transaction bytes.
+**No newer form makes any of these transactions smaller.** The one saving is the protocol 23 drop in read cost. CAPs that only add host functions (68, 69, 74, 75, 78, 79, 80, 82, 86, 87) or change what validators do (65 module cache, 70 timing of consensus, 76 a one-time repair of archived state, 83 dropping a transaction set) do not affect transaction bytes.
 
-The table comes from the CAPs, core's version gates, and a diff of the stellar-xdr 22.1, 27, 28 and 30 definitions. There was no cached crate for 23 to 26, so changes inside that span are dated by CAP and by code gate.
+The table comes from the CAPs, core's version gates, and a diff of the stellar-xdr 22.1, 27, 28 and 30 definitions. The definitions of 23 to 26 were not compared, so changes inside that span are dated by CAP and by code gate.
 
 ## 9. Test vectors
 
@@ -688,8 +691,9 @@ envelope (64 bytes per line)
 
 **Not verified**
 
-- No stellar-core binary was run. Section 5 and the C++ decoder behaviour are from reading source.
+- Section 5's failure codes and the C++ decoder's behaviour are from reading source. They were not provoked one by one.
+- Testnet accepts uploads and creates in these forms, with ledger bounds, and charges what section 6 says (`spec/04` section 6.2).
 - (a) and (b) were checked as bytes and signatures only, not applied to a ledger.
-- The host run used crate 30.0.1; live core embeds 30.0.0. I reviewed only part of that diff. The run had no module cache, so real instruction counts may be lower.
-- R, fee rates and limits are network settings that can change by vote. Re-read them before relying on section 6.
+- The host run used crate 30.0.1 without a module cache. The host that core embeds (30.0.0, `tests/hostcheck`) needs up to 0.7% more for the same calls, and less than half once the module is in the cache: 110012 for `f`.
+- R moves with the ledger's state, and fee rates and limits can change by vote. Re-read them before relying on section 6.
 - The mempool may demand more than the minimum inclusion fee under load.
