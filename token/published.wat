@@ -1,5 +1,5 @@
 ;; A complete Protocol 30 Stellar token in one X post.
-;; SEP-41 (11 functions) + mint + CAP-58 __constructor(admin) + CAP-67/CAP-84 MuxedAddress.
+;; SEP-41 (10 functions) + mint + CAP-58 __constructor(admin) + CAP-67/CAP-84 MuxedAddress.
 ;;
 ;;   wat2wasm token.wat -o token.wasm           676 B, stock WABT (no optimizer, no custom compiler)
 ;;   brotli -q 11 -w 16                         383 B, standard RFC 7932

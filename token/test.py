@@ -234,14 +234,14 @@ def changes():
     todo = [(i, d) for i in range(len(code)) for d in (1, -1)][part::parts]
     with cf.ThreadPoolExecutor(6) as pool: missed = [m for m in pool.map(job, todo) if m]
     missed = [m for m in missed if m not in SAME] if WAT == "token/token.wat" else missed
-    print(f"  {len(todo)} changes to the bytes, all noticed but {len(missed)}: {' '.join(f'{i}{d:+}' for i, d in missed)}{'' if WAT != 'golf/token.wat' else ', besides the ones listed as doing the same'}")
-    return not missed or WAT != "golf/token.wat"
+    print(f"  {len(todo)} changes to the bytes, all noticed but {len(missed)}: {' '.join(f'{i}{d:+}' for i, d in missed)}{', besides the ones listed as doing the same' if WAT == 'token/token.wat' else ''}")
+    return not missed or WAT != "token/token.wat"
 SAME = {
-    (322, -1), (574, -1), (607, -1),  # a comparison's 0 or 1, extended as signed
+    (322, -1), (468, -1), (576, -1),  # a comparison's 0 or 1, extended as signed
     (348, 1), (348, -1),              # 1 << s and 1 | s instead of 1 ^ s, where s is 0 or -1: 1, or no storage type
-    (545, 1),                         # the low half of a negative number, which its high half has refused by then
-    (603, 1), (616, 1),               # popcnt of 2 is 1, as ctz of 2 is
-    (667, -1),                        # says it was made for protocol 29
+    (371, 1),                         # the low half of a negative number, which its high half has refused by then
+    (572, 1), (585, 1),               # popcnt of 2 is 1, as ctz of 2 is
+    (672, -1),                        # says it was made for protocol 29
 }
 
 if __name__ == "__main__":

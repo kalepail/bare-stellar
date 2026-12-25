@@ -1,35 +1,41 @@
 # 15. A tweet-sized Soroban token
 
-> The original post is preserved as [`token/published.wat`](../token/published.wat). The current per-entry contract is [`token/token.wat`](../token/token.wat). The other builds, tools, and harness are in [`legacy/tweet-token`](../legacy/tweet-token).
+[`token/token.wat`](../token/token.wat) is a Stellar token that fits in one post on X. Stock `wat2wasm` makes 677 bytes of it, standard Brotli makes 384 of those, and Base2048 makes 280 characters, which is all that X allows. No tool of our own is needed to get from the text back to the contract.
 
-## Oversized storage finding (December 2026)
+| | |
+|---|---|
+| Raw WASM | **677 bytes**, SHA-256 `6b23fa579004ec8dfa68197963b2b8683e430fb89b2e5a4867959db0b8825cb4` |
+| Brotli, `-q 11 -w 16` | **384 bytes**. With `-w 22` it is 385 |
+| Base2048 | **280 characters**, all of weight 1 in `twitter-text` |
+| Functions | the ten of SEP-41, `mint`, and `__constructor(admin)` |
+| `transfer` goes to | plain, `M...` (CAP-67) and `W...` (CAP-84) addresses |
+| `name` and `symbol` | the admin's address as text. `decimals` is 0 |
+| Events | none, so it is not all of SEP-41 |
+| Needs | protocol 30 |
+| On the ledger | one entry for each balance and two or three for each approval: [how it stores things](../token/STORAGE.md) |
 
-The exact posted bytes are preserved in [`token/published.wat`](../token/published.wat). Their `approve` function accepts an arbitrary Soroban value as `spender`, including `Bytes`. It stores that value three times in the contract instance, as the allowance key, the expiration key, and the expiration key's nested map. A signed call with a 21,704-byte `Bytes` spender, zero amount, and zero expiration succeeded in the local Protocol 30 host and wrote a 65,528-byte instance. That fits the [65,536-byte contract data entry limit](https://developers.stellar.org/docs/build/guides/fees/resource-limits). A subsequent mint to a new address produced a 65,592-byte instance in the local host, above that network limit. The local host does not enforce this entry-size limit, so those observations do not establish a successful mainnet attack. The screenshot's 21,712-byte input produced a 65,552-byte entry locally, also above the network limit. The claimed 18 XLM cost has not been measured here.
+It is a size experiment, **not for real money**. It has run [on testnet](16-testnet.md#the-token-in-token), not on mainnet.
 
-A separate route uses zero-amount `burn_from` with an arbitrary `from` value. A signed call from account 8 with a 65,300-byte `Bytes` value as `from` succeeded locally and wrote a 65,512-byte instance. A following mint to a new address produced a 65,576-byte instance locally. `transfer_from` reaches the same debit function. These calls need no victim authorization. Even after rejecting malformed values, valid addresses can accumulate in the single instance entry through ordinary approvals. The network size cap still limits that entry, so the design remains unsuitable for unrestricted use.
+**The first approval is expensive.** `approve` gives the code and the instance the longest life there is, 180 days, and whoever calls it pays for that. On testnet the first one cost 40,840,597 stroops, about 4 XLM. In the test host another one right after it cost 43,153, and one a day later 243,946.
 
-[`token/token.wat`](../token/token.wat) validates both `approve`'s spender and `burn_from`'s source before either malformed value is stored. `transfer_from` shares the latter path. It puts each balance and approval in separate persistent entries, leaving the instance bounded. It compiles to 677 bytes and standard Brotli packs it into 384 bytes, or 280 weighted X characters. The site runs this build after checking its SHA-256 digest. Its X link opens the historical post; the site never fetches that post, and requests for `published.*` return 404. [`token/test.py`](../token/test.py) exercises the current contract with the native Protocol 30 host, while [`token/test_shared.py`](../token/test_shared.py) retains the earlier shared-instance checks. [Storage details](../token/STORAGE.md) explain the expiry and rent tradeoff.
-
-In December 2023, replying to a 66-byte Base64 Soroban contract post (`x.com/kalepail/status/1738301249349472546`), Tomer Weller issued a challenge (`x.com/tomerweller/status/1738312351345254746`):
+It answers a challenge. In December 2023 Tomer Weller replied (`x.com/tomerweller/status/1738312351345254746`) to a post with a 66-byte contract in Base64 (`x.com/kalepail/status/1738301249349472546`):
 
 > *"Your next challenge is demonstrate a tweet-sized token implementation that passes @NewbieBrian's token fuzzer. Godspeed :)"*
 
-`@NewbieBrian`'s token fuzzer is [`brson/soroban-token-fuzzer`](https://github.com/brson/soroban-token-fuzzer) (`6f9a96b`), which tests the 10-method SEP-41 `TokenInterface` plus `mint`, full `i128` arithmetic (including `i128::MIN` and `i128::MAX`), real Account and Contract authorization, allowance expiry, multi-day ledger advances, and zero-amount `transfer_from` temporary-storage TTL invariants.
+That fuzzer is [`brson/soroban-token-fuzzer`](https://github.com/brson/soroban-token-fuzzer). It tests the ten functions of SEP-41 and `mint`, all of `i128` with both ends, real agreement from accounts and contracts, approvals that end, days that pass, and `transfer_from` of zero. It is made for protocol 20, whose host refuses this token. [PR #16](https://github.com/brson/soroban-token-fuzzer/pull/16), open on 2026-12-24, brings it to protocol 30. What was run against this token is [`token/test.py`](../token/test.py).
 
-The current contract is in `token/` and its page in `site/`. The earlier builds compared below are in `legacy/tweet-token/`, and their test harnesses in `legacy/tweet-token/tests/`.
+## How it fits
 
-## Result
-
-| Build | Raw WASM | Standard Brotli (`Base2048`) | General `wirepack` (`Base2048`) | Fuzzer | Audits |
-|---|---:|---:|---:|---|---|
-| `p30-core.wasm` (`p30-core.wat`, P30 `__constructor` + CAP-67/CAP-84 `MuxedAddress`, no events) | **676 B** | **383 B / 279 X chars** | 243 B / 177 X chars | Protocol 30 fuzzer and host checks; [PR #16](https://github.com/brson/soroban-token-fuzzer/pull/16) adds the Protocol 30 test path | Crafted security + `M...`/`W...`/plain mux matrix + P30 `hostcheck` + live testnet |
-| `fable-core.wasm` (P20/P30, no events) | **649 B** | **374 B / 272 X chars** | 243 B / 177 X chars (`_` init) | PASS 20,419 unmodified P20 + `MODEL=1` libFuzzer | 10/10 non-event Opus + 17/17 `xaudit` + P30 `hostcheck` |
-| `fable-full.wasm` (SEP-41 events) | **780 B** | 455 B / 331 X chars | **281 B / 205 X chars** (`_` init) | PASS 20,419 unmodified P20 | **11/11** Opus + 17/17 `xaudit` + P30 `hostcheck` |
-| `compact.wasm` (events, zero-delete, deployer-bound init) | 908 B | 572 B / 416 X chars | **338 B / 246 X chars** (270 labeled) | PASS 20,419 unmodified P20 + libFuzzer | **11/11** Opus + 300-row forged-Val matrix |
-| `p30.wasm` (P30 `__constructor` + muxed events) | 1,041 B | 699 B (DEFLATE) | **367 B / 267 X chars** (280 labeled) | PASS P30 fuzzer + P30 enforcing host | Verified on P30 host + muxed event XDR |
-
-- **`fable-core.tweet.txt`** is **272 characters** (`twitter-text@3.1.0`: `weightedLength: 272, valid: true`, NFC-stable, zero URLs), compressed with `brotli -q 11 -w 16 -o fable-core.br fable-core.wasm` (note: `-w 22` produces 375 B; `-w 16` produces 374 B). Decoding with stock `base2048` and `brotli -d` reproduces `fable-core.wasm` (`sha256: ed8cbfaa186123d3c0ffc36067a62392636aa2fa80ede4922323a83d6d99b709`) with **zero custom codec**.
-- **`p30-core.tweet.txt`** ([posted live on X](https://x.com/kalepail/status/2136113908167365118) in reply to Tomer Weller's dare) is **279 characters** (`twitter-text@3.1.0`: `weightedLength: 279, valid: true`, NFC-stable, zero URLs), compiled straight from [published.wat](../token/published.wat) with stock `wat2wasm` (byte-identical **676 B**, `sha256: 0e05a7b91fc3a41c5cae098298dc0b1407283ef283459ba149d89f2879e85b1b`, protocol `30`) with **no custom compiler**, **no `opt.py`**, and **zero custom codec** (`brotli -q 11 -w 16 -o p30-core.br p30-core.wasm` → **383 B**). It adds CAP-58 atomic `__constructor(admin)` and muxed `transfer` destinations (`M...` per CAP-67, `W...` per CAP-84, and plain `Address`), tested with our Protocol 30 fuzzer branch. [PR #16](https://github.com/brson/soroban-token-fuzzer/pull/16) provides that test path; it is not a claim of 20,000 passing inputs for this token.
+- **13 host functions:** `m._`, `m.0`, `l._`, `l.0`, `l.1`, `l.8`, `a.0`, `a.2`, `a.4`, `i.6`, `i.7`, `i.8`, `x.3`.
+- **One routine for adding and taking away.** `$delta` computes `((balance ^ mask) + n) ^ mask` on two 64-bit halves. The mask is 0 to add and -1 to take away.
+- **An error is a storage type that does not exist.** The sign of the result and of the amount is folded into the type, `1 ^ (sign >> 63)`: 1 is persistent, -2 is nothing, and then the host refuses to store and undoes the whole call. So there is no branch and no `unreachable`.
+- **Void is put to use.** Storing, agreeing and extending all return Void, which is 2. `ctz` makes the storage type 1 of it, and `eqz` the key `false`.
+- **No function declares a local.** Helpers take a first parameter that they ignore, so what the call before returned has somewhere to go, and use it as scratch space.
+- **`approve` checks itself.** It writes the end and the amount, takes the amount away again through the same path as a payment, and puts it back. That refuses a negative amount, something that is not an `i128`, and an amount above zero whose end is over.
+- **An approval ends without an `if`.** The amount is under `{K: false}`, and what is read is `{K: is it over?}`. Once it is over that is `{K: true}`, which is always 0.
+- **Receivers have to be addresses.** `a.2` (`address_to_strkey`) refuses everything else. Without it, a transfer to the map `{K: false}` would be an approval that nobody gave. The spender in `approve` and `from` in `burn_from` are checked in the same way.
+- **Muxed receivers.** The tag of a plain address is 77 and of a muxed one 78, so the lowest bit says whether `a.4` has to unwrap it.
+- **The order of declarations** is the one with the smallest Brotli stream among those tried. It changes neither the size of the WASM nor what it does.
 
 ## Exact lower bounds
 
@@ -40,39 +46,77 @@ The current contract is in `token/` and its page in `site/`. The earlier builds 
 2. **Delegating to a built-in Stellar Asset Contract (SAC) cannot pass.**
    `mock_auths_for_command` signs root invocations for the token contract with empty `sub_invocations`, so any child SAC calling `require_auth` on the user fails authorization.
 3. **X weight-1 Unicode capacity.**
-   Under `twitter-text` v3, code points in `U+0000..U+10FF` have weight 1 (280 chars max). Stock `Base2048` packs 11 bits per weight-1 char → **385 bytes** in 280 chars. Standard Brotli quality 11 on `fable-core.wasm` reaches **374 bytes** (272 chars).
+   Under `twitter-text` v3, code points in `U+0000..U+10FF` have weight 1 (280 chars max). Stock `Base2048` packs 11 bits per weight-1 char → **385 bytes** in 280 chars. The current token's 384 bytes leave room for one more.
 
-## How `fable-core.wasm` fits in 649 bytes (374 bytes Brotli)
+## Other builds
 
-All state lives in instance storage (`StorageType = 2`), so a single `l.8` (`extend_current_contract_instance_and_code_ttl`) in `$akey` keeps the contract code, balances, allowances, and admin alive across multi-day ledger advances while never writing temporary storage (passing `check_for_zero_allowance_bug`).
+Each is kept for what is peculiar about it. The first two are in [`token/`](../token), the others in [`legacy/tweet-token/`](../legacy/tweet-token). All but `trap` are whole tokens, and none is for real money.
 
-- **13 host imports:** `l._`, `l.0`, `l.1`, `l.8`, `x.8`, `x.3`, `a.0`, `a.2`, `m._`, `m.0`, `i.6`, `i.7`, `i.8` (`fable-full.wasm` swaps `m._`/`m.0` for `v._`/`v.6` and adds `x.1` for SEP-41 events).
-- **One arithmetic routine (`$delta`):** Computes `((balance ^ mask) + n) ^ mask` on two 64-bit limbs (`mask = 0` for credit, `-1` for debit) for full 128-bit signed range.
-- **Errors folded into `StorageType`:** OR-ing `(result_hi | n_hi) >>> 63` into `2` turns negative amounts, overdrafts, or `i128::MAX` overflows into invalid `StorageType = 3`, causing `put_contract_data` to fail atomically with rollback — no branches, no `unreachable`, no `div_u`.
-- **Return-value chaining & zero locals:** `require_auth` and `put` return `Void` (`Val = 2 = StorageType::Instance`), feeding directly into the next `put`. Helpers take an ignored first parameter (reused as scratch) so no function declares locals.
-- **Self-validating `approve`:** Writes amount and expiry, debits the amount back out through `$akey` + `$delta` (rejecting negative/non-`i128` amounts and past-expired non-zero approvals), then restores the amount.
-- **Branchless expiry:** `$akey` calls `l.8(x.8(), x.8())` (returning `Void = 2`) and `select`s between allowance key `K` and `Void` (always 0) when `exp < seq`.
-- **13-byte one-shot init (`""`):** Uses `read(false) ^ 9` as `StorageType` (`11 ^ 9 = 2` only while unset; invalid afterwards).
-- **Credit type-check fix:** Without type-checking `to`, `transfer(me, to = Map{victim: me}, n)` could forge an allowance entry. `$credit` runs `a.2` (`address_to_strkey`) on `to` before writing (4 bytes), closing the attack; verified by `xaudit`.
-- **Protocol 0 metadata + layout search:** `contractenvmetav0` declares protocol 0 (`00 * 12`), accepted by both P20 (`20.2.2`) and P30 (`30.0.1`) hosts. Reordering section indices via simulated annealing (`opt.py`) preserves raw bytes and behavior while cutting Brotli from 399B to **374B**.
-- **Protocol 30 in plain WAT (`p30-core.wat`, 676 B → 383 B Brotli → 279 X chars):** Replacing `""` with CAP-58 `__constructor(admin)` and adding CAP-67/CAP-84 `MuxedAddress` (`a.4` `get_address_from_muxed_address` branched on `i64.ctz; i64.eqz` so odd tag `77` stays `Address` and even tag `78` unwraps `MuxedAddress`) requires `protocol >= 23`, declared directly via `(@custom "contractenvmetav0" ...)` for protocol `30` so stock `wat2wasm p30-core.wat -o p30-core.wasm` reproduces the exact 676 B binary with no custom compiler or post-processing. Two Huffman-table savings keep standard Brotli at **383 B**: checking `approve`'s `u32` expiry via `$bump($exp, $max)` (eliminating one-off `i64.extend32_s` while matching native SAC's max live-until ledger cap) and using `i64.shr_s` instead of `i64.shr_u` in `$delta`'s sign check (eliminating one-off `shr_u`), combined with declaration order tuned for Brotli compression.
+| Build | WASM | Brotli, in Base2048 | `wirepack`, in Base2048 | Peculiar |
+|---|---:|---:|---:|---|
+| [`published.wat`](../token/published.wat), [posted on X](https://x.com/kalepail/status/2136113908167365118) | 676 B | 383 B, **279** | | Constructor, muxed receivers, no events. Everything is in one entry, which [anybody can fill](#oversized-storage-finding-december-2026) |
+| [`shared.wat`](../token/shared.wat) | 686 B | 384 B, **280** | | The same, and it checks the spender and `from` |
+| `fable-core.wasm` | **649 B** | 374 B, **272** | 243 B, 177 | The smallest. No events. The first to call the function without a name is the admin |
+| `fable-full.wasm` | 780 B | 455 B, 331 | 281 B, **205** | The same with SEP-41's events |
+| `compact.wasm` | 908 B | 575 B, 419 | 338 B, **246** | Events. Deletes balances of zero. Only its deployer can set the admin: `i(admin, salt)` compares its own address with the one that follows from both |
+| `compact-keepzero.wasm` | 885 B | | 327 B, **238** | The same, but it keeps balances of zero |
+| `p30.wasm` | 1,041 B | 659 B, 480 | 367 B, **267** | Constructor, muxed receivers, and events that name the muxed address |
+| `trap.wasm` | 219 B | | | Not a token: every call fails. It shows the [lower bound](#exact-lower-bounds) |
 
-## Verification & fuzzer caveats
+- **`wirepack.py`** is a packer of our own for small Soroban modules, so its texts need our unpacker. The two `fable` ones are packed with `_` as the name of the function that sets the admin. `fable-full.wp.wasm`, 781 bytes, is that one, and `wirepack` stores the types in an order of its own, so it does not take `published.wat`. With a label in front, `compact.txt` is 270 characters, `compact-keepzero.txt` 262 and `p30.txt` 280.
+- **`fable-core.br` needs `-w 16`.** With `-w 22` it is 375 bytes. The WASM has the SHA-256 `ed8cbfaa186123d3c0ffc36067a62392636aa2fa80ede4922323a83d6d99b709`, that of the posted one is `0e05a7b91fc3a41c5cae098298dc0b1407283ef283459ba149d89f2879e85b1b`.
+- **Setting the admin of `fable-core` and `fable-full` is a separate transaction**, and somebody else can come first. `compact` and those with a constructor do not have that problem.
 
-- **Audit scope:** Daybreak Blue's 300-row forged-Val matrix audited **Astra's** larger tokens (`compact.wasm` and `compact-keepzero.wasm`), not Fable's. Fable's `fable-core.wasm` and `fable-full.wasm` were audited by Fable's 17-row `xaudit` crafted-input suite and Opus's 11-row audit + harness.
-- **Unmodified `brson/soroban-token-fuzzer`:** Both `fable-core.wasm` and `fable-full.wasm` pass 20,419 inputs (419 directed + 15,000 model-biased + 5,000 raw-bytes; ~300k method invocations, 90,200 keep-alive hops). `fable-core.wasm` also ran clean under `MODEL=1` libFuzzer. `brson/soroban-token-fuzzer` has no license and is not copied into this repository; clone commit `6f9a96bae084266e1cf9ba735260b7774d1d71f2` (or let Cargo fetch that exact revision via `legacy/tweet-token/tests/harness/Cargo.toml`).
-- **What `fuzz_token` misses:** `fuzz_token` never requires a mutator to succeed (a 278-byte reject-all contract passes vacuously), comments out the unauthorized-mint check, and does not assert events or crafted non-Address inputs. Our harness (`legacy/tweet-token/tests/harness`) flags vacuous passes, runs 11 extra audit checks, and `legacy/tweet-token/tests/xaudit` runs 17 crafted-input adversarial checks.
-- **Do not use for real money:** This is a size experiment. The earlier builds keep every balance and approval in instance storage, so the size limit of that one ledger entry caps how many they can hold; `""(admin)` is unauthenticated one-shot (deploy and initialize atomically, or use Astra's 908B `compact.wasm` with deployer-bound `i(admin, salt)`); all five have run on testnet ([spec/16](16-testnet.md#the-tweet-sized-tokens), and [the posted one](16-testnet.md#the-posted-tweet-p30-core)), and none on mainnet.
+### How `fable-core.wasm` fits in 649 bytes
+
+It does most of what is described above. What is different:
+
+- **Everything is in the instance** (storage type 2). So one `l.8` in `$akey` keeps the code, the balances, the approvals and the admin alive, and nothing is ever written to temporary storage. The fuzzer looks for a mistake there (`check_for_zero_allowance_bug`).
+- **13 host functions:** `l._`, `l.0`, `l.1`, `l.8`, `x.8`, `x.3`, `a.0`, `a.2`, `m._`, `m.0`, `i.6`, `i.7`, `i.8`. `fable-full.wasm` has `v._` and `v.6` in place of `m._` and `m.0`, and `x.1` for the events.
+- **Errors:** `(sign >>> 63) | 2` is 2, the instance, or 3, which does not exist.
+- **An approval that is over:** `$akey` calls `l.8(x.8(), x.8())`, which returns Void, and `select`s between the key `K` and Void, where there is never anything but 0.
+- **Setting the admin takes 13 bytes.** The storage type is `read(false) ^ 9`. While there is no admin that is `11 ^ 9 = 2`, and afterwards nothing valid.
+- **It says it needs protocol 0** (`contractenvmetav0` with 12 zeros), which the hosts of protocol 20 and 30 both accept.
+- **`opt.py` searches for the best order** of types, imports, functions and exports by simulated annealing. That takes Brotli from 399 bytes to 374.
+
+The posted one says it needs protocol 30, in plain WAT with `(@custom "contractenvmetav0" ...)`, so stock `wat2wasm` makes exactly its bytes. `a.4` needs protocol 23 and constructors 22. Two things there only help Brotli: the end of an approval is checked by `$bump($exp, $max)`, which refuses anything but a `u32` that is not beyond the last ledger an entry can live to, and `$delta` uses `i64.shr_s`, which is there anyway, and not `i64.shr_u`.
+
+## Oversized storage finding (December 2026)
+
+**Anybody can fill the one entry in which the posted token keeps everything, and then it takes no new holders.** This is about [`token/published.wat`](../token/published.wat). `fable-core.wasm` and `fable-full.wasm` have the same hole. The current token does not.
+
+`approve` takes any value as the spender, also `Bytes`, and stores it three times in the contract's instance: as the key of the amount, as the key of the end, and in the map inside that key. `burn_from` takes any value as `from` in the same way, and `transfer_from` uses the same code. Nobody has to agree but the caller, and the amount can be zero. The network allows [65,536 bytes for one entry](https://developers.stellar.org/docs/build/guides/fees/resource-limits). In Stellar's protocol 30 host, on a new token:
+
+| | The instance afterwards | A mint to a new address after that |
+|---|---|---|
+| `approve` with a spender of 21,704 bytes | 65,528 bytes | would make it 65,592, refused |
+| `approve` with a spender of 21,712 bytes | would be 65,552, refused | |
+| `burn_from` with a `from` of 65,300 bytes | 65,512 bytes | would make it 65,576, refused |
+
+The refusals are what `tests/hostcheck --network` says, which applies the network's limit. The host by itself does not know it. The first of these calls costs 204,874,306 stroops there, about 20 XLM, and an ordinary first `approve` 42,241,648. None of it was tried on a network.
+
+Checking the values is not enough. Every ordinary balance adds 64 bytes to the instance and every ordinary approval 340, so `shared.wat`, which refuses such values, fills up as well, only more slowly. `compact`, `compact-keepzero` and `p30` refuse them too.
+
+[`token/token.wat`](../token/token.wat) keeps each balance and each approval in entries of their own, so its instance does not grow. It also refuses the values. [Storage details](../token/STORAGE.md) say what that costs.
+
+## Tests, and what they do not show
+
+- **The current token:** [`token/test.py`](../token/test.py), in the protocol 30 host with the network's limits. [What it covers](../token/STORAGE.md#checks). [`token/test_shared.py`](../token/test_shared.py) does the same for `shared.wat`.
+- **brson's fuzzer, unchanged** (commit `6f9a96bae084266e1cf9ba735260b7774d1d71f2`): `fable-core.wasm`, `fable-full.wasm` and `compact.wasm` pass 20,419 inputs in the protocol 20 host: 419 directed ones, 15,000 from a model and 5,000 from random bytes. For `fable-core.wasm` that is about 350,000 calls and 90,200 jumps in time. `fable-core.wasm` and `compact.wasm` also ran in libFuzzer. `p30.wasm` passed a version of the fuzzer for protocol 30. The fuzzer has no license, so it is not copied here. Cargo fetches that commit for `legacy/tweet-token/tests/harness`.
+- **What the fuzzer misses.** It never asks that a call works, so a contract that refuses everything passes. Its check for minting without agreement is commented out. It looks at no events, and at nothing that is not an address where one belongs. So `legacy/tweet-token/tests/harness` reports a pass in which nothing worked, and makes 11 more checks. `fable-full` and `compact` pass all of them, `fable-core` all but the one for events.
+- **Crafted values:** `legacy/tweet-token/tests/xaudit` has 12 checks that have to pass and 5 that only inform. `fable-core`, `fable-full`, `compact` and `compact-keepzero` pass the 12. It did not look at spenders and `from`s that are not addresses, which is why the finding above got past it. `compact` and `compact-keepzero` were also tried with 300 forged values. That test is not in this repository.
+- **On testnet:** all of them but `compact-keepzero` and `trap`, see [`legacy/TESTNET.md`](../legacy/TESTNET.md) and [spec/16](16-testnet.md). None on mainnet.
 
 ## Reproduce
 
 ```sh
-NODE_PATH=site/node_modules python3 token/test.py size random crafted entries
-cd legacy/tweet-token && ./build.sh && shasum -a 256 -c SHA256SUMS   # the older ones
+(cd tests/hostcheck && cargo build --release) && (cd site && npm ci)
+python3 token/test.py size random crafted entries
+(cd legacy/tweet-token && ./build.sh && shasum -a 256 -c SHA256SUMS)   # builds fable-core and fable-full, and compares all
 ```
 
-Run the interactive browser verifier:
+The page with the token, which runs it in the browser:
 
 ```sh
-cd site && npm install && node server.mjs
+cd site && npm ci && node server.mjs
 ```

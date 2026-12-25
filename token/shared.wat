@@ -1,5 +1,5 @@
 ;; Protocol 30 Stellar token for the browser demo.
-;; SEP-41 (11 functions) + mint + CAP-58 __constructor(admin) + CAP-67/CAP-84 MuxedAddress.
+;; SEP-41 (10 functions) + mint + CAP-58 __constructor(admin) + CAP-67/CAP-84 MuxedAddress.
 ;;
 ;;   wat2wasm token.wat -o token.wasm           686 B, stock WABT
 ;;   brotli -q 11 -w 16                         384 B, standard RFC 7932
