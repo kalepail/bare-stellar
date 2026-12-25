@@ -45,7 +45,7 @@ export async function run(module, args, disk, say, open) {
     },
     random(p, n) { crypto.getRandomValues(bytes(p, n)); },
     clock: id => id ? performance.now() : Date.now(),
-    lookup(ip, host) { bytes(ip, 4).set([0, 0, 0, names.push(string(host))]); return 1; },
+    lookup(ip, p) { const host = string(p); if (!names.includes(host)) names.push(host); bytes(ip, 4).set([0, 0, 0, names.indexOf(host) + 1]); return 1; },
     socket: () => file({ in: [] }),
     connect(fd, address) { Object.assign(files.get(fd), open(names[bytes(address, 16)[7] - 1], files.get(fd), () => wake())); return -1; },
     error: fd => files.get(fd)?.failed ? 1 : 0,
@@ -108,11 +108,13 @@ function peer(host, f, wake) { // the Worker passes the bytes on, see worker.js
   return { send: b => s.send(b), close: () => s.close() };
 }
 if (globalThis.WorkerGlobalScope) {
-  const module = WebAssembly.compileStreaming(fetch('pq.wasm'));
+  let module;
+  const load = () => module ??= WebAssembly.compileStreaming(fetch('pq.wasm')).catch(e => { module = null; throw e; }); // and again, if that failed
+  load().catch(() => {});
   onmessage = async ({ data: { id, args, disk } }) => {
     let code = -1;
     try {
-      code = await run(await module, args, disk, said => postMessage({ id, said }), (host, ...rest) => (host.startsWith('core-') ? peer : http)(host, ...rest));
+      code = await run(await load(), args, disk, said => postMessage({ id, said }), (host, ...rest) => (host.startsWith('core-') ? peer : http)(host, ...rest));
     } catch (e) { postMessage({ id, said: `error: ${e.message}\n` }); }
     postMessage({ id, code, disk });
   };

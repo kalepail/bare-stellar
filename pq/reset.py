@@ -42,11 +42,11 @@ else:
     change("wallet/worker.js", FIRST, str(min(int(before), int(re.search(r"included in ledger (\d+)", text)[1]))))   # if an earlier run made it, that one's is lower
     run(sys.executable, "pq/testnet.py")                                                                   # which also uploads the token's code
     run("wallet/build.sh"); run("node", "tests/page.mjs")
-    change("wallet/worker.js", FOLDER, newest)
 text = said("build/pq", "maker", KEY, "180"); print(text)
 until, day = int(re.findall(r"included in ledger (\d+)", text)[-1]) + 180 * 17280, datetime.date.today() + datetime.timedelta(180)
 change("spec/19-after-a-testnet-reset.md", r"until ledger [\d,]+, about \d+ \w+ \d{4}", f"until ledger {until:,}, about {day:%-d %B %Y}")
 change("README.md", r"(?<=and is paid for until )\w+ \d{4}", f"{day:%B %Y}")
+if newest != ours: change("wallet/worker.js", FOLDER, newest)
 print(f"What all wallets share is paid for until ledger {until:,}, about {day:%-d %B %Y}.")
 if newest != ours or sys.argv[2:]:
     if sys.argv[2:]: subprocess.run(["wrangler", "deploy"], cwd="wallet", check=True)

@@ -30,10 +30,11 @@ static void network_id(u8 out[32], const char *passphrase) { sha256(out, passphr
 
 enum { OP_PAYMENT = 1, OP_INVOKE_HOST_FUNCTION = 24, OP_EXTEND = 25, OP_RESTORE = 26 };
 
+static i64 offer(const tx_params *p, i64 fee) { return (fee + p->restore * RESTORE_FEE) << p->doubled; }
 static writer *tx_begin(transaction *t, const u8 network[32], const tx_params *p, i64 resource_fee, u32 op) {
     writer *w = &t->w;
     *w = (writer){.p = t->buf, .cap = sizeof t->buf};
-    i64 fee = resource_fee + p->inclusion_fee + p->restore * RESTORE_FEE;
+    const i64 fee = offer(p, resource_fee) + p->inclusion_fee;
     if (resource_fee < 0 || fee > 0xffffffffll) w->bad = true;
     w_raw(w, network, 32);
     w_u32(w, 2);                  // ENVELOPE_TYPE_TX, in the envelope and in the signed bytes alike
@@ -124,7 +125,7 @@ static void w_soroban_data(writer *w, const tx_params *p, const footprint *f, co
     w_u32(w, (r->instructions + (p->restore ? RESTORE_WORK * r->code_bytes : 0)) << p->doubled);
     w_u32(w, (r->disk_read_bytes + more) << p->doubled); // only accounts and the like, and what was archived: live contract state is in memory and is not counted
     w_u32(w, f->count[1] ? (r->write_bytes + more) << p->doubled : 0);
-    w_u64(w, (u64)r->fee + p->restore * RESTORE_FEE);
+    w_u64(w, (u64)offer(p, r->fee));
 }
 static usize pad4(usize n) { return (n + 3) & ~(usize)3; }
 

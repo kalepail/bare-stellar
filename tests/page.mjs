@@ -1,7 +1,8 @@
 // What the wallet's page believes: wallet/public/app.js keeps a balance and a list out of what it was told, in whatever order that comes, and
 // however often the page is closed in between. And what worker.js answers when the archive has the balance, does not have it, or fails.
-//   node tests/page.mjs     A few seconds. Asks nobody anything: the ledgers and the archive are made up here. tests/ledgers.py reads the real ones.
-import { readFileSync } from 'node:fs';
+//   node tests/page.mjs     A few seconds. Needs ./build.sh and wallet/build.sh. Asks nobody anything: the ledgers and the archive are made up here. tests/ledgers.py reads the real ones.
+import { readFileSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { gzipSync, zstdCompressSync } from 'node:zlib';
 
@@ -15,13 +16,14 @@ const below = n => { seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff; 
 
 const APP = read('wallet/public/app.js');
 const pageOf = app => new Function(`${between(app, 'const LEDGER_MS', '\n// What can be sent')}\n${between(app, 'const XLM =', '\n// ---- the program')}\n${between(app, 'const last = (said', '\n// What became')}\n${between(app, '// What became', '\n// ---- what is kept')}
-${between(app, 'const total =', '\n// ---- making a wallet')}\n${between(app, 'const cut =', '\n// Runs a command')}\nreturn { outcome, proven, balance, tokenOf, looked, take, read, settle, kindOf, unitsOf, plain, number, sum, cut };`)();
+${between(app, 'const total =', '\n// ---- making a wallet')}\nlet W; const load = () => W, save = w => { W = w; }, fresh = () => {}, $ = () => ({});\n${between(app, '// What came of an item', '\n// Runs a command')}
+return { outcome, proven, balance, tokenOf, looked, take, read, settle, kindOf, unitsOf, plain, number, sum, cut, became: (w, ...what) => { W = w; became(...what); } };`)();
 const page = pageOf(APP);
 
 // ---- one wallet's life -----------------------------------------------------------------------------------------------
 
 // Ledgers go by. Money comes in, this browser pays, somebody else pays with a backup key. The page is open, closed, cut short in the middle of
-// a payment, or finds that too much has happened and asks the archive. Whenever it is up to date, it has to show what the wallet really has.
+// a payment, or finds that too much has happened and asks the archive. Or a payment's command is still at work, here or in another tab. Whenever it is up to date, it has to show what the wallet really has.
 const US = 'C' + 'A'.repeat(55), THEM = 'G' + 'B'.repeat(55);
 function life(page, steps, tell) {
   let ledger = 1000, id = 0;
@@ -40,8 +42,9 @@ function life(page, steps, tell) {
   };
   const hash = () => createHash('sha256').update(`${++id}`).digest('hex');
   const wrong = [], hashes = new Map(); // by item: the payment that was really sent
+  const atWork = [], ended = [];                                   // payments whose command has not ended, and those where it has said what came of them
   const look = why => {
-    const own = truth.filter(x => x.at > w.read.ledger && w.items.some(i => i.hash === x.hash && i.kind === 'sent' && i.state === 'confirmed')); // it knows of these already
+    const own = truth.filter(x => x.at > w.read.ledger && w.items.some(i => i.hash === x.hash && i.state === 'confirmed')); // it knows of these already
     const shows = page.balance(w), is = own.reduce((sum, x) => sum + x.amount, had(w.read.ledger));
     if (shows !== is) wrong.push(`${why}: shows ${shows}, has ${is}`);
   };
@@ -54,8 +57,10 @@ function life(page, steps, tell) {
       const h = hash(), until = ledger + below(8), item = { id, kind: 'sent', to: THEM, amount: String(-n), at: id, state: 'sending', hash: h, until }, goes = below(4) > 0;
       w.items.unshift(item); hashes.set(id, h);
       if (goes) move(-n, h);
-      if (below(3)) Object.assign(item, { ledger, state: goes ? 'confirmed' : 'failed' });
-      else page.cut(item);
+      const how = below(4);
+      if (how === 0) page.cut(item);
+      else if (how === 1) atWork.push({ id, ledger, until, state: goes ? 'confirmed' : 'failed' });
+      else Object.assign(item, { ledger, state: goes ? 'confirmed' : 'failed' });
     }
     else if (what === 7) coins.push({ at: ledger, amount: n });   // somebody sends coins of the other token, and this browser sends some, as many as it might send of XLM
     else if (what === 8) {
@@ -66,6 +71,13 @@ function life(page, steps, tell) {
       if (item.state === 'lost') wrong.push('the page thinks it can find a payment of another token later');
     }
     ledger += 1 + below(3);
+    for (const x of [...atWork]) {                                 // it learns the ledger, then what came of it, and ends. If it failed, only after its last ledger
+      const item = w.items.find(i => i.id === x.id);
+      if (!x.sent) { if (below(2)) { x.sent = true; if (item.state !== 'confirmed') Object.assign(item, { ledger: x.ledger, state: 'sent' }); } }
+      else if (below(3) === 0) { page.became(w, x.id, x.state, false); x.shared = true; } // another tab looked it up
+      else if (ledger > x.until || x.state === 'confirmed') { page.became(w, x.id, x.state); atWork.splice(atWork.indexOf(x), 1); if (!x.shared) ended.push(x); }
+    }
+    const open = Math.min(...w.items.filter(x => x.state === 'sent').map(x => x.ledger)); // the page counts nothing as read from there on
     if (below(4) === 0) {                                          // the archive says how many of those there are
       const t = w.tokens[0], now = ledger - 1 - below(20), changes = coins.filter(x => x.at > t.read.ledger && x.at <= now);
       page.looked(t, { ledger: now, amount: changes.length ? String(coinsAt(now)) : null });
@@ -78,18 +90,18 @@ function life(page, steps, tell) {
     w = JSON.parse(JSON.stringify(w));                             // as it is kept
     if (last - w.read.ledger > 100) {                              // too much to go through: the archive says what there is, if that changed
       const now = last - below(64), asked = w.asked ?? 0, moved = truth.some(x => x.at > asked && x.at <= now);
-      if (now > w.read.ledger) {
-        page.settle(w, { ledger: now, at: id, amount: moved ? String(had(now)) : null, changed: moved ? Math.max(...truth.filter(x => x.at <= now).map(x => x.at)) : null });
-        look(`the archive's answer at ledger ${now}`);
+      if (now > w.read.ledger && now < open) {
+        page.settle(w, { ledger: now, at: id + 0.5, amount: moved ? String(had(now)) : null, changed: moved ? Math.max(...truth.filter(x => x.at <= now).map(x => x.at)) : null });
+        if (!atWork.length) look(`the archive's answer at ledger ${now}`);
       }
     }
     if (last - w.read.ledger <= 100 && last > w.read.ledger) {
       const from = w.read.ledger + 1, to = from + below(last - from + 1);
       page.take(w, proof(from, to), last); if (below(3) === 0) page.take(w, proof(from, to), last); // the same twice does nothing
-      page.read(w, to);
-      look(`all transfers up to ledger ${to}`);
+      page.read(w, Math.max(w.read.ledger, Math.min(to, open - 1)));
+      if (w.items.some(x => x.state === 'lost' && x.until <= w.read.ledger)) wrong.push(`a payment that was cut short is still open after its last ledger`);
+      if (!atWork.length) look(`all transfers up to ledger ${to}`);
     }
-    if (w.items.some(x => x.state === 'lost' && x.until <= w.read.ledger)) wrong.push(`a payment that was cut short is still open after its last ledger`);
   }
   for (const x of w.items) {                                       // what is called failed did not happen, and what is called confirmed did
     const real = [...truth, ...coins].some(t => t.hash === x.hash);
@@ -97,6 +109,7 @@ function life(page, steps, tell) {
     const mine = x.kind === 'sent' && hashes.get(x.id), alike = [...truth, ...coins].some(t => (x.told || t.amount === BigInt(x.amount)) && t.at <= x.until && t.at > x.until - 8); // that much moved at that time, so nobody could tell
     if (mine && x.state === 'confirmed' && ![...truth, ...coins].some(t => t.hash === mine) && !alike) wrong.push('a payment that did not happen is taken for another one');
   }
+  if (ended.some(x => { const i = w.items.find(i => i.id === x.id); return i.state !== x.state || i.hash !== hashes.get(x.id); })) wrong.push('a command said what came of its payment, and the page says something else');
   if (new Set(w.items.map(x => x.line).filter(Boolean)).size !== w.items.filter(x => x.line).length) wrong.push('a transfer is in the list twice');
   if (wrong.length && tell) console.log('      ' + wrong[0]);
   return !wrong.length;
@@ -112,10 +125,11 @@ for (const [what, old, now] of [
   ['what was read counts again', '(x.ledger ?? Infinity) > read.ledger', 'true'],
   ['another token counts as XLM', 'w.items.filter(x => !x.token && counts(x)', 'w.items.filter(x => counts(x)'],
   ['XLM counts as another token', 'x.token === id && counts(x)', 'counts(x)'],
-  ['a payment of another token is taken for one in XLM', '!x.line && !x.token && x.amount', '!x.line && x.amount'],
   ['what the archive says of a token counts twice', "t.read = { ledger: now.ledger, amount: now.amount ?? t.read.amount };", "t.read = { ledger: t.read.ledger, amount: now.amount ?? t.read.amount };"],
   ['an interrupted payment is called failed, though as much came in', 'now.changed > x.until - WINDOW', 'more()'],
-  ['any transfer of that size is taken for one that was interrupted', 'x.state !== \'confirmed\' && fits(x, ledger)', 'x.state !== \'confirmed\' && ledger <= x.until'],
+  ['any transfer of that size is taken for one that was interrupted', "x.state === 'lost' && fits(x, ledger)", "x.state === 'lost' && ledger <= x.until"],
+  ['what came of a payment changes a proven transfer', 'if (!x || !state || x.line) return;', 'if (!x || !state) return;'],
+  ['a transfer from another device is taken for one that is still being sent', "x.state === 'lost' && fits", "x.state !== 'confirmed' && fits"],
   ['the same transfer is taken twice', 'if (w.items.some(x => x.line === line)) continue;', ''],
   ['its own payment is listed as another one', 'if (known) Object.assign', 'if (false) Object.assign'],
   ['an interrupted payment stays open', "x.state === 'lost' && x.until <= ledger", 'false'],
@@ -149,7 +163,7 @@ function form(kept, says = [], code = 0) {
     ${between(APP, "const NAME", '\n// What can be sent')}\n${between(APP, 'const XLM =', '\n// ---- the program')}\n${between(APP, 'const last = (said', '\n// ---- what is kept')}
     ${between(APP, 'const total =', '\n// ---- making a wallet')}\n${between(APP, 'const unreachable', '\nasync function ask')}\n${between(APP, 'function wrong(', '\n// ---- a backup')}\n${between(APP, 'const OWN =', '\nlet making')}
     function draw() { const w = load();\n${between(APP, "  const choices = [XLM", "  $('available')")} }\nreturn { draw, became };`)($, () => structuredClone(kept), w => { Object.assign(kept, structuredClone(w)); },
-    async (args, disk, hear) => { sent.push(args.join(' ')); says.forEach((_, i) => hear?.(says.slice(0, i + 1).join(''))); return code === null ? new Promise(() => {}) : { code, said: says.join('') }; }, class { constructor(text, value) { Object.assign(this, { text, value }); } }, () => {}, { locks: { request: (_, f) => f() } });
+    async (args, disk, hear) => { sent.push(args.join(' ')); says.forEach((_, i) => hear?.(says.slice(0, i + 1).join(''))); await new Promise(done => setTimeout(done)); return code === null ? new Promise(() => {}) : { code, said: says.join('') }; }, class { constructor(text, value) { Object.assign(this, { text, value }); } }, () => {}, { locks: { request: (_, f) => f() } });
   page.draw();
   return { $, sent, ...page, async pay(token, amount) { $('what').value = token; $('what').onchange(); $('to').value = G; $('amount').value = amount; $('amount').oninput(); }, async submit() { $('send').onsubmit({ preventDefault() {} }); await new Promise(done => setTimeout(done, 5)); return $('said').textContent; } };
 }
@@ -157,11 +171,12 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const G = 'GAIH3ULLFQ4DGSECF2AR555KZ4KNDGEKN4AFI4SU2M7B43MGK3QJZNSR', C = 'CB72QEI3MTD4MGWTDHYWMEMN55SGTQVX2QGDAVW7PRZRWJFGNAVXGIC7', USD = `USD:${THEM}`;
 const h = c => c.repeat(64), sent = (n, until) => `sending ${h(n)}, good until ledger ${until}\n`, said = (n, at) => `included in ledger ${at}\nto check it later: pq result ${at} ${h('f')} ${h(n)}\n`;
 const rich = () => ({ address: US, secret: '', items: [], read: { ledger: 100, amount: '1000000000' }, tokens: [{ id: USD, at: C, label: 'USD', name: 'USD', read: { ledger: 100, amount: '200000000' } }, { id: 'own', at: C, label: 'Your token', name: 'coins', read: { ledger: 100, amount: '10000000000' } }] });
+const OTHER = 'CB7QVK4ON4MXGVIHHUUZAYGWXHE72BE56L5EWS75OCBX5PYEVC5GNORB';
 const works = 'succeeded, fee 5 stroops\n', before = `the same was already ${said('a', 5)}`, archived = 'something it needs was archived, so it did nothing, fee 5 stroops. Trying again, and bringing it back\n';
 {
   let w = rich(), f = form(w, [sent('a', 7), said('a', 5), works]);
   await f.pay(USD, '2.5'); const button = f.$('go').textContent.replace('\u00a0', ' '), text = await f.submit();
-  check('what is chosen and typed is what is sent, and the button says so', button === 'Send 2.5 USD to GAIH…ZNSR' && f.sent[0] === `send key ${USD} ${G} 25000000` && w.items[0].token === USD && w.items[0].amount === '-25000000' && w.items[0].state === 'confirmed' && text.startsWith('Sent 2.5 USD to'), JSON.stringify([button, f.sent, w.items, text]));
+  check('what is chosen and typed is what is sent, and the button says so', button === 'Send 2.5 USD to GAIH…ZNSR' && f.sent[0] === `send key ${USD} ${G} 25000000` && w.items[0].token === USD && w.items[0].amount === '-25000000' && w.items[0].state === 'confirmed' && text === 'Sent 2.5 USD to GAIH…ZNSR.', JSON.stringify([button, f.sent, w.items, text]));
   w = rich(); f = form(w, [sent('a', 7), said('a', 5), works]);
   await f.pay('', '5'); await f.submit();
   check('and without a token it is XLM', f.sent[0] === `pay key ${G} 50000000` && w.items[0].token === undefined);
@@ -173,14 +188,18 @@ const works = 'succeeded, fee 5 stroops\n', before = `the same was already ${sai
   check('the same payment twice within a minute is sent once, and the page says so', /wasn’t sent again/.test(await f.submit()) && !w.items.length);
   w = rich(); f = form(w, [before, archived, sent('b', 15), said('b', 12), works]); await f.pay('own', '5');
   check('but if the first one did nothing and the program sends another, that one counts', (await f.submit()).startsWith('Sent 5 coins') && w.items[0]?.state === 'confirmed' && w.items[0].hash === h('b') && w.items[0].ledger === 12, JSON.stringify(w.items));
-  w = rich(); f = form(w); await f.pay('own', '5'); f.$('to').value = C; await f.submit();
-  check('nor to the token itself', !f.sent.length && f.$('to-error').textContent === 'That is the token itself. What is sent there is lost.');
+  const lost = async to => { const f = form({ ...rich(), own: `C${'B'.repeat(55)}`, address: OTHER }); await f.pay('', '5'); f.$('to').value = to; await f.submit(); return !f.sent.length && /What is sent there is lost/.test(f.$('to-error').textContent); };
+  check('nor to a token itself, whatever is sent', await lost(C) && await lost(page.tokenOf(rich()).at));
   const typed = to => { f = form(rich()); f.$('amount').value = '5'; f.$('to').value = to; f.$('to').oninput(); return [f.$('to-error').textContent, f.$('go').textContent.replace('\u00a0', ' ')]; };
   const wrong = G.replace('Q', 'R'), M = `M${'A'.repeat(68)}`, key = 'SACQLR34F634EPEVCDRMFQ7QLW6USJXIBV2VV6JNG3Q5LA66ILUPSXRZ';
   check('a wrong address is noticed when it is pasted, but not while one is typed', /isn’t a complete address/.test(typed(wrong)[0]) && /M… addresses/.test(typed(M)[0]) && /secret key/.test(typed(key)[0]) && !typed(G.slice(0, 55))[0] && !typed(` ${G}\n`)[0]);
   check('and the button names only somebody who can be paid', typed(G)[1] === 'Send 5 XLM to GAIH…ZNSR' && [wrong, M, key, '', G.slice(0, 55)].every(to => typed(to)[1] === 'Send 5 XLM'));
   w = rich(); w.tokens[1].read.amount = '-5'; f = form(w); await f.pay('own', '7'); await f.submit();
   check('and nothing is sent from less than nothing', !f.sent.length);
+  // What came of a payment can be known after the next one was sent
+  w = rich(); w.items = [{ id: 1, kind: 'sent', to: G, amount: '-5000000', state: 'sent' }, { id: 2, kind: 'sent', to: G, token: USD, amount: '-50000000', state: 'sent' }]; f = form(w);
+  f.became(1, 'failed'); const first1 = f.$('said').textContent; f.became(2, 'failed');
+  check('if a payment fails, it says which one', first1 === '0.5 XLM to GAIH…ZNSR didn’t go through.' && f.$('said').textContent === '5 USD to GAIH…ZNSR didn’t go through.', first1);
   // The wallet's own token. Making it fails if there is one already, and then there is nothing to say about it. Making more fails if there is none
   const own = (kind, amount) => { const w = rich(); w.items = [{ id: 1, kind, state: 'sent', ...kind === 'mint' && { token: 'own', amount: '1000' } }]; w.tokens[1].read.amount = amount; form(w).became(1, 'failed'); return `${w.items.length} ${w.tokens.length}`; };
   check('a token that was there already stays, and one that never was does not', own('token', '0') === '0 2' && own('mint', '0') === '1 1' && own('mint', '7') === '1 2');
@@ -190,18 +209,22 @@ const works = 'succeeded, fee 5 stroops\n', before = `the same was already ${sai
   check('a payment is only called failed when nobody else can send it any more', await state(USD, [...first, fails], 1) === 'failed' && await state(USD, [...first, fails], -1) === 'sent' && await state(USD, [...first, late], 3, 'failed') === 'failed');
   check('if somebody else did, or the page was closed before, it says that it does not know', await state(USD, [...first, archived, theirs], 3, 'failed') === 'unknown' && await state(USD, [...first, fails, theirs], 3, 'failed') === 'unknown' && await state('', [...first, fails, theirs], 3, 'failed') === 'lost'
     && await state(USD, [...first, archived], null, 'failed') === 'unknown' && await state('', [...first, fails], null, 'failed') === 'lost');
+  w = rich(); f = form(w, [...first, archived, sent('b', 15)], 1); await f.pay('own', '5'); await f.submit();
+  check('if the first one did nothing and the next never got into a ledger, it says so', w.items[0]?.state === 'failed' && f.$('said').textContent === '5 coins to GAIH…ZNSR didn’t go through.', `${w.items[0]?.state} ${f.$('said').textContent}`);
+  w = rich(); f = form(w, [theirs], 3); await f.pay('own', '5');
+  check('if somebody else has just sent what was signed for the same payment, that is not a broken connection', /wasn’t sent again/.test(await f.submit()) && !w.items.length, f.$('said').textContent);
   check('and what is proven to have worked, worked', await state(USD, [...first, works], 0) === 'confirmed' && await state(USD, [...first, late], 3, 'confirmed') === 'confirmed' && await state(USD, [...first, archived, theirs], 3, 'confirmed') === 'confirmed');
 }
 
 // ---- one look at what happened ----------------------------------------------------------------------------------------
 
-// w: the wallet, said: what the program says, ledgers: the newest there are, or null if the site gives no answer. What it asks for, and what is left
-async function look(w, said, ledgers) {
+// w: the wallet, said: what the program says, ledgers: the newest there are, or null if the site gives no answer, archive: its newest. What it asks for, and what is left
+async function look(w, said, ledgers, archive = 191, silent) { // silent: the token that gets no answer
   const asked = [], stub = { load: () => structuredClone(w), save: x => { w = x; }, change: f => f(w), fresh: () => { w = null; }, document: {}, working: new Set(), show() {}, $: () => ({}),
-    pq: async args => { asked.push(args[0]); return { code: 0, said }; }, ask: async path => { asked.push(path); if (path !== '/ledgers') return { ledger: 191, at: 0, changed: null, amount: null }; if (!ledgers) throw new Error(); return Object.fromEntries(ledgers.map(n => [n, []])); } };
+    pq: async args => { asked.push(args[0]); return { code: 0, said }; }, ask: async path => { asked.push(path); if (silent && path.includes(silent)) throw new Error(); if (path !== '/ledgers') return { ledger: archive, at: 0, changed: null, amount: null }; if (!ledgers) throw new Error(); return Object.fromEntries(ledgers.map(n => [n, []])); } };
   const { refresh, unit } = new Function(...Object.keys(stub), `let backup, making; const XLM = {}, unreachable = '';\n${between(APP, 'const NAME', '\n// What can be sent')}\n${between(APP, 'const last = (said', '\n// ---- what is kept')}\n${between(APP, 'const total =', '\n// ---- addresses')}
     ${between(APP, '// What came of an item', '// Runs a command')}\n${between(APP, 'const look =', '\nasync function open')}\n${between(APP, 'const OWN =', '\nlet making')}\n${between(APP, 'const add = (', '\nconst mint =')}\n${between(APP, 'const taken =', '\n// ---- what is on')}\nreturn { refresh, unit };`)(...Object.values(stub));
-  await refresh();
+  await refresh(); await new Promise(done => setTimeout(done));
   return { w, asked, unit };
 }
 {
@@ -209,8 +232,13 @@ async function look(w, said, ledgers) {
   const states = await Promise.all([{}, { over: true }, { token: undefined }].map(async more => (await look(item(more), 'failed, fee 5 stroops\n', ledgers)).w.items[0].state));
   check('a page that was closed too early looks up what came of a payment, and calls it failed only if nobody can send it any more. One in XLM it looks for in the ledgers', states.join() === 'unknown,failed,lost', states.join());
   check('it forgets its wallet if the network has begun again, and not if there is no answer', (await look({ ...item(), read: { ledger: 5000, amount: '1' } }, '', ledgers)).w === null && (await look({ ...item(), read: { ledger: 5000, amount: '1' } }, '', null)).w !== null && (await look({ ...item(), read: { ledger: 5000, amount: '1' } }, '', [])).w !== null);
+  check('nor if only the list of ledgers is far behind, and the archive is not', (await look({ ...item(), read: { ledger: 5000, amount: '1' } }, '', ledgers, 5100)).w?.read.ledger === 5000);
   const asks = async n => (await look({ ...rich(), made: true }, '', ledgers.slice(0, n))).asked.filter(x => x.startsWith('/balance')).length;
   check('it asks for tokens only when there can be something newer', await asks(64) === 0 && await asks(65) === 2);
+  const two = rich(); two.tokens[0].at = US;
+  const some = (await look({ ...two, made: true }, '', ledgers, 191, `/${US}/${US}`)).w.tokens;
+  check('if one token gets no answer, the others still do', some[0].read.ledger < 191 && some.slice(1).every(t => t.read.ledger === 191), some.map(t => t.read.ledger).join());
+  check('and a wallet that is a little ahead of the list is kept', (await look({ ...item(), read: { ledger: 1199, amount: '1' } }, '', ledgers, 5)).w !== null);
   const { unit } = await look({ ...rich(), made: true }, '', ledgers);
   check('an asset is called by its code, and any other token coins', same(unit(USD), { name: 'USD' }) && same(unit(C), { name: 'coins' }));
 }
@@ -228,6 +256,7 @@ check('amounts: what is typed is what is sent', [['1', 10000000n], ['0.5', 50000
   ['', null], ['.', null], ['1,000', null], ['1.00000001', null], ['1e5', null], ['-1', null], ['1 000', null], ['0x10', null], ['1234567890123', null]].every(([s, n]) => page.unitsOf(s) === n));
 let back = true;
 for (let i = 0; i < 20000; i++) { const n = BigInt(below(1e6)) * BigInt(below(1e6)) * BigInt(10 ** below(7)); back &&= page.unitsOf(page.plain(n)) === n && page.number(n).replaceAll(',', '') === page.plain(n); }
+back &&= page.number(-5000000n) === '0'; // it sent what came in a moment ago, and has not seen that yet
 check('and what is shown can be typed again: 20,000 amounts', back && page.sum(123450000000n, { name: 'coins' }) === '12,345 coins' && page.sum(10000000n, { name: 'coins' }) === '1 coin' && page.sum(1000000000n, { name: 'coins' }) === '100 coins' && page.sum(15000000n, { name: 'USDC' }) === '1.5 USDC');
 
 // ---- worker.js, with an archive that is made up ------------------------------------------------------------------------
@@ -236,7 +265,7 @@ crypto.DigestStream = class extends WritableStream { constructor() { const h = c
 const WORKER = read('wallet/worker.js').replace(/import .* 'cloudflare:sockets';/, '');
 const { default: worker, balanceKey, instanceKey } = await import('data:text/javascript,' + encodeURIComponent(WORKER + 'export { balanceKey, instanceKey };'));
 const u32 = n => { const b = Buffer.alloc(4); b.writeUInt32BE(n); return b; }, words = (...n) => Buffer.concat(n.map(u32));
-const XLM = 'CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC', T = 'CB7QVK4ON4MXGVIHHUUZAYGWXHE72BE56L5EWS75OCBX5PYEVC5GNORB', MONEY = Buffer.from(balanceKey(XLM, C)), COINS = Buffer.from(balanceKey(T, C)), ITSELF = Buffer.from(instanceKey(T));
+const XLM = 'CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC', T = OTHER, MONEY = Buffer.from(balanceKey(XLM, C)), COINS = Buffer.from(balanceKey(T, C)), ITSELF = Buffer.from(instanceKey(T));
 const row = body => Buffer.concat([u32((0x80000000 | body.length) >>> 0), body]);
 const value = (key, ledger, n) => row(Buffer.concat([words(0, ledger, 6, 0), key, words(17, 1, 3, 15, 6), Buffer.from('amount\0\0'), words(10, 0, 0, 0), u32(n), Buffer.alloc(40), words(0)]));
 const gone = key => row(Buffer.concat([words(1, 6, 0), key])), about = row(words(0xffffffff, 30, 0));
@@ -286,11 +315,53 @@ check('a token is ours if it has our code, and nothing else is', await is([insta
 check('and that is the code of coins/coins.wasm, and of the program', createHash('sha256').update(readFileSync('coins/coins.wasm')).digest('hex') === CODE && Buffer.from(read('pq/pq.c').match(/TOKEN\[32\] = \{.*?\n(.*?)\}/s)[1].split(',').map(Number)).toString('hex') === CODE);
 // The list of ledgers. A page that was told of none would think that the network is a new one, and forget its wallet
 let files = 0;
-const list = async (file, times = 1) => { globalThis.fetch = async url => ++files && url.includes('list-type') ? new Response('<Key>x/FF--6500000.xdr.zst</Key><Key>x/FE--6500001.xdr.zst</Key>') : file(url); const { default: worker } = await import('data:text/javascript,' + encodeURIComponent(WORKER + `// ${Math.random()}`)); const once = async () => (await worker.fetch(new Request('https://x.test/ledgers'), {}, { waitUntil: p => p })).json(); while (--times) await once().catch(() => {}); return once(); };
+const list = async (file, times = 1) => { globalThis.fetch = async (url, how) => ++files && url.includes('list-type') ? new Response('<Key>x/FF--6500000.xdr.zst</Key><Key>x/FE--6500001.xdr.zst</Key>') : file(url, how); const { default: worker } = await import('data:text/javascript,' + encodeURIComponent(WORKER + `// ${Math.random()}`)); const once = async () => (await worker.fetch(new Request('https://x.test/ledgers'), {}, { waitUntil: p => p })).json(); while (--times) await once().catch(() => {}); return once(); };
 const file = () => new Response(zstdCompressSync(Buffer.concat([MONEY.subarray(0, -4), words(1)]))), none = () => new Response('busy', { status: 503 });
 check('a list of ledgers, also if one cannot be read', Object.keys(await list(url => url.includes('FE') ? none() : file())).join() === '6500000' && (await list(file))[6500001][0] === C.slice(0, 8));
 check('but if none can be read there is no answer, and the page takes no answer for one', await refuses(list(none)) && await refuses(new Function('ask', `${between(APP, 'const newest', '\nconst touches')}\nreturn newest;`)(async () => ({}))()));
+{
+  const real = AbortSignal.timeout; let never = 0; AbortSignal.timeout = ms => real.call(AbortSignal, ms / 100);
+  const some = await Promise.race([list((url, { signal } = {}) => url.includes('FE') ? new Promise((_, no) => { never++; signal?.addEventListener('abort', () => no(signal.reason)); }) : file()), new Promise(done => setTimeout(done, 1000))]);
+  check('nor does one that never comes hold up the others', never === 1 && Object.keys(some ?? {}).join() === '6500000'); AbortSignal.timeout = real;
+}
 files = 0;
 check('and it does not ask again at once', await refuses(list(none, 5)) && files === 3, String(files));
+{ // many visitors at the same moment
+  let lists = 0, now = Date.now();
+  const clock = Date.now; Date.now = () => now;
+  const { default: worker } = await import('data:text/javascript,' + encodeURIComponent(WORKER + '// many')), ask = async () => (await worker.fetch(new Request('https://x.test/ledgers'), {}, { waitUntil: p => p })).json();
+  globalThis.fetch = async url => url.includes('list-type') ? (lists++, new Response(`<Key>x/FF--${6500000 + lists}.xdr.zst</Key>`)) : file();
+  await ask(); now += 1001;
+  const all = await Promise.all(Array.from({ length: 50 }, ask)), newest = all.filter(l => l[6500002]).length; Date.now = clock;
+  check('while one visitor gets the newest list, the others get the last one', lists === 2 && newest === 1 && all.every(l => l[6500001] || l[6500002]), `${lists} ${newest}`);
+}
+{ // passing on to a validator
+  const Real = Response; globalThis.Response = class { constructor(body, { status, webSocket } = {}) { Object.assign(this, { status, webSocket }); } };
+  const passed = [], back = []; let here, closed, read, to;
+  globalThis.WebSocketPair = class { constructor() { closed = 0; const on = {}; here = { on, accept() {}, addEventListener: (type, f) => { on[type] = f; }, send: b => back.push(b), close: () => { closed++; } }; return { 0: 'page', 1: here }; } };
+  globalThis.connect = at => { to = at; return { writable: { getWriter: () => ({ write: async b => { passed.push(b); } }) }, readable: { pipeTo: s => { read = s.getWriter(); return new Promise(() => {}); } }, close: async () => {} }; };
+  const open = (host = 'core-testnet1.stellar.org', origin = 'https://x.test', upgrade = 'websocket') => worker.fetch({ url: `https://x.test/peer/${host}`, headers: { get: k => ({ Origin: origin, Upgrade: upgrade })[k] } }, { LIMIT: { limit: async () => ({ success: true }) } }, {});
+  const say = data => here.on.message({ data }), large = new ArrayBuffer(2 ** 20);
+  const r = await open(); say(Uint8Array.of(1, 2, 3).buffer); await read.write(Uint8Array.of(4));
+  check('it passes bytes on to a validator and back', r.status === 101 && r.webSocket === 'page' && to.hostname === 'core-testnet1.stellar.org' && to.port === 11625 && passed.length === 1 && String(passed[0]) === '1,2,3' && String(back[0]) === '4' && !closed);
+  check('only for this page, and only to those three', (await open(undefined, 'https://y.test')).status === 403 && (await open('example.com')).status === 403 && (await open(undefined, undefined, 'x')).status === 426);
+  await open(); passed.length = 0; for (let i = 0; i < 4; i++) say(large); const enough = passed.length === 4 && !closed; say(new ArrayBuffer(1));
+  check('not without end', enough && closed === 1 && passed.length === 4, `${passed.length} ${closed}`);
+  await open(); passed.length = 0; say('5'); // Uint8Array takes that for a length
+  check('and no text, which would be as much memory as it names', closed === 1 && !passed.length, `${closed} ${passed[0]?.length}`);
+  globalThis.Response = Real;
+}
+{ // the program itself, as the page runs it, and a backup key: what is shown to be saved has to be what the wallet is told to obey
+  const { run } = await import('../wallet/public/run.js'), module = await WebAssembly.compile(readFileSync('wallet/public/pq.wasm')), text = b => new TextDecoder().decode(b);
+  const pq = async (args, disk = {}) => { let said = ''; const code = await run(module, args, disk, s => { said += s; }, () => { throw new Error('nobody is to be asked'); }); return { code, said, disk }; };
+  const [a, b] = [await pq(['keygen', 'key']), await pq(['keygen', 'key'])], native = file => { writeFileSync('build/page-key', file, { mode: 0o600 }); return execFileSync('build/pq', ['address', 'build/page-key'], { encoding: 'utf8' }); };
+  check('pq.wasm makes a new key each time, and says the same about it as build/pq', !a.code && !b.code && text(a.disk.key) !== text(b.disk.key) && (await pq(['address', 'key'], a.disk)).said === a.said && native(a.disk.key) === a.said && native(b.disk.key) === b.said, a.said);
+  const parts = {}, sent = [], address = a.said.match(/\bC\w{55}/)[0]; let shown = null;
+  new Function('$', 'pq', 'load', 'send', 'navigator', 'saw', `const NAME = '', unreachable = 'x', show = () => { if (backup) saw(backup.text); };\n${between(APP, 'let backup = null', '\n// ---- other tokens')}`)(id => parts[id] ??= { focus() {} }, pq,
+    () => ({ address }), async (item, words) => { sent.push(words); return { ok: true }; }, { locks: { request: (name, f) => f() } }, text => { shown = text; });
+  await parts['make-key'].onclick(); await parts['add-key'].onclick();
+  const saved = (await pq(['address', 'key'], { key: new TextEncoder().encode(shown) })).said;
+  check('a backup key: the one that is shown is the one that is added, and it opens this wallet', same(sent, [['allow', 'key', saved.match(/\bX\w{55}/)?.[0]]]) && saved.match(/\bC\w{55}/)[0] === address && saved.match(/\bG\w{55}/)[0] !== a.said.match(/\bG\w{55}/)[0], JSON.stringify(sent));
+}
 console.log(failed ? 'FAILED' : 'all passed');
 process.exit(failed ? 1 : 0);

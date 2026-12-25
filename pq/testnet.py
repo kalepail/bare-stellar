@@ -26,8 +26,8 @@ def friendbot(who):
 def check(what, good, more=""):
     print("ok   " if good else "WRONG", what, "" if good else more, flush=True)
     if not good: wrong.append(what)
-def pq(what, *a, sends=1, works=True, exit=None, little=0):
-    """works: what it should say came of it. exit: what the command should end with, if not that. little: how often it should find that it had declared too little,
+def pq(what, *a, sends=1, works=True, exit=None, little=0, again=False):
+    """again: it is the same transaction as before, and proven once. works: what it should say came of it. exit: what the command should end with, if not that. little: how often it should find that it had declared too little,
     if it is sent by a program that starts with half of what a payment needs."""
     if exit is None: exit = 0 if works else 1
     r = subprocess.run([LOW if little else PQ, *map(str, a)], capture_output=True, text=True)
@@ -36,7 +36,7 @@ def pq(what, *a, sends=1, works=True, exit=None, little=0):
     proofs = re.findall(r"result (\d+ \w{64} \w{64})", text)
     says = len(re.findall(rf"^{'succeeded' if works else 'failed'}, fee \d+ stroops$", text, re.M))
     check(what, r.returncode == exit and len(proofs) == says + little == sends + little and text.count("Trying again with twice as much") == little, f"exit {r.returncode}\n{text}")
-    todo.extend((what, p, works and i >= little) for i, p in enumerate(proofs))
+    if not again: todo.extend((what, p, works and i >= little) for i, p in enumerate(proofs))
     return text
 def prove(job):
     what, proof, works = job
@@ -83,7 +83,7 @@ def tokens():
     check("the token's code is on the network, or is now", cli("contract", "upload", "--wasm", "coins/coins.wasm", "--source", "anybody", "--network", "testnet") == hashlib.sha256(open("coins/coins.wasm", "rb").read()).hexdigest())
     pq("d's wallet, which never gets any XLM", "wallet", D)
     own = re.search(r"token +(C\w+)", pq("d's own token", "token", D))[1]
-    pq("d makes 1,000", "mint", D, 1000)
+    pq("d makes 1,000 of the smallest unit", "mint", D, 1000)
     pq("d sends some to an account", "send", D, "own", account[B], 300); pq("d sends some to a contract", "send", D, own, wallet[B], 200)
     pq("d sends more than there is", "send", D, "own", account[B], 501, works=False); pq("d's own token a second time", "token", D, works=False)
     check("everybody has their coins", [holds(own, x) for x in (wallet[D], account[B], wallet[B])] == [500, 300, 200], str([holds(own, x) for x in (wallet[D], account[B], wallet[B])]))
@@ -108,8 +108,7 @@ with concurrent.futures.ThreadPoolExecutor(11) as pool:
     pq("b creates a's wallet", "wallet", B, A)
     at_once((pq, "a's wallet a second time", "wallet", A, dict(works=False)), (pq, "c pays, which does not count yet", "pay", C, account[B], X, dict(works=False)))
     pq("a pays an account", "pay", A, account[B], 2 * X)
-    pq("the same again at once", "pay", A, account[B], 2 * X, exit=1)
-    todo.pop()                                                                  # the same transaction as before
+    pq("the same again at once", "pay", A, account[B], 2 * X, exit=1, again=True)
     pq("a pays a contract that does not exist yet", "pay", A, wallet[B], 3 * X)
     pq("the same contract, which has something now", "pay", A, wallet[B], 4 * X)
     pq("a pays, b sends it and pays the fee", "pay", B, account[B], 5 * X, A)
@@ -124,8 +123,7 @@ with concurrent.futures.ThreadPoolExecutor(11) as pool:
             (pq, "a pays, and had declared too little at first", "pay", A, account[B], 10 * X, dict(little=1)))
     pq("b pays from what it was sent before it existed", "pay", B, account[A], 13 * X)
     pq("a names c as well", "allow", A, name[C])
-    check("and right after it another list, which is not sent", "only one of these counts at a time" in pq("another list", "allow", A, exit=1))
-    todo.pop()                                                                  # what came of the first one
+    check("and right after it another list, which is not sent", "only one of these counts at a time" in pq("another list", "allow", A, exit=1, again=True))
     at_once((pq, "c pays", "pay", C, account[B], 7 * X, {}), (pq, "a still pays", "pay", A, account[B], 8 * X, {}))
     pq("c takes a off", "allow", C)
     at_once((pq, "a pays, which does not count any more", "pay", A, account[B], X, dict(works=False)), (pq, "c still pays", "pay", C, account[B], 9 * X, {}))

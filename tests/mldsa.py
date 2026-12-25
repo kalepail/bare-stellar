@@ -1,4 +1,4 @@
-"""ML-DSA-65 against every official vector for it, and against OpenSSL in both directions.
+"""ML-DSA-65 against every official vector for it, and against OpenSSL: the same public keys, and its signatures are good.
 
 The vectors are too large to keep here (85 MB), so they are fetched once into build/vectors: NIST's own (ACVP) and Wycheproof's.
 Nothing in them is trusted to be right except by being what everybody else tests against. Needs OpenSSL 3.5 for its half.

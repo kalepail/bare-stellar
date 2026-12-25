@@ -24,7 +24,7 @@ It answers a challenge. In December 2023 Tomer Weller replied (`x.com/tomerwelle
 
 > *"Your next challenge is demonstrate a tweet-sized token implementation that passes @NewbieBrian's token fuzzer. Godspeed :)"*
 
-That fuzzer is [`brson/soroban-token-fuzzer`](https://github.com/brson/soroban-token-fuzzer). It tests the ten functions of SEP-41 and `mint`, all of `i128` with both ends, real agreement from accounts and contracts, approvals that end, days that pass, and `transfer_from` of zero. It is made for protocol 20, whose host refuses this token. [PR #16](https://github.com/brson/soroban-token-fuzzer/pull/16), open on 2026-12-24, brings it to protocol 30. What was run against this token is [`token/test.py`](../token/test.py).
+That fuzzer is [`brson/soroban-token-fuzzer`](https://github.com/brson/soroban-token-fuzzer). It tests the ten functions of SEP-41 and `mint`, all of `i128` with both ends, real agreement from accounts and contracts, approvals that end, days that pass, and `transfer_from` of zero. It is made for protocol 20, whose host refuses this token. [PR #16](https://github.com/brson/soroban-token-fuzzer/pull/16), open on 2026-12-24, brings it to protocol 30 and has this very token among its tests. 20,000 random inputs on 2026-12-25: a third of them got as far as using it, and none failed. What was run besides is [`token/test.py`](../token/test.py).
 
 ## How it fits
 
@@ -55,7 +55,7 @@ That fuzzer is [`brson/soroban-token-fuzzer`](https://github.com/brson/soroban-t
 
 - [`token/test.py`](../token/test.py), in the protocol 30 host with the network's limits. [What it covers](../token/STORAGE.md#checks).
 - **On testnet:** [spec/16](16-testnet.md). Not on mainnet.
-- brson's fuzzer does not run it, because it is made for another protocol, and would miss much. It never asks that a call works, so a contract that refuses everything passes, and it passes nothing but addresses where one belongs.
+- brson's fuzzer runs it only with that update, and misses much. It never asks that a call works, so a contract that refuses everything passes, and it passes nothing but addresses where one belongs.
 
 ## Reproduce
 

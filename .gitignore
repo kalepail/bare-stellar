@@ -9,3 +9,5 @@ wallet/public/pq.wasm
 wallet/public/contracts/
 site/node_modules/
 .DS_Store
+__pycache__/
+.dev.vars

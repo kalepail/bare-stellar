@@ -12,7 +12,7 @@ curl "https://friendbot.stellar.org/?addr=G..."        # give that account testn
 build/pq wallet  keys/me                               # create it
 build/pq fund    keys/me 50000000                      # put XLM in, in stroops
 build/pq pay     keys/me G... 1000000                  # pay any account or contract from the wallet
-build/pq renew   keys/me 30                            # everything the wallet needs, for 30 more days, or bring it back
+build/pq renew   keys/me 30                            # the wallet, its code and its XLM, for 30 more days, or bring them back
 
 build/pq send    keys/me USDC:G... C... 5000000        # another asset, by its code and issuer, in its smallest unit
 build/pq token   keys/me                               # a token of the wallet's own, once: OpenZeppelin's, in coins/
@@ -37,7 +37,7 @@ Every command that sends something says what came of it, proven, about 12 second
 
 ## The wallet
 
-It obeys ML-DSA-65 keys (FIPS 204), one or several, and stores nothing but the SHA-256 of each. The address follows from the first key, so money can arrive before the wallet exists, and nobody can take its place. A payment costs about 23,000 stroops, or 0.0023 XLM. Nearly all of that is for the size of the signature and the key.
+It obeys ML-DSA-65 keys (FIPS 204), one or several, and stores nothing but the SHA-256 of each. The address follows from the first key, so money can arrive before the wallet exists, and nobody can take its place. A payment costs about 23,000 stroops, or 0.0023 XLM. About half of that is for the size of the signature and the key.
 
 **Keys can be replaced, and the address stays.** Any one of the keys can add others and take others away. So make a second key, keep it somewhere else, and add it before you need it: with only one, a lost key is a lost wallet. A stolen key can also take yours away, so whoever is first wins. This client always keeps the key that signs, so no command can lock a wallet. Each key file has an account of its own that pays the fees, so the second one needs a little XLM too.
 
@@ -47,7 +47,7 @@ It answers through `__check_auth`, the standard way for a contract to hold funds
 
 **Ed25519 is still there where Stellar insists on it:** the account that pays the fees, the connection, and the votes of validators. None of them can move what is in the wallet. What else is safe, what is not, and what only Stellar can change: [spec/14](spec/14-quantum.md). How the wallet came to be 209 bytes: [spec/17](spec/17-pq.md).
 
-A contract has to be paid for in advance, and using it does not extend that. A new wallet is paid for about 7 days. When the time runs out it is archived, and nothing is lost: the next payment brings back what it needs, for about 0.01 XLM more, and `renew` brings back everything and keeps it. A wallet's XLM is archived after about 30 days without a payment in or out, a token that a wallet made after about 7 days, and a balance of it 7 to 30 days after it last moved. They come back in the same way. 30 days cost a wallet about 0.007 XLM on testnet in December 2026. That is the lowest rate there is, and it can rise when the network stores more. What all wallets share, the code and the contract that creates them, costs about 4 XLM for 30 days, most of it for the token's code, and is paid for until June 2027.
+A contract has to be paid for in advance, and using it does not extend that. A new wallet is paid for about 7 days. When the time runs out it is archived, and nothing is lost: the next payment brings back what it needs, for about 0.01 XLM more, and `renew` brings back the wallet, its code and its XLM, and keeps them. A wallet's XLM is archived after about 30 days without a payment in or out, a token that a wallet made after about 7 days, and a balance of it 7 to 30 days after it last moved. They come back when they are next needed, also a token when some of it is sent or made. `renew` leaves tokens out. 30 days cost a wallet about 0.007 XLM on testnet in December 2026. That is the lowest rate there is, and it can rise when the network stores more. What all wallets share, the code and the contract that creates them, costs about 4 XLM for 30 days, most of it for the token's code, and is paid for until June 2027.
 
 ## In a browser
 
@@ -59,7 +59,7 @@ A contract has to be paid for in advance, and using it does not extend that. A n
 | `public/app.js`, `index.html`, `style.css` | the page. Each thing it does is one command of `pq` |
 | `public/how.html`, `how.js` | [how it works](https://wallet.stellar.buzz/how): the contract as a tweet, its source, and where a payment goes |
 | `public/wallets.html` | [all four wallets](https://wallet.stellar.buzz/wallets): every byte, pros and cons, and the contracts to download |
-| `worker.js` | what a browser cannot do, or not cheaply: pass bytes to a validator, list which wallets the newest ledgers touched, and look something up in the archive's state files: a balance, or whether an address is a token that `pq` can send. It keeps nothing |
+| `worker.js` | what a browser cannot do, or not cheaply: pass bytes to a validator, list which wallets the newest ledgers touched, and look something up in the archive's state files: a balance, or whether an address is a token that `pq` can send. It never sees a key, and keeps only copies of what is public, for up to 30 days |
 
 A payment says Sent after 2 to 12 seconds, as ledgers close every 5, and is usually Confirmed 5 to 14 seconds later. Money that comes in usually shows up within 30. Both are proven in the browser from a public file with everything one ledger did, checked back to what the validators signed: `src/store.c`, [spec/18](spec/18-what-a-ledger-did.md). The files are in [Amazon's open data](https://registry.opendata.aws/aws-public-blockchain/), one for each ledger, about 8 seconds after it closed and sometimes 25. Nobody has to trust them.
 
@@ -73,7 +73,7 @@ wallet/build.sh                                        # needs LLVM with lld, bi
 (cd wallet && wrangler deploy)
 ```
 
-The tweet is the contract in Brotli and Base2048, 107 characters: `wat2wasm pq/pq.wat -o pq.wasm && brotli -q 10 -w 16 -o pq.br pq.wasm && node token/tweet.mjs pq.br pq.txt`. The build says so when `how.html` or `wallets.html` no longer show the current contracts.
+The tweet is the contract in Brotli and Base2048, 107 characters. After `(cd site && npm ci)`: `wat2wasm pq/pq.wat -o build/pq.wasm && brotli -q 10 -w 16 -o build/pq.br build/pq.wasm && node token/tweet.mjs build/pq.br build/pq.txt`. The build stops when `how.html` names another contract than the current one, or `wallets.html` shows one. It does not compare the tweet.
 
 A backup key is a second key that the wallet obeys, as with `pq allow`. The page shows it once, does not store it, and always leaves the wallet with two keys at most: the one in the browser and the newest backup. So whoever opens the wallet with the backup and makes a new one has turned the lost key off.
 
@@ -139,13 +139,13 @@ tests/hostcheck/probes/run.sh                          # the evidence behind spe
 ./build.sh linux && tests/linux.sh                     # static Linux builds, run in containers
 ```
 
-They need clang, Python, Node, OpenSSL, `wat2wasm` (wabt), `brotli` and `zstd`. Beyond that:
+They run on macOS and need clang, Python, Node 22.15 or newer, OpenSSL, `wat2wasm` (wabt), `brotli` and `zstd`. Beyond that:
 
 - `pq/testnet.py` needs the [Stellar CLI](https://github.com/stellar/stellar-cli), to issue an asset and upload the token's code. So does building `coins/`, which nothing here needs.
-- `pq/test.py` and `token/test.py` need `tests/hostcheck`. The client against liars runs on macOS only.
+- `pq/test.py` and `token/test.py` need `tests/hostcheck`.
 - `token/test.py` needs `(cd site && npm ci)`, for Base2048.
-- `tests/ledgers.py` needs `wallet/build.sh` for its last part.
-- `pq/archival.py`, `tests/linux.sh` and `tests/timing.py` need Apple's `container`, or Docker with `RUN` set as they say. The last two also need LLVM with lld.
+- `tests/page.mjs` needs `./build.sh` and `wallet/build.sh`.
+- `pq/archival.py`, `tests/linux.sh` and `tests/timing.py` need Apple's `container`, or Docker with `RUN` set as they say. The last two also need LLVM with lld, in the folder that `LLVM` names if it is not Homebrew's.
 
 The tests use Node, Rust and Python as independent judges. The product does not. `tests/hostcheck` builds against the host source in `reference/stellar-core`, which is not checked in: `git clone --recurse-submodules -b v30.0.0 https://github.com/stellar/stellar-core reference/stellar-core`.
 

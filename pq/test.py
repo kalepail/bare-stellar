@@ -5,7 +5,7 @@ contract  attacks.py: who gets in and who does not, in Stellar's own contract ho
 client    each command would send what it was told, signed for that alone, to the right wallet, and never a list of keys that would lock it
 host      what a transaction says it touches is what the host touches, and what it declares is enough
 games     seqtest.c, liars.c and tests/storetest.c: repeated commands, and validators and a store that lie, also against whole commands
-mutants   the protection against paying twice, losing the wallet and leaving keys in memory is broken in 88 ways, one at a time. Is each noticed?
+mutants   the protection against paying twice, losing the wallet and leaving keys in memory is broken in 104 ways, one at a time. Is each noticed?
 
 Needs wat2wasm, tests/hostcheck, and for one check an OpenSSL that knows ML-DSA. test.py NAME... runs only those, and several can run at once.
 """
@@ -119,9 +119,10 @@ def commands(d):
     for what in ("token", path("a")), ("mint", path("a"), 3), ("address", path("a"), "own"): check(f"{what[0]} does not say where the token is", key(2, T) in pq(*what).stdout)
     # Rent: brought back first, then extended. For the wallet its code, itself and its XLM; for all the code there is, and the maker.
     code = lambda b: ("code", b.hex()); shared = [code(wasm), code(maker), code(coins), ("instance", M.hex())]; its = [code(wasm), ("instance", W.hex()), ("balance", xlm.hex(), W.hex())]
-    for words, what in (("maker", path("a"), 30), shared), (("renew", path("b"), 30, path("a")), its):
-        sent = [declared(bytes.fromhex(t))[0] for t in re.findall(r"^tx (\w+)$", pq(*words).stdout, re.M)]
-        check(f"what {words[0]} keeps", sent == [[[], sorted(what)], [sorted(what), []]])
+    for words, what, room in (("maker", path("a"), 30), shared, 4096 + os.path.getsize(COINS)), (("renew", path("b"), 30, path("a")), its, 4096):
+        sent = [bytes.fromhex(t) for t in re.findall(r"^tx (\w+)$", pq(*words).stdout, re.M)]
+        check(f"what {words[0]} keeps", [declared(t)[:4] for t in sent] == [([[], sorted(what)], 0, room, room), ([sorted(what), []], 0, 0, 0)])
+        check(f"how long {words[0]} keeps it", len(sent) == 2 and sent[1].count(n4(25) + n4(0) + n4(30 * 17280 - 1)) == 1)
     n = [numbers.get(f"allow {k}") for k in ("a", "ab", "acb", "abcdefgh")]
     check("two changes of keys could count at once", len(set(n)) == 1 and len(set(numbers.values())) == len(numbers) - 3)
     # What has to be refused, and why.
@@ -232,6 +233,7 @@ def host(probe=None, quiet=False):
         back &= tx[112:264] == again[112:264]                               # and it is the same call
         back &= all(int.from_bytes(t[-84:-76], "big") == u32(t, 40) for t in (tx, again))   # what it says it may cost is all that is offered, here without a tip
         (does, cpu, wrote), hard = touched(once), touched(later)[1]; back &= hard <= more[1]
+        back &= all(int(re.search(r"  fee (\d+) stroops", x)[1]) <= u32(t, 40) for t, x in ((tx, once), (again, later)))      # and that is enough
         ok &= says == does and cpu <= work and wrote <= bytes_ and back
         if not quiet: print(f"  {' '.join(c if len(c) < 20 else '…' for c in call[1:])}: {'exactly' if says == does else 'NOT'} what it says it touches, {cpu:,} of {work:,} instructions ({hard:,} of {more[1]:,} with code from the archive), {wrote} of {bytes_} bytes written{'' if back else ', and WRONG when it is to bring entries back'}")
         if says != does and not quiet: print("    says", says, "\n    does", does)
@@ -257,6 +259,9 @@ MUTANTS = [ # what is broken, the file, what is there, what takes its place
     ("number follows the sequence number", "pq/pq.c", "permission_number(&x->by, p->max_ledger);", "(u64)p->seq;"),
     ("what is asked for is not in the number", "pq/pq.c", "    w_agreed(&w, &x->call);\n    load_key", "    load_key"),
     ("anybody can work the number out", "pq/pq.c", 'k.seed, "bare permission"', '(const u8[32]){0}, "bare permission"'),
+    ("a ledger that is missing is not asked for", "src/client.c", "broadcast(c, MSG_GET_SCP_STATE, ", "if (false) broadcast(c, MSG_GET_SCP_STATE, "),
+    ("a clock that is fast is the end", "src/client.c", "if (last && now_ms() > came + LIVE_MS) return true;", ""),
+    ("any ledger is taken for one that just closed", "src/client.c", "if (last && now_ms() > came + LIVE_MS) return true;", "if (last) return true;"),
     ("starts from a ledger that is too old", "src/client.c", "v->close_time + 5 >=", "v->close_time + 7 >="),
     ("second form not known", "src/client.c", "by && form <= 3", "by && form <= 2"),
     ("first form not known", "src/client.c", "u8 form = 2; by", "u8 form = 3; by"),
@@ -275,6 +280,7 @@ MUTANTS = [ # what is broken, the file, what is there, what takes its place
     ("deliver: does not wait although it failed", "src/run.c", "else if (say(known, &t)) return !before;", "else { say(known, &t); if (known == RESULT_OK) return !before; }"),
     ("deliver: goes on although it failed", "src/run.c", "if (known == RESULT_OK) sys_exit(1);", ""),
     ("deliver: waits although it worked", "src/run.c", "else if (say(known, &t)) return !before;", "else say(known, &t);"),
+    ("deliver: takes what came of the last one for this one's", "src/run.c", "bool more = false; result_status known", "bool more = false; static result_status known"),
     ("deliver: asks the store once", "src/run.c", "if (s == RESULT_OK || now_ms() - began >= PROOF_MS) return s;", "return s;"),
     ("a failure is a success", "src/run.c", "return !r->code;", "return true;"),
     ("deliver: not proven counts as done", "src/run.c", "        unproven = true;\n", ""),
@@ -284,6 +290,9 @@ MUTANTS = [ # what is broken, the file, what is there, what takes its place
     ("the events can be any", "src/store.c", "if (!equal(h, t.success_hash, 32)) return false;", ""),
     ("events of failed calls count", "src/store.c", "if (!equal(t.success_hash, none, 32)) {", "{ if (equal(t.success_hash, none, 32)) goto see; see:;"),
     ("any contract's transfer is XLM", "src/store.c", "!equal(r_hash(&e), m->xlm, 32)", "!r_hash(&e)"),
+    ("paying oneself brings money", "src/store.c", "ours[0] != ours[1]", "(ours[0] || ours[1])"),
+    ("only half of an amount is read", "src/store.c", "kind != SCV_I128 || r_u64(&e)", "kind != SCV_I128 || (r_u64(&e) && false)"),
+    ("what the network says is taken for the contract", "src/store.c", "m->xlm, 32) || r_u32(&e) != 1 ||", "m->xlm, 32) || (r_u32(&e) != 1 && false) ||"),
     ("any event is a transfer", "src/store.c", ' || !equal(name, "transfer", 8)', ""),
     ("fee bumps are not looked into", "src/store.c", "if (load32be(hash + 40) == 1) hash += 44;", ""),
     ("the file can be another ledger's", "src/store.c", "r_u32(&r) != ledger || r_u32(&r) != ledger ||", "!r_u32(&r) || !r_u32(&r) ||"),
@@ -297,14 +306,20 @@ MUTANTS = [ # what is broken, the file, what is there, what takes its place
     ("too little: again for ever", "src/run.c", "t.too_little && p.doubled < 3)", "t.too_little)"),
     ("too little: again with the same", "src/run.c", "else p.doubled++; since", "since"),
     ("too little: the one that failed counts as sent", "src/run.c", "since = r.ledger; ", ""),
-    ("too little: any failure is that", "src/store.c", "out->code && call == -3;", "out->code != 0;"),
+    ("too little: any failure is that", "src/store.c", "out->code && (call ?", "out->code && (true || call ?"),
+    ("too little: dearer rent is not that", "src/store.c", "how == -3 || how == -5", "how == -3"),
+    ("too little: rent that is not enough is not that", "src/store.c", "(op == OP_EXTEND || op == OP_RESTORE) && (how", "false && (how"),
+    ("too little: any operation can say so", "src/store.c", "(op == OP_EXTEND || op == OP_RESTORE) && (how", "(how"),
+    ("too little: offers the same fee again", "src/tx.c", "RESTORE_FEE) << p->doubled; }", "RESTORE_FEE); }"),
+    ("too little: reads no more than before", "src/tx.c", "(r->disk_read_bytes + more) << p->doubled", "(r->disk_read_bytes + more)"),
+    ("too little: writes no more than before", "src/tx.c", "(r->write_bytes + more) << p->doubled", "(r->write_bytes + more)"),
     ("what a call declares about itself makes it another request", "src/client.c", "    if (op == OP_EXTEND || op == OP_RESTORE) walk", "    if (op) walk"),
     ("what a renewal is about does not matter", "src/client.c", "    if (op == OP_EXTEND || op == OP_RESTORE) walk", "    if (false) walk"),
     ("what is asked for does not matter", "src/client.c", 'walk(&e, "*q");', ""),
     ("archived: never again", "src/run.c", "t.archived ? !p.restore :", "t.archived ? false :"),
     ("archived: again for ever", "src/run.c", "t.archived ? !p.restore :", "t.archived ? true :"),
     ("archived: again without it", "src/run.c", "if (t.archived) p.restore = true; else p.doubled++;", "p.doubled++;"),
-    ("archived: any failure is that", "src/store.c", "out->code && call == -4;", "out->code != 0;"),
+    ("archived: any failure is that", "src/store.c", "out->code && call && how == -4;", "out->code != 0;"),
     ("too little: any earlier try will do", "src/client.c", "since = o->ledger; }", "}"),
     ("the payer's key stays in memory", "src/run.c", "        wipe(&k, sizeof k);\n        if (!built)", "        if (!built)"),
     ("the payer's key stays in memory from the start", "src/run.c", "copy(p.source, k.pub, 32); wipe(&k, sizeof k);", "copy(p.source, k.pub, 32);"),
@@ -338,6 +353,9 @@ MUTANTS = [ # what is broken, the file, what is there, what takes its place
     ("tokens: no room to bring the code back", "pq/pq.c", "r->code_bytes = TOKEN_BYTES;", ""),
     ("tokens: too little is declared", "pq/pq.c", "        r->write_bytes += 224;", "        r->write_bytes += 100;"),
     ("tokens: the payer owns what is made", "pq/pq.c", "w_u32(&w, SCV_VEC); w_u32(&w, 1); w_u32(&w, 1); w_holder(&w, &m->at);", "w_u32(&w, SCV_VEC); w_u32(&w, 1); w_u32(&w, 1); w_holder(&w, &m->maker);"),
+    ("tokens: what is offered is not enough", "pq/pq.c", "FEE = 1000000 }", "FEE = 10000 }"),
+    ("tokens: rent for a day less", "pq/pq.c", "x->days * 17280 - 1 :", "(x->days - 1) * 17280 - 1 :"),
+    ("tokens: no room to bring back all the code", "pq/pq.c", "4096 + (x->maker ? TOKEN_BYTES : 0)", "4096"),
     ("keys: one can be there twice", "pq/pq.c", "        if (equal(ids[k], ids[k - 1], 32)) return false;\n", ""),
 ]
 def mutant(a):

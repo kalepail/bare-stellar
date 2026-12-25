@@ -1,8 +1,9 @@
 // Submitting a transaction and proving where it landed, using nothing but validators' own peer-to-peer messages.
 
 #ifndef LOST_MS
-#define LOST_MS 30000        // no ledger for this long means consensus is out of sight. Tests shorten both
+#define LOST_MS 30000        // no ledger for this long means consensus is out of sight. Tests shorten all three
 #define PATIENCE_MS 2000     // how long one peer may take to send a transaction set before another is asked
+#define LIVE_MS 2000         // a ledger that comes so long after the one before it has just closed. Old ones come all at once
 #endif
 
 typedef struct { u64 ledger; i64 seq; u8 request[32], hash[32]; u32 delivers; } own_tx; // delivers: how often the permission asked about is in it
@@ -69,9 +70,13 @@ static void broadcast(client *c, u32 type, const void *a, usize an, const void *
 static bool client_sync(client *c, u64 deadline) {
     session *from; reader m; u32 type;
     for (u32 i = 0, sent = 0; i < c->net->count && !sent; i++) sent = overlay_send_u32s(&c->peer[i], MSG_GET_SCP_STATE, 0, 0, 1);
-    for (;;) {
+    for (u64 last = 0, came = 0; ; ) {
         const ledger_value *v = final_value(c, c->seen.latest);
         if (v && v->close_time + 5 >= now_seconds()) return true;
+        if (v && v->slot > last) {                             // if our clock is fast, none ever is that new
+            if (last && now_ms() > came + LIVE_MS) return true;
+            last = v->slot; came = now_ms();
+        }
         if (!client_step(c, &from, &m, &type, deadline)) return false; // an old ledger is no use: everything built on it would be stale
     }
 }

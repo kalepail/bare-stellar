@@ -15,10 +15,10 @@ The wallet itself is in [`pq/`](../pq), and [spec/17](17-pq.md) describes it.
 | | Then | Who can fix it |
 |---|---|---|
 | Money in an ordinary account | is gone | Stellar. Until then, move it to a wallet |
-| The token | Each user's part is as safe as that user. Whoever breaks the key of its admin can mint | Nothing to fix |
+| Tokens | What a wallet has of one is as safe as the wallet, and so is a token that a wallet made. But whoever breaks the key of an asset's issuer, or of the admin of the token in `token/`, can make more. An issuer can also freeze an asset or take it back, if the asset allows that | For assets, Stellar |
 | The account that sends a transaction and pays its fee | can be emptied. That costs you the fees in it. The wallet does not need that account | Stellar. Any other account can send for you |
-| Validators' votes, in `consensus.c` | Somebody could show you a false history. They still cannot make a wallet agree to anything | Stellar |
-| The connection to a validator, in `overlay.c` | Somebody in between could change or withhold messages, as an internet provider can already withhold them. It is not encrypted, so there is no secret in it to collect today and read later | Stellar |
+| Validators' votes, in `consensus.c` | Somebody could show you a false history. They still cannot make a wallet agree to anything else, but they could tell `pq` that a payment did nothing, and then it signs the same one again, up to 5 times in all | Stellar |
+| The connection to a validator, in `overlay.c`. It also rests on X25519, which falls with it | Somebody in between could change or withhold messages, as an internet provider can already withhold them. It is not encrypted, so there is no secret in it to collect today and read later | Stellar |
 | Addresses, ledger hashes, archives | SHA-256. A quantum computer makes it weaker, not weak | Nothing to fix |
 
 **Do not wait for the day.** On that day everybody moves at once, and fees are paid from accounts that are being emptied.
@@ -37,7 +37,7 @@ There is no date for validators' votes or for the connections between them. Amon
 - Discussions about [how to write such a key as text](https://github.com/orgs/stellar/discussions/2083) and about [validators](https://github.com/orgs/stellar/discussions/2084).
 - A discussion about [one standard context](https://github.com/orgs/stellar/discussions/2091) for ML-DSA signatures that contracts check. The wallet stores the context for each key, so its code could take another one. Its client only uses an empty one.
 
-When accounts can have such keys, `tx_sign` in `src/tx.c` is the place to change. For validators it is where `src/consensus.c` and `src/overlay.c` call `ed25519_verify`.
+When accounts can have such keys, `tx_sign` in `src/tx.c` is the place to change. For validators it is where `src/consensus.c` and `src/overlay.c` call `ed25519_verify`, and `x25519` in `src/overlay.c`.
 
 ## Is ML-DSA alone enough?
 

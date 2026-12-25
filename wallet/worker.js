@@ -1,4 +1,4 @@
-// What a web page cannot do itself, and nothing else. It never sees a key, and keeps nothing.
+// What a web page cannot do itself, and nothing else. It never sees a key, and keeps only copies of what is public.
 //   /peer/HOST               a WebSocket whose bytes go to that validator and back
 //   /ledgers                 which contracts' XLM each of the newest 100 ledgers touched, from Stellar's public ledger files
 //   /balance/TOKEN/ADDRESS/SINCE   how much of a token a contract has, if that changed after that ledger, from the state files in Stellar's
@@ -37,11 +37,10 @@ function peer(request, url, host) {
   const end = () => { try { here.close(); } catch {} socket.close().catch(() => {}); };
   here.binaryType = 'arraybuffer';
   here.accept();
-  let waiting = 0; // bytes that the validator has not taken yet. The largest transaction has 132 KB
+  let left = 2 ** 22; // bytes that a page may send. A payment has about 7 KB, and is sent some dozens of times at most
   here.addEventListener('message', m => {
-    const b = new Uint8Array(m.data);
-    if ((waiting += b.length) > 2 ** 20) return end();
-    out.write(b).then(() => { waiting -= b.length; }, end);
+    if (!((left -= m.data.byteLength) >= 0)) return end(); // nor if it is text, which has no byteLength
+    out.write(new Uint8Array(m.data)).catch(end);
   });
   here.addEventListener('close', end);
   socket.readable.pipeTo(new WritableStream({ write: b => here.send(b) })).then(end, end);
@@ -54,6 +53,7 @@ let known = {}, until = 0; // what a file says never changes, so this only saves
 const some = now => { if (!Object.keys(now).length) throw new Error('The store lists files and does not give them'); return now; }; // no ledgers at all would mean that there is a new network
 async function ledgers(origin, ctx) {
   if (Date.now() < until) return some(known);
+  if (Object.keys(known).length) until = Date.now() + 1000; // while one visitor waits for the newest, the others get these
   const list = await fetch(`${STORE}?list-type=2&max-keys=101&prefix=${LEDGERS}`, { cf: { cacheTtl: 1 } }), saved = `${origin}/found/ledgers`;
   const files = [...(await list.text()).matchAll(/<Key>([^<]*--(\d+)\.xdr\.zst)<\/Key>/g)];
   if (!files.length) throw new Error(`The store answered ${list.status}`);
@@ -65,7 +65,7 @@ async function ledgers(origin, ctx) {
   return known = now;
 }
 async function names(path) {
-  const file = await fetch(STORE + path, { cf: { cacheTtlByStatus: { '200-299': 600, '300-599': 0 } } });
+  const file = await fetch(STORE + path, { cf: { cacheTtlByStatus: { '200-299': 600, '300-599': 0 } }, signal: AbortSignal.timeout(5000) });
   if (!file.ok) throw new Error(`The store answered ${file.status}`);
   const b = zstdDecompressSync(await file.arrayBuffer(), { maxOutputLength: 2 ** 25 }), found = new Set();
   for (let at = 0; (at = b.indexOf(XLM_OF, at)) >= 0;) {

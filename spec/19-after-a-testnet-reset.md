@@ -26,11 +26,11 @@ Then open the page, create a wallet and pay. Browsers that kept an old wallet st
 
 ## Without a reset
 
-What all wallets share is paid for until ledger 9,550,367, about 23 June 2027. Without it no new wallet or token can be created. Nothing is lost, and a payment brings back what it needs, but it costs more. The same command pays for another 180 days and changes nothing else but this date, here and in the README. So does `build/pq maker KEYFILE 180`, from any account.
+What all wallets share is paid for until ledger 9,550,367, about 23 June 2027. After that it is archived. Nothing is lost, and the next payment or new wallet brings back what it needs, but that one costs more. The same command pays for another 180 days and changes nothing else but this date, here and in the README. So does `build/pq maker KEYFILE 180`, from any account.
 
 ## If the key of the maker's account is lost
 
-Nobody loses money, because the account has no power over any wallet. But after a reset the maker cannot be created at its address again. Take a new account: `build/pq keygen NEWFILE`, put the 32 bytes of its public key in `MADE_THE_MAKER` in `pq/pq.c`, and run `pq/reset.py NEWFILE deploy`. Every wallet then has another address, which after a reset costs nothing.
+Nobody loses money, because the account has no power over any wallet. But after a reset the maker cannot be created at its address again. Take a new account: `build/pq keygen NEWFILE`, put the 32 bytes of its public key in `MADE_THE_MAKER` in `pq/pq.c`, and run `python3 pq/reset.py NEWFILE deploy`. Every wallet then has another address, which after a reset costs nothing.
 
 ## How sure this is
 

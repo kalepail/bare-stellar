@@ -22,7 +22,7 @@ Each finding tells the attack on the code of that day, then what prevents it in 
 | 16 | The key stays in memory | Fixed: `deliver` in `run.c`, `owner_key` in `pq.c` |
 | 17 | A branch on a secret | Fixed: `sc_mul_add` in `curve25519.c` |
 
-**Not covered by this review**, because it is newer: ML-DSA (`mldsa.c`), the parser (`walk.c`), the store and its decompressor (`store.c`, `zstd.c`), the wallet contracts, the token and the wallet page. `pq/liars.c`, `pq/attacks.py`, `tests/ledgers.py` and `tests/timing.py` attack parts of them.
+**Not covered by this review**, because it is newer: ML-DSA (`mldsa.c`), the parser (`walk.c`), the store and its decompressor (`store.c`, `zstd.c`), the wallet contracts, the token and the wallet page. `pq/liars.c`, `pq/attacks.py`, `tests/ledgers.py` and `tests/timing.py` attack parts of them. On 2026-12-25 AI models reviewed everything again, these parts included. What they could show to do harm is fixed.
 
 ## What it taught
 
@@ -137,7 +137,7 @@ Testnet is reset from time to time and starts again from ledger 1 with the same 
 
 Whether testnet's validators kept their keys across a reset was not checked.
 
-**Now:** `observe` refuses votes more than an hour from this computer's clock, and `client_sync` fails if the newest ledger is more than 5 seconds old. A wrong clock therefore stops the client.
+**Now:** `observe` refuses votes more than an hour from this computer's clock, and `client_sync` waits for a ledger that has just closed: one that is at most 5 seconds old, or that came long after the one before it. So a clock that is some minutes fast does no harm. One that is half a minute slow stops the client.
 
 ### Low
 

@@ -4,18 +4,18 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="format-detection" content="telephone=no" />
-  <title>This tweet is a token: a Stellar contract in 280 characters</title>
-  <meta name="description" content="Unpack 280 characters into a working token contract for Stellar, check its hash, then use it and try to break it in your browser. A demo, not for real money." />
+  <title>This tweet is a token: a Stellar contract in 278 characters</title>
+  <meta name="description" content="Unpack 278 characters into a working token contract for Stellar, check its hash, then use it and try to break it in your browser. A demo, not for real money." />
   <link rel="canonical" href="https://tweet-token.stellar.buzz/" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="bare-stellar" />
   <meta property="og:url" content="https://tweet-token.stellar.buzz/" />
   <meta property="og:title" content="This tweet is a token" />
-  <meta property="og:description" content="Unpack 280 characters into a working token contract for Stellar, check its hash, then use it and try to break it in your browser. A demo, not for real money." />
+  <meta property="og:description" content="Unpack 278 characters into a working token contract for Stellar, check its hash, then use it and try to break it in your browser. A demo, not for real money." />
   <meta property="og:image" content="https://tweet-token.stellar.buzz/share.png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
-  <meta property="og:image:alt" content="The words “This tweet is a token.” beside the contract, 280 characters from many scripts." />
+  <meta property="og:image:alt" content="The words “This tweet is a token.” beside the contract, 278 characters from many scripts." />
   <meta name="twitter:card" content="summary_large_image" />
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"bare-stellar","url":"https://tweet-token.stellar.buzz/"}</script>
   <meta name="theme-color" content="#17130E" />
@@ -63,7 +63,7 @@
             These 278 characters unpack, with standard Base2048 and Brotli, into a <span class="nb">682-byte</span> token contract for Stellar’s Protocol&nbsp;30. It’s written in <code>WAT</code>, the text form of WebAssembly, and compiled with the standard <code>wat2wasm</code>.
           </p>
           <p>Decode the text, run the token, then try the built-in tests.</p>
-          <p>It’s a size experiment, not a token for real use. Every balance and spending permission has storage of its own, paid for some time ahead. When that time is up, it’s archived, not lost: it can be restored for a fee before it is used. <a href="./contracts/token.wat">Read its&nbsp;source</a>, or <a href="https://wallet.stellar.buzz/">make one of your own</a> on Stellar’s test network with our&nbsp;wallet.</p>
+          <p>It’s a size experiment, not a token for real use. Every balance and spending permission has storage of its own, paid for some time ahead. When that time is up, it’s archived, not lost: it can be restored for a fee before it is used. <a href="./contracts/token.wat">Read its&nbsp;source</a>, or <a href="https://wallet.stellar.buzz/">make a token of your own</a> on Stellar’s test network with our wallet. That one is OpenZeppelin’s&nbsp;contract.</p>
           <figure class="dare">
             <blockquote cite="https://x.com/tomerweller/status/1738312351345254746">
               <p>“Your next challenge is demonstrate a <span class="nb">tweet-sized</span> token implementation that passes @NewbieBrian's token fuzzer. Godspeed&nbsp;:)”</p>
@@ -103,7 +103,7 @@
         <ol class="pipeline" id="pipeline" role="list">
           <li class="stage" id="stage-post" data-state="idle">
             <div class="stage-head"><h3>The text</h3><span class="chip" data-chip>waiting</span></div>
-            <p class="stage-num"><span id="stat-weight">280</span> <small>chars</small></p>
+            <p class="stage-num"><span id="stat-weight">278</span> <small>chars</small></p>
           </li>
           <li class="stage" id="stage-packed" data-state="idle">
             <div class="stage-head"><h3>Letters to bytes</h3><span class="chip" data-chip>waiting</span></div>
@@ -357,7 +357,7 @@
 <b>682 B → 382 B → 278 / 280 chars</b></code></pre>
           </article>
           <article class="finding finding-wat">
-            <span class="burst" aria-hidden="true"><span>280<small>ch</small></span></span>
+            <span class="burst" aria-hidden="true"><span>278<small>ch</small></span></span>
             <h3>Plain WAT on Protocol 30</h3>
             <p>Compile <code>token.wat</code> with the standard <code>wat2wasm</code> and you get exactly these 682 bytes. It needs no custom compiler or optimizer.</p>
             <p>A constructor checks and sets the admin once, when the token is created. Transfers accept muxed addresses. Stellar’s protocol proposals for these are CAP-58, CAP-67 and <span class="nb">CAP-84.</span> We tested both with the <a href="https://github.com/brson/soroban-token-fuzzer/pull/16" target="_blank" rel="noopener">fuzzer in PR&nbsp;#16</a>.</p>

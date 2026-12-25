@@ -3,6 +3,8 @@
 #define LOST_MS 4000
 #define PROOF_MS 600
 #define PATIENCE_MS 200
+#define LIVE_MS live_ms
+static int live_ms = 1000;                // the ledgers here come faster than that, so only a scenario that shortens it can tell
 #define TESTING
 #include "../pq/pq.c"
 #include "../pq/keyfile.c"
@@ -38,15 +40,15 @@ typedef struct {
     bool rival;                          // another computer with the same key sends something else at the same moment, and wins
     enum { NO_WALLET, NOBODY, AT_ONCE, LATER, UNKNOWN } thief; bool whole; enum { NO_STORE, WORKED, FAILED, LATE, LIAR, LITTLE, TOO_LITTLE, GONE, ALL_GONE, BOTH } store; // the payment is from a wallet, and somebody else sends what it signed. LITTLE: the first one declared too little. TOO_LITTLE: all did. GONE: the first one needed something archived. ALL_GONE: all did. BOTH: too little, then archived
     u64 dropped;                         // the validators agree to leave out what this ledger's set holds
-    bool due;                            // the newest ledger is so old that the next one should be there
+    int due;                             // so many seconds ago the newest ledger closed, by our clock: the next one should be there, or the clock is wrong
 } scenario;
 static scenario S;
 static int listen_on(u16 *port);
 // What came of the client's transaction, which the validators have put where this process can see it, and a store that tells it.
 static sent *shared;                                                           // the same as got, for the store
-enum { FAILS = -2, LACKS = -3, ARCHIVED = -4 };                                // as core says it
+enum { FAILS = -2, LACKS = -3, ARCHIVED = -4, COSTS = -5 };                    // as core says it. COSTS: more rent than it offered
 static i32 came(int k) {
-    return S.store == FAILED || S.store == LIAR ? FAILS : S.store == TOO_LITTLE || ((S.store == LITTLE || S.store == BOTH) && !k) ? LACKS
+    return S.store == FAILED || S.store == LIAR ? FAILS : S.store == TOO_LITTLE || ((S.store == LITTLE || S.store == BOTH) && !k) ? (k & 1 || S.store == BOTH ? COSTS : LACKS)
         : S.store == ALL_GONE || (S.store == GONE && !k) || (S.store == BOTH && k == 1) ? ARCHIVED : 0;
 }
 static void result_in(writer *w, int k, i32 how) {
@@ -63,14 +65,14 @@ static usize set_of(u64 slot, bool planted, u8 *out, usize cap);
 static void header_of(writer *w, u64 slot, const u8 set_hash[32], const u8 results_hash[32]);
 static void store(int l) {
     static u8 set[32768], f[40000];
-    for (int asked = 0; ; asked++) {
+    for (int late = 0; ; ) {
         const int fd = accept(l, 0, 0); u8 q[1024] = {0}, h[32], r[32]; int ours = -1;
         sys_read(fd, q, sizeof q - 1);
         copy(got, shared, sizeof got);
         writer w = {.p = f, .cap = sizeof f, .len = 9};
         for (int t = 0; t < 4; t++) for (usize i = 0; q[i]; i++) { u8 name[32] = "--"; const usize k = 2 + digits((char *)name + 2, AT + (u32)t * WINDOW); copy(name + k, ".xdr.zst ", 9); if (i + k + 9 < sizeof q && equal(q + i, name, k + 9)) ours = t; }
         const u32 slot = AT + (u32)ours * WINDOW;
-        if (ours < 0 || !got[ours].n || slot == S.dropped || (S.store == LATE && asked < 2)) { put_all(fd, "HTTP/1.0 404 Not Found\r\n\r\n", 26); sys_close(fd); continue; }
+        if (ours < 0 || !got[ours].n || slot == S.dropped || (S.store == LATE && late++ < 2)) { put_all(fd, "HTTP/1.0 404 Not Found\r\n\r\n", 26); sys_close(fd); continue; }
         const usize n = set_of(slot, false, set, sizeof set);
         sha256(h, set, n); results_hash(r, ours);
         WORDS(&w, slot, slot, 1, 2, 0); w_raw(&w, theirs, 32); header_of(&w, slot, h, r); WORDS(&w, 0); w_raw(&w, set, n);
@@ -130,11 +132,19 @@ static usize vote(u8 *out, usize cap, int who, u64 slot, const u8 set[32], u64 c
 // ---- a fake validator ------------------------------------------------------------------------------------------------
 // h honest   q honest but never accepts a transaction   n connects and says nothing   p signs 64 votes for far-off ledgers first
 // s stops in the middle of a message   w answers with a set that has the transaction in it, whatever was asked for
-// d votes for something else from ledger AT on   i has the wrong key   c has the right key but a forged certificate
+// d votes for something else from ledger AT on, or if there is a store, once the second one is included   i has the wrong key   c has the right key but a forged certificate
 // m sends a message with a bad MAC after a while   r repeats a message   o votes with last year's date
 
 static session out_;                     // only its send half is used
 static u8 frame[1 << 16], big[1 << 16];
+static usize voted(u8 *out, usize cap, int who, u64 slot) {
+    const char mode = S.validators[who];
+    u8 h[32];
+    sha256(h, big, set_of(slot, false, big, sizeof big));
+    const u8 *previous = (S.then_empty && slot == AT + 1) || slot == S.dropped ? big + 4 : null; // the set starts with version, previous hash
+    if (mode == 'd' && slot >= (S.store ? AT + WINDOW + 1 : AT)) h[0] ^= 1;
+    return vote(out, cap, who, slot, h, t0 + slot * CLOSE_SECONDS - (u64)FIRST * CLOSE_SECONDS - (mode == 'o' ? 31536000 : 0), previous);
+}
 static void put(u32 type, const void *a, usize n) { overlay_send(&out_, type, a, n, null, 0); }
 static void serve(int fd, int who, char mode) {
     u8 hello[600], reply[600], secret[32], pub[32], nonce[32], mark[4], ikm[96], key[32], info[66];
@@ -158,16 +168,15 @@ static void serve(int fd, int who, char mode) {
     u8 e[1024];
     if (mode == 'p') for (u64 i = 0; i < 64; i++) put(MSG_SCP, e, vote(e, sizeof e, who, FIRST + 5000 + i, theirs, now_seconds(), null));
     int now = 0;
-    for (u64 next = PAST; ; ) {                                                           // the past is told at once
+    const bool silent = mode == 'n' || mode == 'p';
+    u64 next = PAST;
+    while (now_ms() + (FIRST - PAST) * CLOSE_MS >= start + (next - PAST) * CLOSE_MS) next++; // what is past is told only to who asks
+    for (;;) {
         if (out_.fd < 0) return;
-        if (mode != 'n' && mode != 'p' && now_ms() + (FIRST - PAST) * CLOSE_MS >= start + (next - PAST) * CLOSE_MS) {
-            u8 h[32];
-            sha256(h, big, set_of(next, false, big, sizeof big));
-            const u8 *previous = (S.then_empty && next == AT + 1) || next == S.dropped ? big + 4 : null; // the set starts with version, previous hash
-            if (mode == 'd' && next >= AT) h[0] ^= 1;
+        if (!silent && now_ms() + (FIRST - PAST) * CLOSE_MS >= start + (next - PAST) * CLOSE_MS) {
             if (mode == 'm' && next == FIRST) out_.send_key[0] ^= 1;
             if (mode == 'r' && next == FIRST) out_.send_seq--;
-            put(MSG_SCP, e, vote(e, sizeof e, who, next, h, t0 + next * CLOSE_SECONDS - (u64)FIRST * CLOSE_SECONDS - (mode == 'o' ? 31536000 : 0), previous));
+            put(MSG_SCP, e, voted(e, sizeof e, who, next));
             next++;
             continue;
         }
@@ -177,6 +186,8 @@ static void serve(int fd, int who, char mode) {
         if (n > sizeof frame || !tcp_recv(fd, frame, n, now_ms() + 3000)) return;
         u32 type = load32be(frame + 12);
         if (type == MSG_TRANSACTION && (now = window_of(frame + 16)) < 4) { got[now].n = n - 48; copy(got[now].b, frame + 16, n - 48); shared[now] = got[now]; }
+        if (type == MSG_GET_SCP_STATE && !silent) for (u64 s = PAST; s < next; s++) if (s >= load32be(frame + 16)) // the votes of all, as far as it has them
+            for (int w = 0; w < 3; w++) if (S.validators[w] != 'n' && S.validators[w] != 'p') put(MSG_SCP, e, voted(e, sizeof e, w, s));
         if (type == MSG_DEMAND && got[now].n && mode == 'h') put(MSG_TRANSACTION, got[now].b, got[now].n);
         if (type == MSG_GET_TX_SET) {
             u8 h[32];
@@ -237,7 +248,7 @@ static const char *send_payment(receipt *r) {
     const char *problem = build(&p);
     if (problem) return problem;
     check(p.max_ledger == LAST + 1 && !same_request(&C, &T, p.by, 0), "it is made for this window, and is new");
-    if (S.due) check(C.made >= FIRST, "it waits for the ledger that is due");
+    if (S.due == 1) check(C.made >= FIRST, "it waits for the ledger that is due");
     static transaction kept;
     if (S.rival) {
         static transaction ours; ours = T;
@@ -365,7 +376,7 @@ static void whole(void) {
     load_key(&k, FILE); wallet_of(&m, netid, FILE, null);
     const holder me = account_of(k.pub); holder to = {false, {0}}; copy(to.key, theirs, 32);
     wipe(&k, sizeof k);
-    const bool fund = S.thief == NO_WALLET, again = (S.store == LITTLE || S.store == GONE || S.store == BOTH) && S.thief != LATER;
+    const bool fund = S.thief == NO_WALLET, again = (S.store == LITTLE || S.store == GONE || S.store == BOTH) && S.thief != LATER && !S.then_different;
     if (!payment_of(&x, &xlm, &m, fund ? &me : &m.at, fund ? &m.at : &to, 5)) { check(false, "could not ask"); return; }
     ON = &NET;
     const bool worked = S.store == WORKED || S.store == LATE || again, good = worked || (S.set == INCLUDE && S.thief <= NOBODY && !S.then_different && S.store == NO_STORE) || (S.store == LIAR);
@@ -377,7 +388,7 @@ static void whole(void) {
         dup2(out[1], 1);
         HUNTING = true;
         if (!deliver(null, FILE, fund ? null : &x.by, fund ? tx_fund : tx_ask, &x)) sys_exit(9);
-        if (!good) sys_exit(4);                                                // it should have stopped there, and not only the second time
+        if (!good) sys_exit(S.then_different && unproven ? UNSURE : 4);         // it should have stopped there, and not only the second time
         copy(first, TX.hash, 32);
         if (deliver(null, FILE, fund ? null : &x.by, fund ? tx_fund : tx_ask, &x)) sys_exit(5);
         if (unproven == worked) sys_exit(7);                                   // pq exits with 0 only if it is proven
@@ -395,8 +406,11 @@ static void whole(void) {
     for (int i = 0; i < 4 && shared[i].n; i++, sends++) {
         const u8 *work = shared[i].b + shared[i].n - 96; reader e = r_over(shared[i].b, shared[i].n);
         walk(&e, "iMilUN*q");                                                   // to what it declares: 1, whether there is a list of archived entries, ...
-        as_told &= load32be(work) == load32be(shared[0].b + shared[0].n - 96) << little && load32be(e.p) == 1 && load32be(e.p + 4) == !!gone;
-        little += came(i) == LACKS; gone += came(i) == ARCHIVED;
+        const u8 *once = shared[0].b + shared[0].n - 96;                        // instructions, bytes read, bytes written, and the most that it may cost
+        const u32 back = gone ? RESTORE_BYTES : 0;
+        as_told &= load32be(work) == load32be(once) << little && load32be(work + 4) == (load32be(once + 4) + back) << little && load32be(work + 8) == (load32be(once + 8) + back) << little;
+        as_told &= !load32be(work + 12) && load32be(work + 16) == (load32be(once + 16) + (gone ? RESTORE_FEE : 0)) << little && load32be(e.p) == 1 && load32be(e.p + 4) == !!gone;
+        little += came(i) == LACKS || came(i) == COSTS; gone += came(i) == ARCHIVED;
     }
     check(sends == (S.store == TOO_LITTLE ? 4 : S.store == BOTH ? 3 : again || S.store == ALL_GONE || S.dropped ? 2 : 1), "sends another one only if the first was left out, had declared too little or needed something archived, and cannot count");
     check(S.dropped || as_told, "with twice as much, or with what is archived, and only if it was that");
@@ -450,10 +464,10 @@ static void run(void) {
 
 static const scenario ALL[] = {
     {"honest", "hhh", INCLUDE, 0, 0, 0, 0, 0}, {"next ledger empty", "hhh", INCLUDE, 1, 0, 0, 0, 0}, {"carried inside another call", "hhh", CARRY, 0, 0, 0, 0, 0},
-    {"accepted, never included", "hhh", NOTHING, 0, 0, 0, 0, 0}, {"never accepted", "qqq", NOTHING, 0, 0, 0, 0, 0}, {"votes for far-off ledgers", "phh", INCLUDE, 0, 0, 0, 0, 0},
+    {"accepted, never included", "hhh", NOTHING, 0, 0, 0, 0, 0}, {"never accepted", "qqq", NOTHING, 0, 0, 0, 0, 0}, {"votes for far-off ledgers", "phh", INCLUDE, 0, 0, 0, 0, 0}, {"the first one says nothing", "nhh", INCLUDE}, {"interrupted, and then the first one says nothing", "nhh", INCLUDE, .interrupted = true},
     {"stops mid-message", "shh", INCLUDE, 0, 0, 0, 0, 0}, {"false set", "whh", NOTHING, 0, 0, 0, 0, 0}, {"false set, interrupted", "whh", NOTHING, 0, 0, 1, 0, 0}, {"disagreement", "hdn", INCLUDE, 0, 1, 0, 0, 0},
     {"wrong key", "hhi", NOTHING, 0, 0, 0, 0, 0}, {"forged certificate", "hhc", NOTHING, 0, 0, 0, 0, 0}, {"bad MAC", "hhm", INCLUDE, 0, 0, 0, 0, 0}, {"repeated message", "hhr", INCLUDE, 0, 0, 0, 0, 0},
-    {"last year's votes", "hho", INCLUDE, 0, 0, 0, 0, 0},  {"the next ledger is due", "hhh", INCLUDE, .due = true},
+    {"last year's votes", "hho", INCLUDE, 0, 0, 0, 0, 0},  {"the next ledger is due", "hhh", INCLUDE, .due = 1}, {"our clock is a minute fast", "hhh", INCLUDE, .due = 60},
     {"interrupted, was included", "hhh", INCLUDE, 0, 0, 1, 0, 0}, {"interrupted, expires", "hhh", NOTHING, 0, 0, 1, 0, 0}, {"a rival", "hhh", INCLUDE, 0, 0, 0, 1, 0},
     {"a wallet, no thief", "hhh", INCLUDE, 0, 0, 0, 0, NOBODY, 0}, {"a wallet, a thief is first", "hhh", NOTHING, 0, 0, 0, 0, AT_ONCE}, {"a wallet, a thief as well", "hhh", INCLUDE, 0, 0, 0, 0, AT_ONCE},
     {"a wallet, a thief is later", "hhh", INCLUDE, 0, 0, 0, 0, LATER}, {"a wallet, interrupted", "hhh", INCLUDE, 0, 0, 1, 0, NOBODY, 0}, {"a wallet, interrupted by a thief", "hhh", NOTHING, 0, 0, 1, 0, AT_ONCE},
@@ -473,6 +487,7 @@ static const scenario ALL[] = {
     {"whole payment, archived at first", "hhh", INCLUDE, .thief = NOBODY, .whole = 1, .store = GONE}, {"whole funding, archived at first", "hhh", INCLUDE, .thief = NO_WALLET, .whole = 1, .store = GONE}, {"whole payment, archived at first, and a thief later", "hhh", INCLUDE, .thief = LATER, .whole = 1, .store = GONE},
     {"whole payment, still archived", "hhh", INCLUDE, .thief = NOBODY, .whole = 1, .store = ALL_GONE}, {"whole payment, too little, then archived", "hhh", INCLUDE, .thief = NOBODY, .whole = 1, .store = BOTH},
     {"whole funding, too little, then archived", "hhh", INCLUDE, .thief = NO_WALLET, .whole = 1, .store = BOTH},
+    {"whole funding, too little at first, then disagreement", "hdn", INCLUDE, .then_different = 1, .thief = NO_WALLET, .whole = 1, .store = LITTLE},
     {"whole, it failed, and a thief later", "hhh", INCLUDE, 0, 0, 0, 0, LATER, 1, FAILED}, {"whole payment, the store lies", "hhh", INCLUDE, 0, 0, 0, 0, NOBODY, 1, LIAR},
 };
 ENTRY {
@@ -488,6 +503,7 @@ ENTRY {
         usleep(3000);
         if ((child[i] = fork())) continue;
         S = ALL[i];
+        if (S.due > 1) live_ms = CLOSE_MS / 2;
         t0 = now_seconds() - S.due; start = now_ms() + 700; shared = mmap(0, sizeof got, 3, 0x1001, -1, 0);
         int l = listen_on(&NET.port), kids[8], n = 0, us = fork();
         if (!us) { sys_close(l); run(); sys_exit(failures != 0); }

@@ -27,7 +27,7 @@ enum { TOKEN_BYTES = 17739 };
 static const holder MADE_THE_MAKER = {false, { // the account that created it, GBU3VYB3TDQXFQZGB5YGIBP4YCHDMZFWVDIY2NSNQO7UVF5DRZPK3VQI. It has no power over it
     105, 186, 224, 59, 152, 225, 114, 195, 38, 15, 112, 100, 5, 252, 192, 142, 54, 100, 182, 168, 209, 141, 54, 77, 131, 191, 74, 151, 163, 142, 94, 173}};
 // How many instructions a call may use is only a first guess, about twice what it takes today, because validators change their prices. deliver()
-// doubles it if it was too little. 10,000 instructions cost 3 stroops, used or not. What is not used of the rest of the fee comes back.
+// doubles it if it was too little, and the fee with it, because rent changes too. 10,000 instructions cost 3 stroops, used or not. What is not used of the rest of the fee comes back.
 enum { ASK_WORK = 6500000, FUND_WORK = 400000, MAKE_WORK = 900000, TOKEN_WORK = 2200000, FEE = 1000000 };
 enum { MANY = 8 };                // keys that this program lets a wallet have. The contract takes more
 

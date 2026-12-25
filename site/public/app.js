@@ -233,7 +233,7 @@ async function decodeAndVerify({ asked = false, note = '' } = {}) {
       resetVerdicts();
       setStage('vm', 'skip', 'blocked', 'Off');
       setStatus('bad', 'Token stopped');
-      setBroken(true, 'Only the verified 280-character token can run here. Reset the text to restore it.');
+      setBroken(true, 'Only the verified 278-character token can run here. Reset the text to restore it.');
       setLastCall('idle', 'Reset the text to run it.');
       for (const person of PEOPLE) {
         $(`bal-${person}`).textContent = '—';

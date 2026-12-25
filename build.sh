@@ -16,6 +16,7 @@ for arch in x86_64 aarch64; do
         # Every segment on its own page: some x86-64 loaders crash on a zero-filled segment that starts mid-page.
         clang --target=$arch-linux-gnu $FLAGS -static -nostdlib --ld-path="$LLD" -Wl,--gc-sections -Wl,-z,separate-loadable-segments \
             -o build/$(basename $f .c)-linux-$arch $f &
+        ALL="${ALL:-} $!"
     done
 done
-wait
+for one in $ALL; do wait $one; done

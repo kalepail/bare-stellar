@@ -38,7 +38,7 @@ static result_status outcome(client *c, const receipt *r, const u8 hash[32], tx_
         result_status s = fetch_ledger(ON, (u32)r->ledger, r->header_hash, &did, before);
         if (s == RESULT_OK) s = read_result(did, "*{", hash, t);
         if (s == RESULT_OK || now_ms() - began >= PROOF_MS) return s;
-        for (u64 now, next = now_ms() + PROOF_MS / 100 + (now_ms() - began) / 8; (now = now_ms()) < next; ) if (!client_step(c, &from, &m, &type, next)) sys_poll(null, 0, (int)(next - now));
+        for (u64 now, next = now_ms() + PROOF_MS / 100 + (now_ms() - began) / 8; (now = now_ms()) < next; ) if (!client_step(c, &from, &m, &type, next) && (now = now_ms()) < next) sys_poll(null, 0, (int)(next - now)); // nobody is left to wait for
     }
 }
 static void load_key(keypair *k, const char *path) {
@@ -57,7 +57,7 @@ static bool deliver(const char *step, const char *payer, const permission *by, b
     tx_params p = {.inclusion_fee = 10000, .by = by};
     receipt r;
     const own_tx *before;
-    tx_result t; result_status known = RESULT_NOT_PUBLISHED;
+    tx_result t;
     u32 ledgers = 0; bool accepted = false;                    // over all windows
     u64 since = 0;                                             // the ledger with the last one that is to be sent again
     load_key(&k, payer); copy(p.source, k.pub, 32); wipe(&k, sizeof k);
@@ -88,7 +88,7 @@ static bool deliver(const char *step, const char *payer, const permission *by, b
         }
         if (step) { print(step); print(": "); }
         print(!before ? "included in ledger " : by && by->one ? "only one of these counts at a time, and one was already included in ledger " : "the same was already included in ledger "); print_u64(r.ledger); print("\n");
-        bool more = false;
+        bool more = false; result_status known = RESULT_NOT_PUBLISHED; // of this one. What came of the one before says nothing about it
         if (anchor(&LINE, &r)) {
             print("to check it later: pq result "); print_u64(r.ledger); print(" "); print_hex(r.header_hash, 32); print(" "); print_hex(TX.hash, 32); print("\n");
             known = outcome(&LINE, &r, TX.hash, &t);

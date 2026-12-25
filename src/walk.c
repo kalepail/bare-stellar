@@ -6,8 +6,8 @@
 // A shape is a string: i = 4 bytes, l = 8, h = 32, s = counted bytes, ?x = optional x, *x = counted list of x, and any
 // other letter is a name from the table. A name with one STRUCT row is just that shape. A name with several rows starts
 // with a 4-byte tag that picks the row. OTHER covers every tag not listed: error codes, which carry nothing.
-enum { STRUCT = -0x7fffffff, OTHER = -0x7ffffffe };
-static const struct { char name; i32 tag; const char *shape; } SHAPES[] = {
+enum { STRUCT = -0x7fff, OTHER = -0x7ffe };                    // no tag is so low
+static const struct { char name; i16 tag; const char *shape; } SHAPES[] = {
     // Transaction sets and envelopes
     {'W', 1, "h*H"}, {'H', 0, "*J"}, {'H', 1, "?l*S"}, {'J', 0, "?l*T"}, {'S', STRUCT, "*e"}, {'e', STRUCT, "*T"},
     {'T', 0, "hil?wN*qz*D"}, {'T', 2, "MilUN*qX*D"}, {'T', 5, "MlTz*D"}, {'D', STRUCT, "is"}, {'z', 0, ""}, {'w', STRUCT, "ll"},
