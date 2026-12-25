@@ -78,7 +78,7 @@ After a testnet reset a few things have to be done by hand: [spec/19](spec/19-af
 
 ## The token
 
-It has the ten functions of SEP-41 and `mint`, but sends none of SEP-41's events. Each balance and each approval is a ledger entry of its own, so the contract does not fill up, however many people hold it. An approval ends at its ledger number, also when its entry is kept longer. It is a size experiment, not for real money.
+It has the ten functions of SEP-41 and `mint`, but sends none of SEP-41's events. Each balance has its own ledger entry, and each approval uses two or three entries. The shared contract instance does not grow with holders or approvals. An approval ends at its ledger number, also when its entries are kept longer. It is a size experiment, not for real money.
 
 Its page is [tweet-token.stellar.buzz](https://tweet-token.stellar.buzz). [How it stores things, and its tests](token/STORAGE.md). [How it became that small](spec/15-tweet-token.md).
 
