@@ -74,7 +74,7 @@ def touched(b):
     found, at = [], -1
     while (at := b.find(KEY, at + 1)) >= 0: found.append(base64.b32encode(b"\x10" + b[at + len(KEY):at + len(KEY) + 4]).decode())
     return list(dict.fromkeys(found))
-def rows(b): # length | 0 or 2: changed or new, 1: deleted | ledger, if not deleted | 6: a contract's data | ...
+def rows(b): # length | 0 or 2: has this value, 1: is in the other list now | ledger, if it has a value | 6: a contract's data | ...
     at = 0
     while at < len(b): n = int.from_bytes(b[at:at + 4], "big") & 0x7fffffff; yield b[at + 4:at + 4 + n]; at += 4 + n
 def state(b, key):
@@ -83,7 +83,6 @@ def state(b, key):
         if x[3] in (0, 2) and x[0] == 0:
             oldest = min(oldest, int.from_bytes(x[4:8], "big"))
             if x[8:12] == b"\0\0\0\6" and x[16:].startswith(key): stroops = str(int.from_bytes(x[16 + len(key) + 32:][:16], "big"))
-        elif x[:8] == b"\0\0\0\1\0\0\0\6" and x[8:].startswith(key): stroops = "0"
     return {"stroops": stroops, "oldest": oldest}
 ARCHIVE = re.search(r"ARCHIVE = '(.*?)'", JS)[1]
 archived = lambda path: urllib.request.urlopen(urllib.request.Request(ARCHIVE + path, headers={"User-Agent": "test"}), timeout=30).read() # it refuses Python's own name
