@@ -2,7 +2,7 @@
 
 How to read testnet accounts, contract data, network settings and transaction results from static files over plain HTTP, and how to prove them. No RPC, Horizon or local stellar-core.
 
-**Who uses it.** `balance` in `wallet/worker.js` finds the XLM of a contract this way (2.6 to 2.8). It checks every bucket file against its name, but takes the list of files from the archive without proof (3.5, steps 1 to 6), and looks at neither the TTL nor the hot archive. `src/` reads no bucket files.
+**Who uses it.** `balance` in `wallet/worker.js` finds the XLM of a contract this way (2.6 to 2.8). It checks every bucket file against its name, but takes the list of files from the archive without proof (3.5, steps 1 to 6), and does not look at the TTL. `src/` reads no bucket files.
 
 **Sources.** Citations are `path:line` relative to `reference/stellar-core/src`, tag v30.0.0 (0e49751a). `ledger.x`, `entries.x`, `scp.x`, `tx.x` and `config.x` mean `protocol-curr/xdr/Stellar-{ledger,ledger-entries,SCP,transaction,contract-config-setting}.x`. The archive is written by stellar-core 30.1.0, whose source was not available.
 
@@ -350,7 +350,9 @@ L0 curr, L0 snap, L1 curr, L1 snap, ... L10 curr, L10 snap
 - The entry and its TTL can be in different buckets. Extending a TTL does not rewrite the entry. Of 278 contract instance records in L0 to L2, only 87 had their TTL there too. [run]
 - Eviction deletes the entry and its TTL from the live list, and writes persistent entries to the hot archive (`bucket/BucketManager.cpp:1250-1291`). [src]
 - The hot archive is 901,461,577 bytes compressed. [run]
-- No lookup of a live or archived entry was run end to end through both lists. [not checked]
+- An entry that was archived may have no DEAD record left: when files merge, an INIT and a later DEAD cancel out (`bucket/LiveBucket.cpp:285-300`). [src] Of 14,336 archived XLM balances in the hot archive's L9 snap, 284 had none in the live one. [run]
+- Both lists move entries down at the same ledgers, so an archived entry is in the file at the same place in the hot archive as its DEAD record in the live list. In L4 snap, L5 curr, L8 snap, L9 curr and L9 snap that held for all 21,760 archived XLM balances but those 284. [run]
+- So `wallet/worker.js` searches the two in pairs, from the newest, and takes the first value it finds. It skips DEAD records, which is right for XLM only because its contract never deletes a balance. Tried on a live wallet, an archived one, and an archived one without a DEAD record. [run]
 
 ---
 
@@ -971,8 +973,8 @@ Nothing here is being worked on.
 **Affects state lookup**
 
 1. Slot N+1 for a checkpoint from the **overlay**. `pq` proves results from it (`spec/18`), but nobody has used it to prove a checkpoint's state. Here the anchor was proven from the next checkpoint's files only.
-2. A contract-data lookup end to end: live list, TTL, then hot archive. The pieces were checked separately. `wallet/worker.js` does only the first.
-3. Hot archive contents from L7 down, about 896 MB. Their hashes are proven by the list hash, the files were not downloaded.
+2. A contract-data lookup end to end: both lists and the TTL. `wallet/worker.js` does all but the TTL, so it does not know whether an entry's time is over.
+3. Hot archive contents of L7, L8 curr and L10, about 740 MB. Their hashes are proven by the list hash, the files were not downloaded.
 4. Lookup time with `legacy/src/inflate.c` and `src/sha2.c`, and on a slower link. Section 4.2 is one run on one machine.
 5. Bucket sizes on other days. L0 to L2 were sampled at 51 checkpoints over four days, the larger levels at one.
 

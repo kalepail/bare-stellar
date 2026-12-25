@@ -60,7 +60,7 @@ A payment says Sent after 2 to 12 seconds, as ledgers close every 5, and is usua
 
 To notice incoming money the browser would have to download every ledger, 50 KB every 5 seconds. So `worker.js` does that once for everybody and publishes which wallets each of the last 100 ledgers touched. That list is only a hint where to look, and it is the same for all, so the site does not learn who asks. If it left your wallet out, the money would not show up until the archive is asked again. It cannot invent any.
 
-The balance to start from, when a wallet is opened from its key or was left alone for more than 8 minutes, comes from the archive's state files. `worker.js` checks those against their hashes, the browser does not. It unpacks files with what Cloudflare's Workers have built in, which is faster than our own code would be.
+The balance to start from, when a wallet is opened from its key or was left alone for more than 8 minutes, comes from the archive's state files, also if Stellar has archived the XLM. `worker.js` checks those files against their hashes, the browser does not, and the site learns which wallet it is. So the page says that such an amount is according to the archive, not that it is confirmed. Stellar has no small proof of one balance: checking it means up to 2.4 GB. `worker.js` unpacks files with what Cloudflare's Workers have built in, which is faster than our own code would be.
 
 ```
 wallet/build.sh                                        # needs LLVM with lld, binaryen and wabt

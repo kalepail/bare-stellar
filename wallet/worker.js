@@ -65,24 +65,29 @@ async function names(path) {
   return [...found];
 }
 
-// The state of every 64th ledger is published as a list of files, from the newest changes to the oldest. The first one that
-// mentions an entry has its current value. See spec/06-ledger-state-from-archives.md. may() is asked before the small files are read, and before each large one.
+// The state of every 64th ledger is published as a list of files, from the newest changes to the oldest. The first one that has an
+// entry has its current value. XLM that did not move for about 30 days is taken out of that list and put into a second one, in the file at
+// the same place, so the two are read in pairs. See spec/06-ledger-state-from-archives.md. may() is asked before the small ones, and before each large one.
 async function balance(address, since, origin, ctx, may) {
   const newest = await fetch(`${ARCHIVE}.well-known/stellar-history.json`, { cf: { cacheTtl: 5 } });
   const state = await newest.json(), ledger = state.currentLedger, at = Date.parse(newest.headers.get('Last-Modified'));
   if (ledger <= since) return { ledger, at, stroops: null };
   if (!await may()) return null;
-  const large = state.currentBuckets.flatMap(l => [l.curr, l.snap]), small = large.splice(0, 10), key = entryKey(address);
+  const large = state.currentBuckets.flatMap((l, i) => ['curr', 'snap'].map(k => [l[k], state.hotArchiveBuckets[i][k]])), small = large.splice(0, 10), key = entryKey(address);
   const enough = f => f.stroops !== null || f.oldest <= since; // all that follows is older
-  let found = (await Promise.all(small.map(hash => search(hash, key)))).find(enough);
-  for (const hash of large) {
+  const both = async pair => {
+    const [live, archived] = await Promise.all(pair.map(hash => search(hash, key)));
+    return { stroops: live.stroops ?? archived.stroops, oldest: live.oldest };
+  };
+  let found = (await Promise.all(small.map(both))).find(enough);
+  for (const pair of large) {
     if (found) break;
     // A file never changes, so neither does what was found in it.
-    const known = `${origin}/found/${hash}/${address}`;
+    const known = `${origin}/found/${pair}/${address}`;
     let f = await (await caches.default.match(known))?.json();
     if (!f) {
       if (!await may()) return null;
-      f = await search(hash, key);
+      f = await both(pair);
       ctx.waitUntil(caches.default.put(known, Response.json(f, { headers: { 'Cache-Control': 'max-age=2592000' } })));
     }
     if (enough(f)) found = f;
@@ -109,14 +114,14 @@ async function search(hash, key) {
   const is = at => { for (let i = key.length; i--;) if (b[at + i] !== key[i]) return false; return true; };
   const rows = () => {
     let at = 0;
-    while (at + 4 <= had) { // length | 0 or 2: changed or new, 1: deleted, -1: about the file | ledger | kind of entry | ...
+    while (at + 4 <= had) { // length | 0 or 2: has this value, 1: is in the other list now, -1: about the file | ledger | kind of entry | ...
       const n = v.getUint32(at) & 0x7fffffff, r = at + 4;
       if (r + n > had) break;
       const type = v.getInt32(r);
       if (type === 0 || type === 2) {
         oldest = Math.min(oldest, v.getUint32(r + 4));
         if (v.getUint32(r + 8) === 6 && is(r + 16)) stroops = amount(v, r + 16 + key.length);
-      } else if (type === 1 && v.getUint32(r + 4) === 6 && is(r + 8)) stroops = '0';
+      }
       at = r + n;
     }
     b.copyWithin(0, at, had); had -= at;

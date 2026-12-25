@@ -37,9 +37,10 @@ const proven = said => /^succeeded,/m.test(said) ? 'confirmed' : /^failed,/m.tes
 // address (the wallet), payer (the account for fees), made (it is on the network), paid (the ledger until which it can pay, see keep),
 // funded (by the faucet), tried (hash of the first try to make it: if setting up was cut short, a later one fails because that one worked)
 // read: { ledger, stroops }: what the wallet had after that ledger. All that happened later is in items
-// items: { id, kind, to, from, amount, at, state, hash, until, ledger, header, line }, newest first. amount is in stroops, less than
-// 0 if sent. line: which proven transfer it is. A change of keys has no amount, and if it was cut short, nothing here can say
-// whether it counts, so its state is then unknown
+// asked: the ledger of the archive's last answer. The next one says what changed since then, also if the hints left something out
+// items: { id, kind, to, from, amount, at, state, hash, until, ledger, header, line, told }, newest first. amount is in stroops, less than
+// 0 if sent. line: which proven transfer it is. told: not proven here, it follows from the archive's answer. A change of keys has no
+// amount, and if it was cut short, nothing here can say whether it counts, so its state is then unknown
 // This is a demo that only goes forward. Whatever does not fit this page, this contract or this network is thrown away.
 const load = () => JSON.parse(localStorage.getItem(NAME));
 const fresh = () => { sending = ''; adding = false; localStorage.clear(); location.reload(); };
@@ -82,9 +83,13 @@ function settle(w, now) {
   const had = w.read.stroops;
   const more = () => BigInt(now.stroops ?? had) - BigInt(w.read.stroops), lost = w.items.filter(x => x.state === 'lost' && x.until <= now.ledger);
   read(w, now.ledger);
-  for (const x of lost) if (more() === BigInt(x.amount)) { Object.assign(x, { state: 'confirmed', ledger: x.until }); w.read.stroops = now.stroops; }
-  if (more()) w.items.unshift({ id: now.at, kind: more() > 0n ? 'received' : 'elsewhere', amount: String(more()), at: now.at, state: 'confirmed', ledger: now.ledger });
+  for (const x of lost) if (more() === BigInt(x.amount)) { Object.assign(x, { state: 'confirmed', ledger: x.until, told: true }); w.read.stroops = now.stroops; }
+  if (more()) {
+    for (const x of lost) if (!x.told) x.state = 'unknown'; // it may be part of the difference
+    w.items.unshift({ id: now.at, kind: more() > 0n ? 'received' : 'elsewhere', amount: String(more()), at: now.at, state: 'confirmed', ledger: now.ledger, told: true });
+  }
   w.read.stroops = String(now.stroops ?? had);
+  w.asked = now.ledger;
 }
 
 // ---- addresses and amounts -----------------------------------------------------------------------
@@ -335,7 +340,7 @@ async function refresh() {
     const seen = await newest(), w = load(), first = Math.min(...seen.keys()), last = Math.max(...seen.keys());
     if (last < w.read.ledger - 1000) return fresh(); // Stellar has cleared its test network
     if (w.read.ledger + 1 < first) {
-      const now = await look(w.address, w.read.ledger);
+      const now = await look(w.address, w.asked ?? 0);
       if (!w.items.some(x => x.state === 'sent' && x.ledger <= now.ledger)) change(w => settle(w, now));
       soon = load().read.ledger > w.read.ledger; // the rest is new enough to go through
       stuck ||= !soon;
@@ -407,8 +412,8 @@ function draw() {
     if (n) li.querySelector('.what span').textContent = n > 0n ? `+${xlm(n)}` : `−${xlm(-n)}`;
     state.className = `state ${x.state}`;
     state.textContent = {
-      sending: 'Sending…', sent: 'Sent. Checking that it went through…', confirmed: `Confirmed, ${time(x.at)}`, lost: 'Interrupted. In about a minute, this will say whether it went through.',
-      unknown: 'Interrupted. This page can’t tell whether it was added.',
+      sending: 'Sending…', sent: 'Sent. Checking that it went through…', confirmed: `${x.told ? 'According to Stellar’s archive' : 'Confirmed'}, ${time(x.at)}`, lost: 'Interrupted. In about a minute, this will say whether it went through.',
+      unknown: `Interrupted. This page can’t tell whether it ${x.kind === 'key' ? 'was added' : 'went through'}.`,
       failed: !x.hash ? 'Interrupted before it was sent.' : `Didn’t go through.${x.to?.[0] === 'G' && n > -10000000n ? ' An address that nobody has used yet needs at least 1 XLM.' : ' If this key has been replaced, it no longer works.'}`,
     }[x.state];
     return li;

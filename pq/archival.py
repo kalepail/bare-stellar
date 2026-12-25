@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Does `pq renew` bring an archived wallet back, with everything in it, and keep it alive? And `pq maker` what makes new ones?
 
-Testnet takes months to archive a wallet. This starts a network of one validator, the real Stellar Core, with ledgers of one second and rent
+Testnet takes a week or more to archive a wallet. This starts a network of one validator, the real Stellar Core, with ledgers of one second and rent
 for LIFE of them, builds pq for that network, lets everything expire and brings it back. It needs a container program (Apple's `container`, or
 RUN=docker on Linux) and takes four to five minutes, nearly all of it waiting for rent to run out. Never run two at once.
 """
