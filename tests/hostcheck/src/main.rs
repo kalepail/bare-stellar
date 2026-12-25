@@ -53,6 +53,7 @@ options: --ctor a,b,c   constructor args, comma separated
          --with NAME=FILE#SALT,KEY[:a,b,c]  the same, created with this salt by the account with this key (both in hex)
          --with NAME=FILE#SALT,MAKER  the same, but MAKER, a contract named before, creates it: see pq/pq.wat
          --signs NAME=PROGRAM  when NAME is asked for agreement, `PROGRAM PAYLOAD` prints the signature, a value in hex
+         --asset NAME=CODE  an asset that account 7 issues and account 9 has a trustline for. NAME is its contract. Needs --xlm
          --rich N       the accounts 7, 8 and 9 have N stroops each, instead of 100 XLM. Needs --xlm
          --state        print what every contract stores after each call
          --network      also what core does before it asks the host: keys over 250 bytes and entries over 65,536 are refused, an expired
@@ -750,7 +751,7 @@ fn strangers(w: &World, names: &Names, call: &[String]) -> bool {
 fn main() {
     let argv: Vec<String> = std::env::args().skip(1).collect();
     let (mut path, mut rest) = (None, vec![]);
-    let (mut also, mut with, mut signs, mut show_state, mut rich, mut given_names) = (vec![], vec![], vec![], false, 1_000_000_000, vec![]);
+    let (mut also, mut with, mut signs, mut show_state, mut rich, mut given_names, mut assets) = (vec![], vec![], vec![], false, 1_000_000_000, vec![], vec![]);
     let (mut network, mut restore) = (false, true);
     let (mut costs, mut uncached, mut upload_only, mut diag, mut ctor, mut fund) =
         (false, false, false, false, None, None);
@@ -768,6 +769,7 @@ fn main() {
             "--with" => with.push(it.next().unwrap_or_else(|| die(USAGE))),
             "--signs" => signs.push(it.next().unwrap_or_else(|| die(USAGE))),
             "--name" => given_names.push(it.next().unwrap_or_else(|| die(USAGE))),
+            "--asset" => assets.push(it.next().unwrap_or_else(|| die(USAGE))),
             "--also" => also.push(it.next().unwrap_or_else(|| die(USAGE))),
             "--xlm" => fund = it.next(),
             "--rich" => rich = it.next().and_then(|n| n.parse().ok()).unwrap_or_else(|| die(USAGE)),
@@ -883,6 +885,21 @@ fn main() {
         let (n, id) = n.split_once('=').unwrap_or_else(|| die(USAGE));
         names.insert(n.to_string(), ScAddress::Contract(ContractId(Hash(unhex(id).try_into().unwrap_or_else(|_| die(USAGE))))));
     }
+    let mut issued = vec![];
+    for a in &assets {
+        let (name, code) = a.split_once('=').unwrap_or_else(|| die(USAGE));
+        let mut long = [0; 12];
+        long[..code.len()].copy_from_slice(code.as_bytes());
+        let issuer = source.clone();
+        let asset = if code.len() > 4 {
+            Asset::CreditAlphanum12(AlphaNum12 { asset_code: AssetCode12(long), issuer })
+        } else {
+            Asset::CreditAlphanum4(AlphaNum4 { asset_code: AssetCode4(long[..4].try_into().unwrap()), issuer })
+        };
+        let preimage = ContractIdPreimage::Asset(asset.clone());
+        names.insert(name.to_string(), contract_id(&preimage));
+        issued.push((asset, preimage));
+    }
     let (mut others, mut makers) = (vec![], std::collections::BTreeMap::new());
     for (i, w) in with.iter().enumerate() {
         let (name, rest) = w.split_once('=').unwrap_or_else(|| die(USAGE));
@@ -977,6 +994,17 @@ fn main() {
         let to_me = vec![ScVal::Address(src_addr.clone()), ScVal::Address(me.clone()), i128_of(n)];
         w.run("create XLM", sac, None, &source, None).unwrap();
         w.run("fund", HostFunction::InvokeContract(invoke(&xlm, "transfer", to_me)), None, &source, None).unwrap();
+        for (asset, preimage) in issued {
+            let asset = match asset { Asset::CreditAlphanum4(a) => TrustLineAsset::CreditAlphanum4(a), Asset::CreditAlphanum12(a) => TrustLineAsset::CreditAlphanum12(a), _ => unreachable!() };
+            let entry = LedgerEntry {
+                last_modified_ledger_seq: 1,
+                data: LedgerEntryData::Trustline(TrustLineEntry { account_id: account(9), asset: asset.clone(), balance: 0, limit: i64::MAX, flags: 1, ext: TrustLineEntryExt::V0 }),
+                ext: LedgerEntryExt::V0,
+            };
+            w.ledger.0.borrow_mut().insert(LedgerKey::Trustline(LedgerKeyTrustLine { account_id: account(9), asset }), (entry, None));
+            let sac = HostFunction::CreateContract(CreateContractArgs { contract_id_preimage: preimage, executable: ContractExecutable::StellarAsset });
+            w.run("create an asset's contract", sac, None, &source, None).unwrap();
+        }
         balances();
     }
     let ctor_args: Vec<ScVal> = ctor

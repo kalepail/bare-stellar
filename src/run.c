@@ -6,7 +6,8 @@
 //
 // A contract call declares beforehand how much it may use, and fails if it needs more. What it needs follows from prices that the
 // validators set and nobody here can look up. So what a builder declares is a guess. If a call is proven to have failed because it was too
-// little, it is sent again with twice as much, up to three times.
+// little, it is sent again with twice as much, up to three times. Nor can anybody here look up whether something it needs is archived. If that
+// is why it failed, it is sent again in a form that costs a little more and brings back whatever is.
 //
 // The secret key is in memory only while something is signed, and not while anything from the network is read.
 
@@ -58,7 +59,7 @@ static bool deliver(const char *step, const char *payer, const permission *by, b
     const own_tx *before;
     tx_result t; result_status known = RESULT_NOT_PUBLISHED;
     u32 ledgers = 0; bool accepted = false;                    // over all windows
-    u64 since = 0;                                             // the ledger with the last one that had declared too little
+    u64 since = 0;                                             // the ledger with the last one that is to be sent again
     load_key(&k, payer); copy(p.source, k.pub, 32); wipe(&k, sizeof k);
     if (!connected && !client_open(&LINE, ON)) die("no validator would talk to us");
     connected = true;
@@ -91,8 +92,11 @@ static bool deliver(const char *step, const char *payer, const permission *by, b
         if (anchor(&LINE, &r)) {
             print("to check it later: pq result "); print_u64(r.ledger); print(" "); print_hex(r.header_hash, 32); print(" "); print_hex(TX.hash, 32); print("\n");
             known = outcome(&LINE, &r, TX.hash, &t);
-            more = known == RESULT_OK && t.too_little && p.doubled < 3;
-            if (more) { print("it needed more than it had asked for, so it did nothing, fee "); print_i64(t.fee_charged); print(" stroops. Trying again with twice as much\n"); }
+            more = known == RESULT_OK && (t.archived ? !p.restore : t.too_little && p.doubled < 3);
+            if (more) {
+                print(t.archived ? "something it needs was archived, so it did nothing, fee " : "it needed more than it had asked for, so it did nothing, fee "); print_i64(t.fee_charged);
+                print(t.archived ? " stroops. Trying again, and bringing it back\n" : " stroops. Trying again with twice as much\n");
+            }
             else if (say(known, &t)) return !before;           // a permission that was used is used up
         } else print("could not learn that ledger's hash, so what came of it cannot be proven\n");
         if (by) {
@@ -100,7 +104,7 @@ static bool deliver(const char *step, const char *payer, const permission *by, b
             if (r.elsewhere) by_somebody_else(r.elsewhere);
             if (!saw) stop(UNSURE, "could not see until what was signed expired. If this failed, look at the wallet before you repeat it");
         }
-        if (more) { p.doubled++; since = r.ledger; ledgers = 0; accepted = false; continue; }
+        if (more) { if (t.archived) p.restore = true; else p.doubled++; since = r.ledger; ledgers = 0; accepted = false; continue; }
         if (known == RESULT_OK) sys_exit(1);                   // it failed. Whatever was to follow needs it
         unproven = true;
         print("whether it worked is not known yet\n");

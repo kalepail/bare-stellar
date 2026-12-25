@@ -14,6 +14,11 @@ build/pq fund    keys/me 50000000                      # put XLM in, in stroops
 build/pq pay     keys/me G... 1000000                  # pay any account or contract from the wallet
 build/pq renew   keys/me 30                            # everything the wallet needs, for 30 more days, or bring it back
 
+build/pq send    keys/me USDC:G... C... 5000000        # another asset, by its code and issuer, in its smallest unit
+build/pq token   keys/me                               # a token of the wallet's own, once: the one in token/
+build/pq mint    keys/me 1000                          # make some of it
+build/pq send    keys/me own G... 250                  # and send it. Somebody else's token goes by its address
+
 build/pq keygen  keys/spare C...                       # a second key for the same wallet, and its name, X...
 build/pq allow   keys/me X...                          # from now on the wallet obeys keys/me and that one
 build/pq allow   keys/spare                            # from now on only keys/spare, for example when keys/me is lost
@@ -35,17 +40,17 @@ It obeys ML-DSA-65 keys (FIPS 204), one or several, and stores nothing but the S
 
 **Keys can be replaced, and the address stays.** Any one of the keys can add others and take others away. So make a second key, keep it somewhere else, and add it before you need it: with only one, a lost key is a lost wallet. A stolen key can also take yours away, so whoever is first wins. This client always keeps the key that signs, so no command can lock a wallet. Each key file has an account of its own that pays the fees, so the second one needs a little XLM too.
 
-It answers through `__check_auth`, the standard way for a contract to hold funds like an account. So it can hold and send any Stellar asset and be asked from deep inside other contracts, though this client only sends XLM.
+It answers through `__check_auth`, the standard way for a contract to hold funds like an account. So it can hold and send any token and be asked from deep inside other contracts. This client sends XLM, every other asset of Stellar's, and tokens made of the contract in `token/`. Nobody is asked what a payment will touch, so the client has to know how a token keeps its balances. It knows these.
 
 **Everything rests on ML-DSA.** It is young. If it is ever broken, so is this wallet, and there is nothing behind it. [What would be left then](spec/14-quantum.md#is-ml-dsa-alone-enough).
 
 **Ed25519 is still there where Stellar insists on it:** the account that pays the fees, the connection, and the votes of validators. None of them can move what is in the wallet. What else is safe, what is not, and what only Stellar can change: [spec/14](spec/14-quantum.md). How the wallet came to be 209 bytes: [spec/17](spec/17-pq.md).
 
-A contract has to be paid for in advance, and using it does not extend that. A new wallet is paid for about 7 days. When the time runs out it is archived and cannot pay, but nothing is lost: `renew` brings it back, and its XLM too, which Stellar archives after about 30 days without a payment in or out. 30 days cost a wallet about 0.007 XLM on testnet in December 2026. That is the lowest rate there is, and it can rise when the network stores more. What all wallets share, the code and the contract that creates them, costs about 0.7 XLM for 30 days and is paid for until June 2027.
+A contract has to be paid for in advance, and using it does not extend that. A new wallet is paid for about 7 days. When the time runs out it is archived, and nothing is lost: the next payment brings back what it needs, for about 0.01 XLM more, and `renew` brings back everything and keeps it. A wallet's XLM is archived after about 30 days without a payment in or out, and a token of the kind in `token/` after about 7 days, balances and all. They come back in the same way. 30 days cost a wallet about 0.007 XLM on testnet in December 2026. That is the lowest rate there is, and it can rise when the network stores more. What all wallets share, the code and the contract that creates them, costs about 0.7 XLM for 30 days and is paid for until June 2027, and so is the token's code.
 
 ## In a browser
 
-[wallet.stellar.buzz](https://wallet.stellar.buzz) makes a `pq` wallet on testnet, pays from it and gives it a backup key. It runs the same program as `build/pq`, compiled to WebAssembly: 68 KB, 34 KB to download. The key stays in the browser, which does all of the signing and talks to the validators itself. The page also pays for the wallet: for 180 days soon after it was made, and again when it is opened and less than half of that is left.
+[wallet.stellar.buzz](https://wallet.stellar.buzz) makes a `pq` wallet on testnet, pays from it, makes a token for it and gives it a backup key. It runs the same program as `build/pq`, compiled to WebAssembly: 72 KB, 35 KB to download. The key stays in the browser, which does all of the signing and talks to the validators itself. The page also pays for the wallet: for 180 days soon after it was made, and again when it is opened and less than half of that is left.
 
 | `wallet/` | |
 |---|---|
@@ -53,13 +58,13 @@ A contract has to be paid for in advance, and using it does not extend that. A n
 | `public/app.js`, `index.html`, `style.css` | the page. Each thing it does is one command of `pq` |
 | `public/how.html`, `how.js` | [how it works](https://wallet.stellar.buzz/how): the contract as a tweet, its source, and where a payment goes |
 | `public/wallets.html` | [all four wallets](https://wallet.stellar.buzz/wallets): every byte, pros and cons, and the contracts to download |
-| `worker.js` | what a browser cannot do, or not cheaply: pass bytes to a validator, list which wallets the newest ledgers touched, and read a balance out of the archive's state files. It keeps nothing |
+| `worker.js` | what a browser cannot do, or not cheaply: pass bytes to a validator, list which wallets the newest ledgers touched, and look something up in the archive's state files: a balance, or whether an address is a token that `pq` can send. It keeps nothing |
 
 A payment says Sent after 2 to 12 seconds, as ledgers close every 5, and is usually Confirmed 5 to 14 seconds later. Money that comes in usually shows up within 30. Both are proven in the browser from a public file with everything one ledger did, checked back to what the validators signed: `src/store.c`, [spec/18](spec/18-what-a-ledger-did.md). The files are in [Amazon's open data](https://registry.opendata.aws/aws-public-blockchain/), one for each ledger, about 8 seconds after it closed and sometimes 25. Nobody has to trust them.
 
 To notice incoming money the browser would have to download every ledger, 50 KB every 5 seconds. So `worker.js` does that once for everybody and publishes which wallets each of the last 100 ledgers touched. That list is only a hint where to look, and it is the same for all, so the site does not learn who asks. If it left your wallet out, the money would not show up until the archive is asked again. It cannot invent any.
 
-The balance to start from, when a wallet is opened from its key or was left alone for more than 8 minutes, comes from the archive's state files, also if Stellar has archived the XLM. `worker.js` checks those files against their hashes, the browser does not, and the site learns which wallet it is. So the page says that such an amount is according to the archive, not that it is confirmed. Stellar has no small proof of one balance: checking it means up to 2.4 GB. `worker.js` unpacks files with what Cloudflare's Workers have built in, which is faster than our own code would be.
+The balance to start from, when a wallet is opened from its key or was left alone for more than 8 minutes, comes from the archive's state files, also if Stellar has archived the XLM. `worker.js` checks those files against their hashes, the browser does not, and the site learns which wallet it is. So the page says that such an amount is according to the archive, and never that it is confirmed. Balances of other tokens always come from there, and are up to 6 minutes old. The page adds what it has sent itself since then. Stellar has no small proof of one balance: checking it means up to 2.4 GB. `worker.js` unpacks files with what Cloudflare's Workers have built in, which is faster than our own code would be.
 
 ```
 wallet/build.sh                                        # needs LLVM with lld, binaryen and wabt
@@ -73,7 +78,7 @@ A backup key is a second key that the wallet obeys, as with `pq allow`. The page
 
 It is a demo and only goes forward. A wallet kept in a browser is dropped without a word, and the page starts from the beginning, when the contract is a new one, testnet was cleared, or the page cannot read what it kept.
 
-After a testnet reset a few things have to be done by hand: [spec/19](spec/19-after-a-testnet-reset.md).
+After a testnet reset, one command sets everything up again: [spec/19](spec/19-after-a-testnet-reset.md).
 
 ## The token
 
@@ -120,11 +125,12 @@ Kill a payment and run it again, and it signs the very same transaction. Run it 
 python3 pq/test.py                                     # the wallet in the real contract host, and its client against liars. Then both broken on purpose
 python3 pq/attacks.py bytes                            # the wallet and the three examples: who gets in, and is every changed byte noticed?
 python3 pq/testnet.py                                  # live
-python3 pq/archival.py                                 # a private network, the real Stellar Core, where everything expires: does renew bring it back?
+python3 pq/archival.py                                 # a private network, the real Stellar Core, where everything expires: does renew bring it back, and a payment what it needs?
 python3 token/test.py                                  # the token against a model, crafted calls, and every byte changed
 token/build.sh && python3 token/testnet.py             # live
 python3 tests/mldsa.py                                 # ML-DSA against NIST's and Wycheproof's vectors, and OpenSSL
 python3 tests/ledgers.py                               # the newest real ledgers of both networks, the decoder against zstd, and what worker.js finds
+node tests/page.mjs                                    # the wallet's page: 3,000 made-up wallets, and an archive that is made up as well
 python3 tests/timing.py                                # whether the time that signing takes depends on the key
 node tests/crosscheck.mjs                              # the other crypto against OpenSSL
 (cd tests/hostcheck && cargo build --release)          # the real contract host, needs reference/
@@ -134,6 +140,7 @@ tests/hostcheck/probes/run.sh                          # the evidence behind spe
 
 They need clang, Python, Node, OpenSSL, `wat2wasm` (wabt), `brotli` and `zstd`. Beyond that:
 
+- `pq/testnet.py` needs the [Stellar CLI](https://github.com/stellar/stellar-cli), to issue an asset.
 - `pq/test.py` and `token/test.py` need `tests/hostcheck`. The client against liars runs on macOS only.
 - `token/test.py` needs `(cd site && npm ci)`, for Base2048.
 - `tests/ledgers.py` needs `wallet/build.sh` for its last part.
@@ -143,7 +150,8 @@ The tests use Node, Rust and Python as independent judges. The product does not.
 
 ## Limits
 
-- **Testnet only**, and only XLM.
+- **Testnet only.**
+- **Only tokens it knows:** Stellar's own assets, and tokens made of the contract in `token/`. Any other contract may keep its balances in its own way, and finding out takes a simulation, which this project does without.
 - **`pq` does not say what a wallet has.** `pq moved` proves what came and went in the ledgers of the last minutes, but not what was there before. See [spec/06](spec/06-ledger-state-from-archives.md).
 - **Not audited.** `tests/timing.py` finds no timing leak in signing, in what clang makes for a 64-bit ARM. It says what it does not cover.
 - Validators' addresses and keys, and the store's folder, are fixed in `src/consensus.c`. A testnet reset changes the folder: [spec/19](spec/19-after-a-testnet-reset.md) says what to do.

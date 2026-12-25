@@ -1,26 +1,32 @@
 // What a web page cannot do itself, and nothing else. It never sees a key, and keeps nothing.
 //   /peer/HOST               a WebSocket whose bytes go to that validator and back
 //   /ledgers                 which contracts' XLM each of the newest 100 ledgers touched, from Stellar's public ledger files
-//   /balance/ADDRESS/SINCE   a contract's XLM, if it changed after that ledger, from the state files in Stellar's public archive
+//   /balance/TOKEN/ADDRESS/SINCE   how much of a token a contract has, if that changed after that ledger, from the state files in Stellar's
+//                                  public archive. XLM is a token too
+//   /token/TOKEN             whether that is a token made of the contract in token/, from the same files
 import { connect } from 'cloudflare:sockets';
 import { zstdDecompressSync } from 'node:zlib';
 
 const PEERS = ['core-testnet1.stellar.org', 'core-testnet2.stellar.org', 'core-testnet3.stellar.org'];
 const STORE = 'https://aws-public-blockchain.s3.us-east-2.amazonaws.com/', LEDGERS = 'v1.1/stellar/ledgers/testnet/2025-12-18/';
 const ARCHIVE = 'https://history.stellar.org/prd/core-testnet/core_testnet_001/';
-const FIRST = 6424283; // the ledger with the first wallet of this kind, so nothing has to be looked for before it
+const FIRST = 6424283; // the ledger with the first wallet of this kind, so nothing has to be looked for before it. The token in token/ is newer
+const TOKEN_CODE = '17137c9e176ffe9412cf93b585a1b75865f7ebc7edd804709fc6bff0d6d7a19d'; // token/token.wat
 
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url), [, what, ...rest] = url.pathname.split('/');
-    if (!['peer', 'ledgers', 'balance'].includes(what)) return new Response('Not found', { status: 404 });
+    if (!['peer', 'ledgers', 'balance', 'token'].includes(what)) return new Response('Not found', { status: 404 });
     if (what === 'ledgers') return Response.json(await ledgers(url.origin, ctx)); // not limited: it costs next to nothing, and many people can share an address
     const key = request.headers.get('CF-Connecting-IP') ?? '', busy = () => new Response('Too many requests', { status: 429 });
     if (!(await env.LIMIT.limit({ key })).success) return busy();
     if (what === 'peer') return peer(request, url, rest[0]);
-    if (!/^C[A-Z2-7]{55}$/.test(rest[0]) || !/^\d{1,10}$/.test(rest[1])) return new Response('Bad request', { status: 400 });
-    const found = await balance(rest[0], Math.max(rest[1], FIRST), url.origin, ctx, async () => (await env.LARGE.limit({ key })).success);
-    return found ? Response.json(found) : busy();
+    const contract = a => /^C[A-Z2-7]{55}$/.test(a), may = async () => (await env.LARGE.limit({ key })).success, [token, address, since] = rest;
+    if (!contract(token) || (what === 'balance' && !(contract(address) && /^\d{1,10}$/.test(since)))) return new Response('Bad request', { status: 400 });
+    const found = await (what === 'token' ? lookup([instanceKey(token)], FIRST, url, ctx, may) : lookup(balanceKeys(token, address), Math.max(since, FIRST), url, ctx, may));
+    if (!found) return busy();
+    const { value, ...about } = found;
+    return Response.json(what === 'token' ? { ours: value?.startsWith(OUR_CODE) ?? false } : { ...about, amount: value ? amount(value) : null });
   },
 };
 
@@ -66,63 +72,75 @@ async function names(path) {
 }
 
 // The state of every 64th ledger is published as a list of files, from the newest changes to the oldest. The first one that has an
-// entry has its current value. XLM that did not move for about 30 days is taken out of that list and put into a second one, in the file at
-// the same place, so the two are read in pairs. See spec/06-ledger-state-from-archives.md. may() is asked before the small ones, and before each large one.
-async function balance(address, since, origin, ctx, may) {
+// entry has its current value. What was archived is taken out of that list and put into a second one, in the file at the same place, so the
+// two are read in pairs. See spec/06-ledger-state-from-archives.md. One entry is looked for, under any of these keys, unless it has not changed
+// after `since`. may() is asked before the small files, and before each large one.
+async function lookup(keys, since, url, ctx, may) {
   const newest = await fetch(`${ARCHIVE}.well-known/stellar-history.json`, { cf: { cacheTtl: 5 } });
   const state = await newest.json(), ledger = state.currentLedger, at = Date.parse(newest.headers.get('Last-Modified'));
-  if (ledger <= since) return { ledger, at, stroops: null };
-  if (!await may()) return null;
-  const large = state.currentBuckets.flatMap((l, i) => ['curr', 'snap'].map(k => [l[k], state.hotArchiveBuckets[i][k]])), small = large.splice(0, 10), key = entryKey(address);
-  const enough = f => f.stroops !== null || f.oldest <= since; // all that follows is older
+  const pairs = state.currentBuckets.flatMap((l, i) => ['curr', 'snap'].map(k => [l[k], state.hotArchiveBuckets[i][k]]));
+  const enough = f => f.value || f.oldest <= since; // all that follows is older
   const both = async pair => {
-    const [live, archived] = await Promise.all(pair.map(hash => search(hash, key)));
-    return { stroops: live.stroops ?? archived.stroops, oldest: live.oldest };
+    const [live, archived] = await Promise.all(pair.map(hash => search(hash, keys)));
+    return { ...live.value ? live : archived, oldest: live.oldest };
   };
-  let found = (await Promise.all(small.map(both))).find(enough);
-  for (const pair of large) {
-    if (found) break;
-    // A file never changes, so neither does what was found in it.
-    const known = `${origin}/found/${pair}/${address}`;
-    let f = await (await caches.default.match(known))?.json();
-    if (!f) {
-      if (!await may()) return null;
-      f = await both(pair);
-      ctx.waitUntil(caches.default.put(known, Response.json(f, { headers: { 'Cache-Control': 'max-age=2592000' } })));
+  // A file never changes, so neither does what was found in it. That is worth keeping for the large ones.
+  const kept = async pair => {
+    const name = `${url.origin}/found/${pair}${url.pathname.replace(/\/\d+$/, '')}`, known = await (await caches.default.match(name))?.json();
+    if (known) return known;
+    if (!await may()) return null;
+    const f = await both(pair);
+    ctx.waitUntil(caches.default.put(name, Response.json(f, { headers: { 'Cache-Control': 'max-age=2592000' } })));
+    return f;
+  };
+  if (ledger > since) {
+    if (!await may()) return null;
+    let found = (await Promise.all(pairs.splice(0, 6).map(both))).find(enough) ?? (await Promise.all(pairs.splice(0, 4).map(both))).find(enough); // some 1 MB, then 5
+    while (!found && pairs.length) {
+      const f = await kept(pairs.shift());
+      if (!f) return null;
+      if (enough(f)) found = f;
     }
-    if (enough(f)) found = f;
+    if (found?.changed > since) return { ledger, at, changed: found.changed, value: found.value };
   }
-  return { ledger, at, stroops: found?.stroops ?? null };
+  return { ledger, at, changed: null, value: null };
 }
 
-// Name of the entry with a contract's XLM: contract, key, durability. The XLM contract's address follows from the network's name.
-const BASE32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567', XLM_OF = Uint8Array.from(('00000001d7928b72c2703ccfeaf7eb9ff4ef4d504a55a8b979fc9b450ea2c842b4d1ce61' +
-  '0000001000000001000000020000000f0000000742616c616e6365000000001200000001').match(/../g), b => parseInt(b, 16));
-function entryKey(address) {
+// Names of entries: contract, key, durability. Stellar's own token contract keeps a balance under the word and the address, the one in token/
+// under the address alone. XLM's contract has an address that follows from the network's name.
+const BASE32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567', hex = s => Uint8Array.from(s.match(/../g) ?? [], b => parseInt(b, 16)), WORD = '0000001000000001000000020000000f0000000742616c616e636500';
+const XLM_OF = hex('00000001d7928b72c2703ccfeaf7eb9ff4ef4d504a55a8b979fc9b450ea2c842b4d1ce61' + WORD + '0000001200000001');
+const OUR_CODE = '0000001300000000' + TOKEN_CODE;          // how such an instance begins
+function contractId(address) {
   let bits = '';
   for (const c of address) bits += BASE32.indexOf(c).toString(2).padStart(5, '0');
-  const id = bits.slice(8, 264).match(/.{8}/g).map(b => parseInt(b, 2)); // after the version, before the checksum
-  return new Uint8Array([...XLM_OF, ...id, 0, 0, 0, 1]);
+  return bits.slice(8, 264).match(/.{4}/g).map(b => parseInt(b, 2).toString(16)).join(''); // after the version, before the checksum
 }
+const entryKey = (token, key) => hex(`00000001${contractId(token)}${key}00000001`);
+const balanceKeys = (token, address) => [WORD, ''].map(word => entryKey(token, `${word}0000001200000001${contractId(address)}`));
+const instanceKey = token => entryKey(token, '00000014');
 
-// Reads one file to its end. Its name is the hash of what is in it. oldest: the ledger of the oldest change in it.
-async function search(hash, key) {
-  let oldest = 0xffffffff, stroops = null, had = 0, b = new Uint8Array(2 ** 18), v = new DataView(b.buffer);
-  if (/^0*$/.test(hash)) return { stroops, oldest };
+// Reads one file to its end. Its name is the hash of what is in it. oldest: the ledger of the oldest change in it. value: how the entry's value
+// begins, in hex. changed: since which ledger it has that.
+async function search(hash, keys) {
+  let oldest = 0xffffffff, found = {}, had = 0, b = new Uint8Array(2 ** 18), v = new DataView(b.buffer);
+  if (/^0*$/.test(hash)) return { oldest };
   const file = await fetch(`${ARCHIVE}bucket/${hash.slice(0, 2)}/${hash.slice(2, 4)}/${hash.slice(4, 6)}/bucket-${hash}.xdr.gz`);
   if (!file.ok) throw new Error(`The archive answered ${file.status}`);
-  const is = at => { for (let i = key.length; i--;) if (b[at + i] !== key[i]) return false; return true; };
+  const is = (key, at, end) => { if (at + key.length > end) return false; for (let i = key.length; i--;) if (b[at + i] !== key[i]) return false; return true; };
   const rows = () => {
     let at = 0;
     while (at + 4 <= had) { // length | 0 or 2: has this value, 1: is in the other list now, -1: about the file | ledger | kind of entry | ...
-      const n = v.getUint32(at) & 0x7fffffff, r = at + 4;
-      if (r + n > had) break;
+      const n = v.getUint32(at) & 0x7fffffff, r = at + 4, end = r + n;
+      if (end > had) break;
       const type = v.getInt32(r);
       if (type === 0 || type === 2) {
-        oldest = Math.min(oldest, v.getUint32(r + 4));
-        if (v.getUint32(r + 8) === 6 && is(r + 16)) stroops = amount(v, r + 16 + key.length);
+        const changed = v.getUint32(r + 4);
+        oldest = Math.min(oldest, changed);
+        const key = v.getUint32(r + 8) === 6 && keys.find(key => is(key, r + 16, end));
+        if (key) found = { changed, value: [...b.subarray(r + 16 + key.length, Math.min(end, r + 16 + key.length + 48))].map(byte).join('') };
       }
-      at = r + n;
+      at = end;
     }
     b.copyWithin(0, at, had); had -= at;
   };
@@ -135,10 +153,13 @@ async function search(hash, key) {
   }
   rows();
   await hashed.close();
-  if ([...new Uint8Array(await digest.digest)].map(x => x.toString(16).padStart(2, '0')).join('') !== hash || had) throw new Error('A file from the archive is damaged');
-  return { stroops, oldest };
+  if ([...new Uint8Array(await digest.digest)].map(byte).join('') !== hash || had) throw new Error('A file from the archive is damaged');
+  return { ...found, oldest };
 }
-function amount(v, at) { // a map of three things, the first of which is "amount": 128 bits
-  if (v.getUint32(at) !== 17 || v.getUint32(at + 12) !== 15 || v.getUint32(at + 28) !== 10) throw new Error('A balance has a form this page does not know');
-  return String(v.getBigInt64(at + 32) << 64n | v.getBigUint64(at + 40));
+const byte = x => x.toString(16).padStart(2, '0');
+const MAP = '000000110000000100000003' + '0000000f00000006616d6f756e740000'; // of three things, the first of which is "amount"
+function amount(value) { // 128 bits, by themselves or in that map
+  const n = value.startsWith(MAP) ? value.slice(MAP.length) : value;
+  if (!/^0000000a[0-9a-f]{32}/.test(n)) throw new Error('A balance has a form this page does not know');
+  return String(BigInt.asIntN(128, BigInt(`0x${n.slice(8, 40)}`)));
 }

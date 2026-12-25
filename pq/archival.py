@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Does `pq renew` bring an archived wallet back, with everything in it, and keep it alive? And `pq maker` what makes new ones?
+"""Does `pq renew` bring an archived wallet back, with everything in it, and keep it alive? `pq maker` what makes new ones? And a payment what it needs, also of a token?
 
 Testnet takes a week or more to archive a wallet. This starts a network of one validator, the real Stellar Core, with ledgers of one second and rent
 for LIFE of them, builds pq for that network, lets everything expire and brings it back. It needs a container program (Apple's `container`, or
-RUN=docker on Linux) and takes four to five minutes, nearly all of it waiting for rent to run out. Never run two at once.
+RUN=docker on Linux) and takes about seven minutes, nearly all of it waiting for rent to run out. Never run two at once.
 """
 import base64, hashlib, json, os, re, shutil, subprocess, sys, time, urllib.parse, urllib.request
 
@@ -80,7 +80,10 @@ get="cp /p/history/{0} {1}"
 '''
 
 
-XLM_CONTRACT = """    if (str_eq(cmd, "create-xlm")) {                             // on a new network, nobody has created XLM's contract yet
+TOKEN = subprocess.run(["wat2wasm", "token/token.wat", "--output=-"], capture_output=True, check=True).stdout
+XLM_CONTRACT = "    static const u8 TWEET[] = {" + ", ".join(map(str, TOKEN)) + "};" + """
+    if (str_eq(cmd, "token-code")) { deliver("the token's code", payer, null, tx_code, &(code){TWEET, sizeof TWEET}); return 0; }
+    if (str_eq(cmd, "create-xlm")) {                             // on a new network, nobody has created XLM's contract yet
         static footprint f; u8 xlm[32]; tx_params p = {.inclusion_fee = 10000}; receipt r; copy(p.source, k.pub, 32); xlm_contract(xlm, net);
         if (!client_open(&LINE, ON) || prepare(&LINE, &p)) die("no network");
         footprint_begin(&f); w_instance_key(footprint_add(&f, true), xlm);
@@ -126,15 +129,17 @@ def start():
     key_of = lambda k: "{" + ", ".join(map(str, k)) + "}"
     change("src/consensus.c", (r"static const network TESTNET = \{.*?\}\};", f'static const network TESTNET = {{"local", "{PASS}", "127.0.0.1", "/", 11625, 9, 1, 1, {{{{"{ip()}", {key_of(pub)}}}}}}};'))
     change("src/client.c", (r"close_time \+ 7", "close_time + 1"))   # what counts as the newest ledger is at most 7 seconds old, which is 7 of these
+    change("src/run.c", (r"\.by = by\}", ".by = by, .restore = RESTORE}"))
     change("pq/pq.c", (r"static const holder MADE_THE_MAKER = \{.*?\}\};", f"static const holder MADE_THE_MAKER = {{false, {key_of(root)}}};"),
            # reading an entry costs 59,052 instructions on a new network, and 331 where validators voted for it
            *[(rf"{n} = \d+", f"{n} = {w}") for n, w in (("ASK_WORK", 6000000), ("FUND_WORK", 2000000), ("MAKE_WORK", 2000000))],
-           (r'    \{"maker", ', '    {"create-xlm", "KEYFILE", 1, 0, false, ""},\n    {"maker", '),
-           (r"    const holder me = account_of\(k.pub\);\n    if", XLM_CONTRACT + "    const holder me = account_of(k.pub);\n    if"))
+           (r'    \{"maker", ', '    {"create-xlm", "KEYFILE", 1, 0, false, ""},\n    {"token-code", "KEYFILE", 1, 0, false, ""},\n    {"maker", '),
+           (r"    const holder me = account_of\(k.pub\);\n    const bool", XLM_CONTRACT + "    const holder me = account_of(k.pub);\n    const bool"))
     global MAKER
     code = hashed("MAKER"); MAKER = [code_key(code), instance_key(strkey(2, hashlib.sha256(word(8) + hashlib.sha256(PASS.encode()).digest() + word(0) * 3 + root + code).digest()))]
-    r = run("clang", *FLAGS, "-DPROOF_MS=0", "-o", DIR + "/bin", DIR + "/pq/pq.c")   # nobody publishes these ledgers. The entries themselves tell
-    assert r.returncode == 0, r.stderr
+    for restore in 0, 1:                                        # nobody publishes these ledgers. The entries themselves tell. So the client cannot find out why something failed, and
+        r = run("clang", *FLAGS, "-DPROOF_MS=0", f"-DRESTORE={restore}", "-o", DIR + ["/bin", "/again"][restore], DIR + "/pq/pq.c")   # again sends at once what it would send after that
+        assert r.returncode == 0, r.stderr
 
 
 def word(n): return n.to_bytes(4, "big")
@@ -143,6 +148,7 @@ def contract(c): return word(6) + word(1) + raw(c)
 def code_key(h): return word(7) + h
 def instance_key(c): return contract(c) + word(20) + word(1)
 def balance_key(xlm, c): return contract(xlm) + word(16) + word(1) + word(2) + word(15) + word(7) + b"Balance\0" + word(18) + word(1) + raw(c) + word(1)
+def holding_key(token, c): return contract(token) + word(18) + word(1) + raw(c) + word(1)
 def ask(what, keys):
     body = "&".join("key=" + urllib.parse.quote(base64.b64encode(k).decode(), safe="") for k in keys).encode()
     return json.load(urllib.request.urlopen(f"http://{ip()}:11627/{what}", body, timeout=5))
@@ -150,6 +156,7 @@ def entries(keys): return ask("getledgerentry", keys)["entries"]
 def states(keys): return [e["state"] for e in entries(keys)]
 def until(keys): return [e.get("liveUntilLedgerSeq", 0) for e in entries(keys)]
 def now(): return get("b", "info")["info"]["ledger"]["num"]
+def holds(key): e = entries([key])[0]; return int.from_bytes(base64.b64decode(e["entry"])[-20:-4], "big") if "entry" in e else 0   # the token's balances are a number and nothing else
 def has(key):
     e = entries([key])[0]
     return int.from_bytes(re.search(rb"amount\0\0\0\0\0\x0a(.{16})", base64.b64decode(e["entry"]), re.S)[1], "big") if "entry" in e else 0
@@ -158,9 +165,10 @@ failed = []
 def check(what, ok, more=""):
     print("ok   " if ok else "WRONG", what, "" if ok else more, flush=True)
     if not ok: failed.append(what)
-def pq(*a):
+def pq(*a, with_="/bin"):
     """Sends something. Returns the ledger of its last transaction, once the other node has it."""
-    r = run(DIR + "/bin", a[0], DIR + "/root", *map(str, a[1:]))
+    global said
+    r = run(DIR + with_, a[0], DIR + "/root", *map(str, a[1:])); said = r.stdout
     ledgers = re.findall(r"in ledger (\d+)", r.stdout)
     if not ledgers: sys.exit(f"{a}: {r.stdout}{r.stderr}")
     wait(lambda: now() >= int(ledgers[-1]), 10)
@@ -172,39 +180,56 @@ def main():
     r = run(DIR + "/bin", "create-xlm", DIR + "/root")
     assert not r.returncode, r.stdout + r.stderr
     pq("maker")
-    pq("wallet"); pq("fund", 10**8)
+    pq("wallet"); pq("fund", 10**8); pq("token-code"); pq("token"); pq("mint", 100)
+    token = re.search(r"token   (C\w+)", said)[1]
     text = run(DIR + "/bin", "address", DIR + "/root").stdout
     wallet = re.search(r"wallet  (C\w+)", text)[1]
     xlm = strkey(2, hashlib.sha256(word(8) + hashlib.sha256(PASS.encode()).digest() + word(1) + word(0)).digest())
     code = hashed("PQ")
     stranger = strkey(2, bytes([7]) * 32)
     all_, purse, theirs = [code_key(code), instance_key(wallet), balance_key(xlm, wallet)], balance_key(xlm, wallet), balance_key(xlm, stranger)
+    coins = holding_key(token, wallet); its = [code_key(hashlib.sha256(TOKEN).digest()), instance_key(token), coins, contract(token) + word(0) + word(0) + word(1)]   # its code, itself, the wallet's balance and who may mint
+    check("and a token of the wallet's own, with 100 in it", states(its) == ["live"] * 4 and holds(coins) == 100, (states(its), holds(coins)))
     before = entries(all_)
     check("the code, a wallet and its XLM exist", states(all_) == ["live"] * 3 and has(purse) == 10**8, states(all_))
     mine = all_[:2]                                             # XLM's contract keeps a balance for 30 days whenever it moves, so that one is still there
-    wait(lambda: states(mine) == ["archived"] * 2 and not ask("getledgerentryraw", mine).get("entries"), LIFE + 90)
+    wait(lambda: states(mine + its) == ["archived"] * 6 and not ask("getledgerentryraw", mine + its).get("entries"), LIFE + 90)
     print(f"ledger {now()}: the rent has run out, and the wallet and its code have been moved to the archive", flush=True)
     pq("pay", stranger, 5)
     check("an archived wallet cannot pay", has(theirs) == 0 and states(mine) == ["archived"] * 2, states(all_))
-    last = pq("renew", 1)
-    after = entries(all_)
-    check("renew brings it back exactly as it was", [base64.b64decode(e["entry"])[4:] for e in after] == [base64.b64decode(e["entry"])[4:] for e in before], after)  # without the ledger of its last change
-    check("and keeps it for a day", until(mine) == [last + 17279] * 2, (last, until(all_)))
-    run(DIR + "/bin", "keygen", DIR + "/second")
+    same = lambda: [base64.b64decode(e["entry"])[4:] for e in entries(mine)] == [base64.b64decode(e["entry"])[4:] for e in before[:2]]  # without the ledger of its last change
+    pq("pay", stranger, 6, with_="/again")
+    check("sent again, it brings the wallet and its code back exactly as they were, and pays somebody who had nothing", same() and has(theirs) == 6 and has(purse) == 10**8 - 6, (states(all_), has(theirs), has(purse)))
+    pq("pay", stranger, 8, with_="/again")
+    check("and does no harm where nothing is archived", same() and has(theirs) == 14, has(theirs))
+    pq("send", token, stranger, 3)
+    check("an archived token cannot be sent", states(its) == ["archived"] * 4, states(its))
+    pq("send", token, stranger, 4, with_="/again")
+    check("sent again, it brings back what it needs of the token, and pays", states(its) == ["live"] * 3 + ["archived"] and holds(coins) == 96 and holds(holding_key(token, stranger)) == 4, (states(its), holds(coins)))
+    pq("mint", 5, with_="/again")
+    check("and minting brings back who may mint", states(its) == ["live"] * 4 and holds(coins) == 101, (states(its), holds(coins)))
+    run(DIR + "/bin", "keygen", DIR + "/second"); run(DIR + "/bin", "keygen", DIR + "/third")
+    wallet_at = lambda k: re.search(r"wallet  (C\w+)", run(DIR + "/bin", "address", DIR + k).stdout)[1]
     check("the maker is still in the archive", states(MAKER) == ["archived"] * 2, states(MAKER))
+    pq("wallet", DIR + "/second", with_="/again")
+    check("sent again, making a wallet brings it back too", states(MAKER) == ["live"] * 2 and states([instance_key(wallet_at("/second"))]) == ["live"], states(MAKER))
+    wait(lambda: states(mine + MAKER + its[:1]) == ["archived"] * 5, LIFE + 90)
+    print(f"ledger {now()}: all of it has run out once more", flush=True)
+    last = pq("renew", 1)
+    check("renew brings the wallet back exactly as it was", same(), entries(mine))
+    check("and keeps it for a day", until(mine) == [last + 17279] * 2, (last, until(all_)))
     last = pq("maker", 1)
-    check("`maker 1` brings it back for a day", states(MAKER) == ["live"] * 2 and until(MAKER) == [last + 17279] * 2, (last, until(MAKER)))
-    pq("wallet", DIR + "/second")
-    second = re.search(r"wallet  (C\w+)", run(DIR + "/bin", "address", DIR + "/second").stdout)[1]
-    check("and it makes another wallet", states([instance_key(second)]) == ["live"])
-    pq("pay", stranger, 6)
-    check("and it pays again", has(theirs) == 6 and has(purse) == 10**8 - 6, (has(theirs), has(purse)))
+    check("`maker 1` brings the maker and the token's code back for a day", until(MAKER + its[:1]) == [last + 17279] * 3, (last, until(MAKER + its[:1])))
+    pq("wallet", DIR + "/third")
+    check("and it makes another wallet", states([instance_key(wallet_at("/third"))]) == ["live"])
+    pq("pay", stranger, 1)
+    check("and the first one pays again", has(theirs) == 15 and has(purse) == 10**8 - 15, (has(theirs), has(purse)))
     pq("renew", 180); far = until(all_); pq("renew", 1)
     check("a shorter time later takes nothing away", until(all_) == far and min(far) > now() + 179 * 17280, (far, until(all_)))
     mark = now()
     wait(lambda: now() > mark + LIFE + 5, LIFE + 60)
     pq("pay", stranger, 7)
-    check("it still pays long after its first rent ran out", has(theirs) == 13, has(theirs))
+    check("it still pays long after its first rent ran out", has(theirs) == 22, has(theirs))
 
 
 try: main()

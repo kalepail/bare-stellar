@@ -17,10 +17,11 @@ typedef struct {
 //
 // by: the permission in it that does not depend on who sends it, if there is one. See permission_number.
 typedef struct { u8 wallet[32], request[32]; bool one; } permission; // one: all that are asked for in this way have the same number, so only one of them counts in each window
-typedef struct { u8 source[32]; i64 seq; u32 max_ledger, inclusion_fee; const permission *by; u32 doubled; } tx_params; // doubled: how often what it declares was, see deliver()
+typedef struct { u8 source[32]; i64 seq; u32 max_ledger, inclusion_fee; const permission *by; u32 doubled; bool restore; } tx_params; // doubled: how often what it declares was. restore: with whatever it needs that is archived. See deliver()
 enum { WINDOW = 8 };         // ledgers that a transaction is made for, see pick() in client.c. Validators remember 12
 
 typedef struct { u32 instructions, write_bytes, disk_read_bytes; i64 fee; } tx_resources; // fee: whatever is not used up comes back
+enum { RESTORE_BYTES = 4096, RESTORE_FEE = 10000000 }; // what bringing entries back may take, on top of that
 
 static const u8 *tx_envelope(const transaction *t) { return t->buf + 32; }
 static usize tx_size(const transaction *t) { return t->w.len - 32; }
@@ -32,7 +33,7 @@ enum { OP_PAYMENT = 1, OP_INVOKE_HOST_FUNCTION = 24, OP_EXTEND = 25, OP_RESTORE 
 static writer *tx_begin(transaction *t, const u8 network[32], const tx_params *p, i64 resource_fee, u32 op) {
     writer *w = &t->w;
     *w = (writer){.p = t->buf, .cap = sizeof t->buf};
-    i64 fee = resource_fee + p->inclusion_fee;
+    i64 fee = resource_fee + p->inclusion_fee + p->restore * RESTORE_FEE;
     if (resource_fee < 0 || fee > 0xffffffffll) w->bad = true;
     w_raw(w, network, 32);
     w_u32(w, 2);                  // ENVELOPE_TYPE_TX, in the envelope and in the signed bytes alike
@@ -77,7 +78,7 @@ static bool tx_pay(transaction *t, const u8 network[32], const tx_params *p, con
 
 // ---- contracts ---------------------------------------------------------------------------------
 
-enum { KEY_ACCOUNT = 0, KEY_CONTRACT_DATA = 6, KEY_CONTRACT_CODE = 7, KEY_CONFIG_SETTING = 8, KEY_TTL = 9 };
+enum { KEY_ACCOUNT = 0, KEY_TRUSTLINE = 1, KEY_CONTRACT_DATA = 6, KEY_CONTRACT_CODE = 7, KEY_CONFIG_SETTING = 8, KEY_TTL = 9 };
 enum { SCV_BOOL = 0, SCV_VOID = 1, SCV_ERROR = 2, SCV_U32 = 3, SCV_I32 = 4, SCV_U64 = 5, SCV_I64 = 6, SCV_I128 = 10, SCV_BYTES = 13, SCV_SYMBOL = 15, SCV_VEC = 16, SCV_MAP = 17, SCV_ADDRESS = 18, SCV_INSTANCE_KEY = 20, SCV_NONCE_KEY = 21 };
 enum { TEMPORARY = 0, PERSISTENT = 1 };
 
@@ -96,13 +97,34 @@ typedef struct { u8 buf[2][2560]; writer keys[2]; u32 count[2]; } footprint; // 
 static void footprint_begin(footprint *f) { zero(f, sizeof *f); for (int i = 0; i < 2; i++) f->keys[i] = (writer){.p = f->buf[i], .cap = sizeof f->buf[i]}; }
 static writer *footprint_add(footprint *f, bool write) { f->count[write]++; return &f->keys[write]; } // the caller writes one key
 
+static const footprint *in_one_list(const footprint *f, bool write) {
+    static footprint all;
+    footprint_begin(&all);
+    for (int i = 0; i < 2; i++) { w_raw(&all.keys[write], f->keys[i].p, f->keys[i].len); all.keys[write].bad |= f->keys[i].bad; all.count[write] += f->count[i]; }
+    return &all;
+}
+// p->restore: says of every entry that can be archived that it may be, which brings back those that are and does nothing to the others. Restoring
+// writes, so then all are in that list.
 static void w_soroban_data(writer *w, const tx_params *p, const footprint *f, const tx_resources *r) {
-    w_u32(w, 1); w_u32(w, 0);     // Soroban data, no archived entries
+    u32 archived[16], n = 0;
+    const u32 more = p->restore ? RESTORE_BYTES : 0;
+    if (p->restore) {
+        f = in_one_list(f, true);
+        reader keys = r_over(f->keys[1].p, f->keys[1].len);
+        for (u32 i = 0; i < f->count[1] && !w->bad; i++) {
+            const u8 *key = keys.p;
+            walk(&keys, "L");
+            if (keys.bad || n == countof(archived)) w->bad = true;
+            else if (load32be(key) == KEY_CONTRACT_CODE || (load32be(key) == KEY_CONTRACT_DATA && load32be(keys.p - 4) == PERSISTENT)) archived[n++] = i;
+        }
+    }
+    w_u32(w, 1); w_u32(w, p->restore); // Soroban data, and whether there is a list of archived entries: by their places among those it writes
+    if (p->restore) { w_u32(w, n); for (u32 i = 0; i < n; i++) w_u32(w, archived[i]); }
     for (int i = 0; i < 2; i++) { w_u32(w, f->count[i]); w_raw(w, f->keys[i].p, f->keys[i].len); w->bad |= f->keys[i].bad; }
     w_u32(w, r->instructions << p->doubled);
-    w_u32(w, r->disk_read_bytes << p->doubled); // only accounts and the like: live contract state is in memory and is not counted
-    w_u32(w, f->count[1] ? r->write_bytes << p->doubled : 0);
-    w_u64(w, (u64)r->fee);
+    w_u32(w, (r->disk_read_bytes + more) << p->doubled); // only accounts and the like, and what was archived: live contract state is in memory and is not counted
+    w_u32(w, f->count[1] ? (r->write_bytes + more) << p->doubled : 0);
+    w_u64(w, (u64)r->fee + p->restore * RESTORE_FEE);
 }
 static usize pad4(usize n) { return (n + 3) & ~(usize)3; }
 
@@ -136,12 +158,14 @@ static void contract_id(u8 out[32], const u8 network[32], const holder *creator,
     w_raw(&w, creator->key, 32); w_raw(&w, salt, 32);
     sha256(out, b, w.len);
 }
-static void xlm_contract(u8 id[32], const u8 network[32]) { // its address comes from the asset, so nobody has to be asked for it
-    u8 b[44];
+// The contract through which other contracts can hold an asset of Stellar's. Its address comes from the asset, so nobody has to be asked for it.
+static void asset_contract(u8 id[32], const u8 network[32], const u8 *asset, usize n) {
+    u8 b[92];
     writer w = {.p = b, .cap = sizeof b};
-    w_u32(&w, 8); w_raw(&w, network, 32); w_u32(&w, 1); w_u32(&w, 0);
-    sha256(id, b, sizeof b);
+    w_u32(&w, 8); w_raw(&w, network, 32); w_u32(&w, 1); w_raw(&w, asset, n);
+    sha256(id, b, w.len);
 }
+static void xlm_contract(u8 id[32], const u8 network[32]) { asset_contract(id, network, (const u8[4]){0}, 4); }
 // args: the constructor's, already encoded as SCVals.
 static bool tx_create_contract(transaction *t, const u8 network[32], const tx_params *p, const keypair *k, const u8 wasm_hash[32],
                                const u8 salt[32], u32 argc, const writer *args, const footprint *f, tx_resources r) {
@@ -188,13 +212,9 @@ static bool tx_invoke(transaction *t, const u8 network[32], const tx_params *p, 
 // ledgers 0 restores. Any other number keeps the entries alive for that many ledgers from now. Entries that do not need it are
 // skipped, and so are those that do not exist, so there is nothing to find out first.
 static bool tx_renew(transaction *t, const u8 network[32], const tx_params *p, const keypair *k, const footprint *f, u32 ledgers, tx_resources r) {
-    static footprint all;         // restoring writes, extending does not, whatever f says
-    bool write = !ledgers;
-    footprint_begin(&all);
-    for (int i = 0; i < 2; i++) { w_raw(&all.keys[write], f->keys[i].p, f->keys[i].len); all.keys[write].bad |= f->keys[i].bad; all.count[write] += f->count[i]; }
     writer *w = tx_begin(t, network, p, r.fee, ledgers ? OP_EXTEND : OP_RESTORE);
     w_u32(w, 0);
     if (ledgers) w_u32(w, ledgers);
-    w_soroban_data(w, p, &all, &r);
+    w_soroban_data(w, p, in_one_list(f, !ledgers), &r); // restoring writes, extending does not, whatever f says
     return tx_sign(t, k);
 }

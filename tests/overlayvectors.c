@@ -5,6 +5,7 @@
 #include "../src/curve25519.c"
 #include "../src/xdr.c"
 #include "../src/strkey.c"
+#include "../src/walk.c"
 #include "../src/tx.c"
 #include "../src/net.c"
 #include "../src/overlay.c"

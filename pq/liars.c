@@ -36,15 +36,18 @@ typedef struct {
     bool then_empty, then_different;     // the ledger after AT: agreed empty; or validators disagree from AT on
     bool interrupted;                    // the client sends, stops looking for a while, then picks it up again
     bool rival;                          // another computer with the same key sends something else at the same moment, and wins
-    enum { NO_WALLET, NOBODY, AT_ONCE, LATER, UNKNOWN } thief; bool whole; enum { NO_STORE, WORKED, FAILED, LATE, LIAR, LITTLE, TOO_LITTLE } store; // the payment is from a wallet, and somebody else sends what it signed. LITTLE: the first one declared too little. TOO_LITTLE: all did
+    enum { NO_WALLET, NOBODY, AT_ONCE, LATER, UNKNOWN } thief; bool whole; enum { NO_STORE, WORKED, FAILED, LATE, LIAR, LITTLE, TOO_LITTLE, GONE, ALL_GONE, BOTH } store; // the payment is from a wallet, and somebody else sends what it signed. LITTLE: the first one declared too little. TOO_LITTLE: all did. GONE: the first one needed something archived. ALL_GONE: all did. BOTH: too little, then archived
     u64 dropped;                         // the validators agree to leave out what this ledger's set holds
 } scenario;
 static scenario S;
 static int listen_on(u16 *port);
 // What came of the client's transaction, which the validators have put where this process can see it, and a store that tells it.
 static sent *shared;                                                           // the same as got, for the store
-enum { FAILS = -2, LACKS = -3 };                                               // as core says it
-static i32 came(int k) { return S.store == FAILED || S.store == LIAR ? FAILS : S.store == TOO_LITTLE || (S.store == LITTLE && !k) ? LACKS : 0; }
+enum { FAILS = -2, LACKS = -3, ARCHIVED = -4 };                                // as core says it
+static i32 came(int k) {
+    return S.store == FAILED || S.store == LIAR ? FAILS : S.store == TOO_LITTLE || ((S.store == LITTLE || S.store == BOTH) && !k) ? LACKS
+        : S.store == ALL_GONE || (S.store == GONE && !k) || (S.store == BOTH && k == 1) ? ARCHIVED : 0;
+}
 static void result_in(writer *w, int k, i32 how) {
     sha256_ctx s; u8 h[32];
     sha256_init(&s); sha256_update(&s, netid, 32); sha256_update(&s, got[k].b, got[k].n - 76); sha256_final(&s, h);
@@ -214,11 +217,12 @@ static const char *build(tx_params *p) {
     keypair k;
     *p = (tx_params){.inclusion_fee = 100};
     load_key(&k, FILE); copy(p->source, k.pub, 32);
-    static wallet m; static request x; static permission by;
+    static wallet m; static request x; static token xlm; static permission by;
+    token_xlm(&xlm, netid);
     holder to = {false, {0}};
     copy(to.key, theirs, 32);
     if (S.thief) {
-        wallet_of(&m, netid, FILE, null); payment_of(&x, netid, &m, &m.at, &to, 5);
+        wallet_of(&m, netid, FILE, null); payment_of(&x, &xlm, &m, &m.at, &to, 5);
         by = x.by;
         p->by = &by;
     }
@@ -353,13 +357,14 @@ static __attribute__((noinline)) void clean_stack(void) { u8 b[1 << 20]; wipe(b,
 // The whole command, as somebody would type it: it says success only if it was, says so if it cannot know, and a second time it sends nothing.
 static bool says(const char *text, const char *what) { for (; *text; text++) if (str_starts(text, what)) return true; return false; }
 static void whole(void) {
-    static wallet m; static request x; static char text[8192];
+    static wallet m; static request x; static token xlm; static char text[8192];
+    token_xlm(&xlm, netid);
     keypair k; u8 first[32];
     load_key(&k, FILE); wallet_of(&m, netid, FILE, null);
     const holder me = account_of(k.pub); holder to = {false, {0}}; copy(to.key, theirs, 32);
     wipe(&k, sizeof k);
-    const bool fund = S.thief == NO_WALLET, again = S.store == LITTLE && S.thief != LATER;
-    if (!payment_of(&x, netid, &m, fund ? &me : &m.at, fund ? &m.at : &to, 5)) { check(false, "could not ask"); return; }
+    const bool fund = S.thief == NO_WALLET, again = (S.store == LITTLE || S.store == GONE || S.store == BOTH) && S.thief != LATER;
+    if (!payment_of(&x, &xlm, &m, fund ? &me : &m.at, fund ? &m.at : &to, 5)) { check(false, "could not ask"); return; }
     ON = &NET;
     const bool worked = S.store == WORKED || S.store == LATE || again, good = worked || (S.set == INCLUDE && S.thief <= NOBODY && !S.then_different && S.store == NO_STORE) || (S.store == LIAR);
     int status, child, server = 0, l, out[2];
@@ -382,12 +387,17 @@ static void whole(void) {
     if (server) { kill(server, 9); waitpid(server, null, 0); }
     check(status != FOUND_IT, "no key is in memory while it waits");
     check(status == (good ? 0 : S.then_different || S.thief > NOBODY ? UNSURE : 1), good ? "sends it once, and not again" : "does not call it done");
-    check(says(text, "succeeded") == worked && says(text, "failed") == (S.store == FAILED || S.store == TOO_LITTLE), "says what came of it if that is proven, and only then");
+    check(says(text, "succeeded") == worked && says(text, "failed") == (S.store == FAILED || S.store == TOO_LITTLE || S.store == ALL_GONE), "says what came of it if that is proven, and only then");
     if (S.set != INCLUDE || S.then_different) return;
-    int sends = 0; bool twice = true;
-    for (int i = 0; i < 4 && shared[i].n; i++, sends++) twice &= load32be(shared[i].b + shared[i].n - 96) == load32be(shared[0].b + shared[0].n - 96) << i;
-    check(sends == (S.store == TOO_LITTLE ? 4 : again || S.dropped ? 2 : 1), "sends another one only if the first was left out or had declared too little, and cannot count");
-    check(S.dropped || twice, "each time with twice as much");
+    int sends = 0, little = 0, gone = 0; bool as_told = true;
+    for (int i = 0; i < 4 && shared[i].n; i++, sends++) {
+        const u8 *work = shared[i].b + shared[i].n - 96; reader e = r_over(shared[i].b, shared[i].n);
+        walk(&e, "iMilUN*q");                                                   // to what it declares: 1, whether there is a list of archived entries, ...
+        as_told &= load32be(work) == load32be(shared[0].b + shared[0].n - 96) << little && load32be(e.p) == 1 && load32be(e.p + 4) == !!gone;
+        little += came(i) == LACKS; gone += came(i) == ARCHIVED;
+    }
+    check(sends == (S.store == TOO_LITTLE ? 4 : S.store == BOTH ? 3 : again || S.store == ALL_GONE || S.dropped ? 2 : 1), "sends another one only if the first was left out, had declared too little or needed something archived, and cannot count");
+    check(S.dropped || as_told, "with twice as much, or with what is archived, and only if it was that");
 }
 // Why a ledger's file could not be had. "Not published yet" is something to wait for, no answer is not.
 static void downloads(void) {
@@ -458,6 +468,9 @@ static const scenario ALL[] = {
     {"whole payment, dropped, then it worked", "hhh", INCLUDE, .thief = NOBODY, .whole = 1, .store = WORKED, .dropped = AT},
     {"whole payment, too little at first", "hhh", INCLUDE, .thief = NOBODY, .whole = 1, .store = LITTLE}, {"whole funding, too little at first", "hhh", INCLUDE, .thief = NO_WALLET, .whole = 1, .store = LITTLE},
     {"whole payment, always too little", "hhh", INCLUDE, .thief = NOBODY, .whole = 1, .store = TOO_LITTLE}, {"whole, too little, and a thief later", "hhh", INCLUDE, .thief = LATER, .whole = 1, .store = LITTLE},
+    {"whole payment, archived at first", "hhh", INCLUDE, .thief = NOBODY, .whole = 1, .store = GONE}, {"whole funding, archived at first", "hhh", INCLUDE, .thief = NO_WALLET, .whole = 1, .store = GONE},
+    {"whole payment, still archived", "hhh", INCLUDE, .thief = NOBODY, .whole = 1, .store = ALL_GONE}, {"whole payment, too little, then archived", "hhh", INCLUDE, .thief = NOBODY, .whole = 1, .store = BOTH},
+    {"whole funding, too little, then archived", "hhh", INCLUDE, .thief = NO_WALLET, .whole = 1, .store = BOTH},
     {"whole, it failed, and a thief later", "hhh", INCLUDE, 0, 0, 0, 0, LATER, 1, FAILED}, {"whole payment, the store lies", "hhh", INCLUDE, 0, 0, 0, 0, NOBODY, 1, LIAR},
 };
 ENTRY {

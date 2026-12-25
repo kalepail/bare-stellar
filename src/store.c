@@ -60,7 +60,7 @@ static result_status fetch_ledger(const network *net, u32 ledger, const u8 heade
 
 // One transaction's outcome. What a ledger did names accounts and assets that anyone can create, so our hash counts only where a
 // transaction's own hash belongs.
-typedef struct { i64 fee_charged; i32 code; bool too_little; u8 success_hash[32]; } tx_result; // if it was one contract call: success_hash if it worked, too_little if it needed more than it had declared
+typedef struct { i64 fee_charged; i32 code; bool too_little, archived; u8 success_hash[32]; } tx_result; // if it was one contract call: success_hash if it worked, too_little if it needed more than it had declared, archived if it needed something that is
 static result_status read_result(reader did, const char *shape, const u8 hash[32], tx_result *out) {
     reader r;
     zero(out, sizeof *out);
@@ -71,7 +71,7 @@ static result_status read_result(reader did, const char *shape, const u8 hash[32
     if ((!out->code || out->code == -1) && r_u32(&r) == 1 && !r_u32(&r) && r_u32(&r) == OP_INVOKE_HOST_FUNCTION) {
         const i32 call = (i32)r_u32(&r);
         if (!out->code && !call) copy(out->success_hash, r_hash(&r), 32);
-        out->too_little = out->code && call == -3;
+        out->too_little = out->code && call == -3; out->archived = out->code && call == -4;
     }
     return r.bad ? RESULT_BAD : RESULT_OK;
 }

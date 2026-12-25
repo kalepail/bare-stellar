@@ -111,17 +111,17 @@ static bool wait_final(client *c, u64 slot, u64 deadline) {
 
 // ---- picking the sequence number -------------------------------------------------------------------------------------
 
-// What a transaction of ours asks for: everything except its number, its window, its signature, and what a contract call may use.
+// What a transaction asks for: its operations, and for one that extends or restores entries, which. Not its number, its window and its signature, nor what a
+// contract call declares about itself, which follows from the call and can be more the next time.
 static void request_hash(u8 out[32], reader e) {
     sha256_ctx s;
     sha256_init(&s);
-    if (r_left(&e) >= 116 + 20 + 76) {
-        const u32 op = load32be(e.p + 112);                // of its first operation, after the conditions as tx_begin writes them
-        const usize end = op >= OP_INVOKE_HOST_FUNCTION && op <= OP_RESTORE ? 20 + 76 : 76;
-        sha256_update(&s, e.p, 44);                       // type, account, fee; then 8 bytes of sequence number
-        sha256_update(&s, e.p + 52, 12);                  // which conditions; then 8 bytes of ledger bounds
-        sha256_update(&s, e.p + 72, r_left(&e) - 72 - end); // the rest; then instructions, bytes and their fee; then the signature
-    }
+    walk(&e, "iMilUN");
+    const reader ops = e;
+    walk(&e, "*q");
+    const u32 op = r_left(&ops) < 12 ? 0 : load32be(ops.p + 8);  // the first one, if it is as tx_begin writes it
+    if (op == OP_EXTEND || op == OP_RESTORE) walk(&e, "ir*L*L");
+    if (!e.bad) sha256_update(&s, ops.p, (usize)(e.p - ops.p));
     sha256_final(&s, out);
 }
 static presence find_own(reader set, const u8 account[32], reader *e) {

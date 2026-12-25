@@ -8,33 +8,30 @@ Stellar clears testnet 2 to 4 times a year, at 17:00 UTC, and [says so](https://
 
 ## What to do
 
-1. **Find the store's new folder.** It is the last one here, and named after the day:
+```
+python3 pq/reset.py KEYFILE deploy
+```
 
-   ```
-   curl -s "https://aws-public-blockchain.s3.us-east-2.amazonaws.com/?list-type=2&prefix=v1.1/stellar/ledgers/testnet/&delimiter=/" | grep -o "testnet/20[0-9-]*"
-   ```
-2. **Put it in two places:** `store_path` in `src/consensus.c`, and `LEDGERS` in `wallet/worker.js`. Then `./build.sh`.
-3. **Check that the validators are still the same three.** Their addresses and keys are in `src/consensus.c`. If `build/pq moved` cannot agree on a ledger, compare them with [Stellar's list](https://github.com/stellar/go-stellar-sdk/blob/main/ingest/ledgerbackend/configs/captive-core-testnet.cfg).
-4. **Give the maker's account money, create the maker, and test everything.** The account is `GBU3VYB3TDQXFQZGB5YGIBP4YCHDMZFWVDIY2NSNQO7UVF5DRZPK3VQI`, and KEYFILE holds its key:
+KEYFILE holds the key of the account that made the maker, `GBU3VYB3TDQXFQZGB5YGIBP4YCHDMZFWVDIY2NSNQO7UVF5DRZPK3VQI`. About five minutes later the wallet's page works again. Without `deploy` everything happens but the last step. If something goes wrong on the way, run it again. This is what it does:
 
-   ```
-   curl "https://friendbot.stellar.org/?addr=GBU3VYB3TDQXFQZGB5YGIBP4YCHDMZFWVDIY2NSNQO7UVF5DRZPK3VQI"
-   python3 pq/testnet.py KEYFILE        # creates the maker and pays its rent for 180 days, then uses the wallet
-   python3 token/testnet.py             # needs token/build.sh
-   ```
-5. **Set `FIRST` in `wallet/worker.js`** to the ledger in which the maker was created. `pq maker` prints it, and `pq/testnet.py` keeps what that printed in `build/pq-testnet/log`. A number from before the reset is higher than any new ledger, and the page would find nothing.
-6. **Build and deploy the page:** `wallet/build.sh`, then `(cd wallet && wrangler deploy)`. Open it, create a wallet, pay. Browsers that kept an old wallet start over by themselves.
+1. **Finds the store's new folder**, which is named after the day, and puts it into `src/consensus.c`. If it is the one that is there already, testnet was not cleared, and it goes on with step 6.
+2. **Compares the validators** with [Stellar's list](https://github.com/stellar/go-stellar-sdk/blob/main/ingest/ledgerbackend/configs/captive-core-testnet.cfg). If their addresses or keys are others now it stops, because everything else rests on them. Look at why, and change `src/consensus.c` by hand.
+3. **Creates the maker**, with money from friendbot.
+4. **Tests everything** on the new network: `pq/testnet.py` and `token/testnet.py`, which also puts the token's code there.
+5. **Tells the page** the new folder, and with `FIRST` in `wallet/worker.js` the ledger before which it has nothing to look for. A number from before the reset would be higher than any new ledger, and the page would find nothing.
+6. **Pays for what all wallets share**: the maker, the wallet's code and the token's, for 180 days, which is the most there is.
+7. **Puts the wallet's page online.**
 
-The token's page has nothing to change.
+Then open the page, create a wallet and pay. Browsers that kept an old wallet start over by themselves. The token's page has nothing to change. Commit the two changed files.
 
 ## Without a reset
 
-The maker and both codes have to be paid for as well, for at most 180 days at a time. They are until ledger 9,534,689, about 22 June 2027. Without them no new wallet can be created, and without the wallet's code none can pay, but nothing is lost: `build/pq maker KEYFILE 180` keeps them or brings them back, and any account can do that.
+What all wallets share is paid for until ledger 9,547,870, about 23 June 2027. Without it no new wallet or token can be created. Nothing is lost, and a payment brings back what it needs, but it costs more. The same command pays for another 180 days and changes nothing else. So does `build/pq maker KEYFILE 180`, from any account.
 
 ## If the key of the maker's account is lost
 
-Nobody loses money, because the account has no power over any wallet. But after a reset the maker cannot be created at its address again. Take a new account: `build/pq keygen NEWFILE`, put the 32 bytes of its public key in `MADE_THE_MAKER` in `pq/pq.c`, and go on with step 4 with that account. Every wallet then has another address, which after a reset costs nothing.
+Nobody loses money, because the account has no power over any wallet. But after a reset the maker cannot be created at its address again. Take a new account: `build/pq keygen NEWFILE`, put the 32 bytes of its public key in `MADE_THE_MAKER` in `pq/pq.c`, and run `pq/reset.py NEWFILE deploy`. Every wallet then has another address, which after a reset costs nothing.
 
 ## How sure this is
 
-Nobody has done it on testnet yet. `pq/archival.py` does the main part each time it runs: on a new network of its own, with nothing on it, it creates the maker, a wallet, and pays. It passed on 2026-12-24.
+It was rehearsed on testnet on 2026-12-25, in a copy with an older folder and a new account, which is what a cleared network looks like to it: REHEARSED. What could not be rehearsed is a store that has only just begun.
