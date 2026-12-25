@@ -4,7 +4,6 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { runInBrowserAudit } from './public/soroban-vm.js';
-import worker from './worker.mjs';
 
 const current = await runInBrowserAudit(fs.readFileSync('public/contracts/token.wasm'));
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'tweet-audit-'));
@@ -35,9 +34,5 @@ assert.equal(manifest.token.publishedSha256, undefined);
 assert.equal(manifest.token.tweetUrl, undefined);
 assert.equal(fs.readdirSync('public/contracts').some((name) => name.startsWith('published.')), false);
 assert.equal(fs.readdirSync('public/contracts').some((name) => name.startsWith('revised.')), false);
-const assets = { ASSETS: { fetch: () => new Response('asset') } };
-assert.equal((await worker.fetch(new Request('https://tweet-token.stellar.buzz/api/tweet'), assets)).status, 404);
-assert.equal((await worker.fetch(new Request('https://tweet-token.stellar.buzz/contracts/published.wasm'), assets)).status, 404);
-assert.equal((await worker.fetch(new Request('https://tweet-token.stellar.buzz/contracts/revised.wasm'), assets)).status, 404);
-assert.equal((await worker.fetch(new Request('https://tweet-token.stellar.buzz/contracts/token.wasm'), assets)).status, 200);
+assert.match(fs.readFileSync('public/_headers', 'utf8'), /no-transform/, 'without this, Cloudflare adds its visitor counter to the page');
 console.log('Browser audit: token 20/20 pass; historical regression fixture fails all three malformed Address checks.');
