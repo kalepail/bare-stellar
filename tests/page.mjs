@@ -40,7 +40,7 @@ function life(page, steps, tell) {
     return s;
   };
   const hash = () => createHash('sha256').update(`${++id}`).digest('hex');
-  const wrong = [];
+  const wrong = [], hashes = new Map(); // by item: the payment that was really sent
   const look = why => {
     const own = truth.filter(x => x.at > w.read.ledger && w.items.some(i => i.hash === x.hash && i.kind === 'sent' && i.state === 'confirmed')); // it knows of these already
     const shows = page.balance(w), is = own.reduce((sum, x) => sum + x.amount, had(w.read.ledger));
@@ -53,7 +53,7 @@ function life(page, steps, tell) {
     else if (what === 3) move(-n, hash());                        // from somewhere else
     else if (what < 7) {                                           // this browser pays
       const h = hash(), until = ledger + below(8), item = { id, kind: 'sent', to: THEM, amount: String(-n), at: id, state: 'sending', hash: h, until }, goes = below(4) > 0;
-      w.items.unshift(item);
+      w.items.unshift(item); hashes.set(id, h);
       if (goes) move(-n, h);
       if (below(3)) Object.assign(item, { ledger, state: goes ? 'confirmed' : 'failed' });
       else page.cut(item);
@@ -95,6 +95,8 @@ function life(page, steps, tell) {
   for (const x of w.items) {                                       // what is called failed did not happen, and what is called confirmed did
     const real = [...truth, ...coins].some(t => t.hash === x.hash);
     if (x.hash && x.kind === 'sent' && ((x.state === 'failed' && real) || (x.state === 'confirmed' && !x.told && !real))) wrong.push(`a payment is called ${x.state}, and it ${real ? 'happened' : 'did not'}`);
+    const mine = x.kind === 'sent' && hashes.get(x.id), alike = [...truth, ...coins].some(t => (x.told || t.amount === BigInt(x.amount)) && t.at <= x.until && t.at > x.until - 8); // that much moved at that time, so nobody could tell
+    if (mine && x.state === 'confirmed' && ![...truth, ...coins].some(t => t.hash === mine) && !alike) wrong.push('a payment that did not happen is taken for another one');
   }
   if (new Set(w.items.map(x => x.line).filter(Boolean)).size !== w.items.filter(x => x.line).length) wrong.push('a transfer is in the list twice');
   if (wrong.length && tell) console.log('      ' + wrong[0]);
@@ -114,6 +116,7 @@ for (const [what, old, now] of [
   ['a payment of another token is taken for one in XLM', '!x.line && !x.token && x.amount', '!x.line && x.amount'],
   ['what the archive says of a token counts twice', "t.read = { ledger: now.ledger, amount: now.amount ?? t.read.amount };", "t.read = { ledger: t.read.ledger, amount: now.amount ?? t.read.amount };"],
   ['an interrupted payment is called failed, though as much came in', 'now.changed > x.until - WINDOW', 'more()'],
+  ['any transfer of that size is taken for one that was interrupted', 'x.state !== \'confirmed\' && fits(x, ledger)', 'x.state !== \'confirmed\' && ledger <= x.until'],
   ['the same transfer is taken twice', 'if (w.items.some(x => x.line === line)) continue;', ''],
   ['its own payment is listed as another one', 'if (known) Object.assign', 'if (false) Object.assign'],
   ['an interrupted payment stays open', "x.state === 'lost' && x.until <= ledger", 'false'],
@@ -125,15 +128,51 @@ for (const [what, old, now] of [
   check(`noticed when broken on purpose: ${what}`, lives(pageOf(APP.replace(old, () => now))) > 0);
 }
 
+// What the archive says of a payment of 5 that was cut short and could be in the ledgers up to 111, if the last change was in that ledger
+const after = (changed, amount) => { const w = { items: [{ kind: 'sent', to: THEM, amount: '-5', state: 'lost', until: 111 }], read: { ledger: 100, amount: '100' } }; page.settle(w, { ledger: 255, at: 1, changed, amount }); return w.items.find(x => x.kind === 'sent').state; };
+check('an interrupted payment is only confirmed by a change in the ledgers it was good for', after(108, '95') === 'confirmed' && after(250, '95') === 'unknown' && after(103, '95') !== 'confirmed' && after(108, '90') === 'unknown' && after(null, null) === 'failed');
+
+// ---- the form, and what it sends --------------------------------------------------------------------------------------
+
+// With as much of a page around it as it needs. kept: the wallet, says: what the program says, one piece after the other
+function form(kept, says = []) {
+  const ui = {}, sent = [], $ = id => ui[id] ??= { value: '', options: [], hasAttribute: () => false, setAttribute() {}, removeAttribute() {}, focus() {}, parentNode: { style: { setProperty() {} } }, replaceChildren(...o) { this.options = o; this.value = ''; } };
+  const page = new Function('$', 'load', 'save', 'pq', 'Option', 'addEventListener', 'navigator', `let backup, making, working = new Set(); const keyFile = () => ({}), show = () => draw(), change = f => { const w = load(); f(w); save(w); };
+    ${between(APP, "const NAME", '\n// What can be sent')}\n${between(APP, 'const XLM =', '\n// ---- the program')}\n${between(APP, 'const last = (said', '\n// ---- what is kept')}
+    ${between(APP, 'const total =', '\n// ---- making a wallet')}\n${between(APP, 'const unreachable', '\nasync function ask')}\n${between(APP, 'function wrong(', '\n// ---- a backup')}\n${between(APP, 'const OWN =', '\nlet making')}
+    function draw() { const w = load();\n${between(APP, "  const choices = [XLM", "  $('available')")} }\nreturn { draw };`)($, () => structuredClone(kept), w => { Object.assign(kept, structuredClone(w)); },
+    async (args, disk, hear) => { sent.push(args.join(' ')); says.forEach((_, i) => hear?.(says.slice(0, i + 1).join(''))); return { code: 0, said: says.join('') }; }, class { constructor(text, value) { Object.assign(this, { text, value }); } }, () => {}, { locks: { request: (_, f) => f() } });
+  page.draw();
+  return { $, sent, draw: page.draw, async pay(token, amount) { $('what').value = token; $('what').onchange(); $('to').value = G; $('amount').value = amount; $('amount').oninput(); }, async submit() { $('send').onsubmit({ preventDefault() {} }); await new Promise(done => setTimeout(done, 5)); return $('said').textContent; } };
+}
+const G = 'GAIH3ULLFQ4DGSECF2AR555KZ4KNDGEKN4AFI4SU2M7B43MGK3QJZNSR', C = 'CB72QEI3MTD4MGWTDHYWMEMN55SGTQVX2QGDAVW7PRZRWJFGNAVXGIC7', USD = `USD:${THEM}`;
+const h = c => c.repeat(64), sent = (n, until) => `sending ${h(n)}, good until ledger ${until}\n`, said = (n, at) => `included in ledger ${at}\nto check it later: pq result ${at} ${h('f')} ${h(n)}\n`;
+const rich = () => ({ address: US, secret: '', items: [], read: { ledger: 100, amount: '1000000000' }, tokens: [{ id: USD, at: C, label: 'USD', name: 'USD', digits: 7, read: { ledger: 100, amount: '200000000' } }, { id: 'own', at: C, label: 'Your token', name: 'coins', digits: 0, read: { ledger: 100, amount: '1000' } }] });
+const works = 'succeeded, fee 5 stroops\n', before = `the same was already ${said('a', 5)}`, archived = 'something it needs was archived, so it did nothing, fee 5 stroops. Trying again, and bringing it back\n';
+{
+  let w = rich(), f = form(w, [sent('a', 7), said('a', 5), works]);
+  await f.pay(USD, '2.5'); const button = f.$('go').textContent, text = await f.submit();
+  check('what is chosen and typed is what is sent, and the button says so', button === 'Send 2.5 USD' && f.sent[0] === `send key ${USD} ${G} 25000000` && w.items[0].token === USD && w.items[0].amount === '-25000000' && w.items[0].state === 'confirmed' && text.startsWith('Sent 2.5 USD to'), JSON.stringify([button, f.sent, w.items, text]));
+  w = rich(); f = form(w, [sent('a', 7), said('a', 5), works]);
+  await f.pay('', '5'); await f.submit();
+  check('and without a token it is XLM', f.sent[0] === `pay key ${G} 50000000` && w.items[0].token === undefined);
+  w = rich(); f = form(w); await f.pay(USD, '5'); w.tokens.shift(); f.draw();
+  check('if the chosen token is taken off the list, nothing is sent in its place', f.$('what').value === '' && f.$('amount').value === '' && f.$('go').textContent === 'Send' && (await f.submit(), !f.sent.length));
+  w = rich(); f = form(w); await f.pay(USD, '5'); w.tokens.pop(); f.draw();
+  check('if another one is, what was typed stays', f.$('what').value === USD && f.$('amount').value === '5');
+  w = rich(); f = form(w, [before, works]); await f.pay('own', '5');
+  check('the same payment twice within a minute is sent once, and the page says so', /wasn’t sent again/.test(await f.submit()) && !w.items.length);
+  w = rich(); f = form(w, [before, archived, sent('b', 15), said('b', 12), works]); await f.pay('own', '5');
+  check('but if the first one did nothing and the program sends another, that one counts', (await f.submit()).startsWith('Sent 5 coins') && w.items[0]?.state === 'confirmed' && w.items[0].hash === h('b') && w.items[0].ledger === 12, JSON.stringify(w.items));
+}
+
 // ---- what the program says, and what people type -----------------------------------------------------------------------
 
-const h = c => c.repeat(64), sent = (n, until) => `sending ${h(n)}, good until ledger ${until}\n`, said = (n, at) => `included in ledger ${at}\nto check it later: pq result ${at} ${h('f')} ${h(n)}\n`;
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 check('an outcome is that of the last transaction', same(page.outcome(sent('a', 7) + said('a', 5) + 'something it needs was archived, so it did nothing, fee 5 stroops. Trying again, and bringing it back\n' + sent('b', 15)), { hash: h('b'), until: 15 })
   && same(page.outcome(sent('a', 7) + said('a', 5)), { hash: h('a'), until: 7, ledger: 5, header: h('f') }) && same(page.outcome(''), {}));
 check('and only what was proven counts', page.proven(sent('a', 7) + said('a', 5)) === null && page.proven('succeeded, fee 5 stroops\n') === 'confirmed' && page.proven('x\nfailed, fee 5 stroops\n') === 'failed'
   && page.proven('it needed more than it had asked for, so it did nothing, fee 5 stroops. Trying again with twice as much\n') === null);
-const G = 'GAIH3ULLFQ4DGSECF2AR555KZ4KNDGEKN4AFI4SU2M7B43MGK3QJZNSR', C = 'CB72QEI3MTD4MGWTDHYWMEMN55SGTQVX2QGDAVW7PRZRWJFGNAVXGIC7';
 let typos = 0, tried = 0;
 for (const a of [G, C]) for (let i = 0; i < 56; i++) for (const c of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567') if (a[i] !== c) { tried++; typos += page.kindOf(a.slice(0, i) + c + a.slice(i + 1)) !== null; }
 check(`addresses: both kinds are known, and every wrong letter is noticed`, page.kindOf(G) === 'G' && page.kindOf(C) === 'C' && page.kindOf('') === null && page.kindOf(G.slice(1)) === null && !typos, `${typos} of ${tried}`);

@@ -39,8 +39,10 @@ else:
     change("wallet/worker.js", FOLDER, newest)
     run("wallet/build.sh"); run("node", "tests/page.mjs")
 text = said("build/pq", "maker", KEY, "180"); print(text)
-until = int(re.findall(r"included in ledger (\d+)", text)[-1]) + 180 * 17280
-print(f"What all wallets share is paid for until ledger {until:,}, about {datetime.date.today() + datetime.timedelta(180):%-d %B %Y}. README.md and spec/19 say so too.")
+until, day = int(re.findall(r"included in ledger (\d+)", text)[-1]) + 180 * 17280, datetime.date.today() + datetime.timedelta(180)
+change("spec/19-after-a-testnet-reset.md", r"until ledger [\d,]+, about \d+ \w+ \d{4}", f"until ledger {until:,}, about {day:%-d %B %Y}")
+change("README.md", r"(?<=and is paid for until )\w+ \d{4}", f"{day:%B %Y}")
+print(f"What all wallets share is paid for until ledger {until:,}, about {day:%-d %B %Y}.")
 if newest != ours or sys.argv[2:]:
     if sys.argv[2:]: subprocess.run(["wrangler", "deploy"], cwd="wallet", check=True)
     else: print("Left to do: (cd wallet && wrangler deploy)")

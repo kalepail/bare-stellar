@@ -31,6 +31,7 @@ function outcome(said) {
   const check = last(said, /: pq result \d+ ([0-9a-f]{64}) ([0-9a-f]{64})/g);
   return { ...hash && { hash, until: +until }, ...ledger && { ledger: +ledger }, ...check && { header: check[1], hash: check[2] } };
 }
+const again = said => said.lastIndexOf('already included') > said.lastIndexOf('\nsending '); // it was sent before, and not by this command. It may still send another
 const proven = said => /^succeeded,/m.test(said) ? 'confirmed' : /^failed,/m.test(said) ? 'failed' : null;
 
 // ---- what is kept in this browser ----------------------------------------------------------------
@@ -53,6 +54,7 @@ const total = items => items.reduce((sum, x) => sum + BigInt(x.amount ?? 0), 0n)
 const counts = x => x.state === 'sent' || x.state === 'confirmed';
 const balance = (w, { id, read } = w) => BigInt(read.amount) + total(w.items.filter(x => x.token === id && counts(x) && (x.ledger ?? Infinity) > read.ledger));
 const looked = (t, now) => { if (now.ledger > t.read.ledger) t.read = { ledger: now.ledger, amount: now.amount ?? t.read.amount }; }; // the archive's answer
+const fits = (x, ledger) => ledger > x.until - WINDOW && ledger <= x.until; // a payment is only good for these ledgers
 const tokenOf = (w, id) => w.tokens.find(t => t.id === id) ?? { ...XLM, read: w.read };
 
 // Takes in transfers that the program has proven, if it got to the end of their ledger. last: the newest ledger there is.
@@ -65,7 +67,7 @@ function take(w, said, last) {
     for (const [i, [, kind, n, who, hash]] of lines.entries()) {
       const line = `${end[1]} ${i}`, amount = kind === 'sent' ? `-${n}` : n, ledger = +end[1], same = w.items.filter(x => !x.line && !x.token && x.amount === amount);
       if (w.items.some(x => x.line === line)) continue;
-      const known = same.find(x => x.hash === hash) ?? same.find(x => x.kind === 'faucet' || (x.to === who && x.state !== 'confirmed' && ledger <= x.until));
+      const known = same.find(x => x.hash === hash) ?? same.find(x => x.kind === 'faucet' || (x.to === who && x.state !== 'confirmed' && fits(x, ledger)));
       if (known) Object.assign(known, { line, hash, ledger, state: 'confirmed' });
       else w.items.push({ id: line, line, kind, [kind === 'sent' ? 'to' : 'from']: who, amount, hash, ledger, state: 'confirmed', at: Date.now() - (last - ledger) * LEDGER_MS });
     }
@@ -88,7 +90,7 @@ function settle(w, now) {
   const had = w.read.amount;
   const more = () => BigInt(now.amount ?? had) - BigInt(w.read.amount), lost = w.items.filter(x => x.state === 'lost' && x.until - WINDOW < now.ledger); // those that can be in it
   read(w, now.ledger);
-  for (const x of lost) if (more() === BigInt(x.amount)) { Object.assign(x, { state: 'confirmed', ledger: Math.min(x.until, now.ledger), told: true }); w.read.amount = now.amount; }
+  for (const x of lost) if (fits(x, now.changed) && more() === BigInt(x.amount)) { Object.assign(x, { state: 'confirmed', ledger: Math.min(x.until, now.ledger), told: true }); w.read.amount = now.amount; }
   // Another one may be part of the difference, or as much came in as it sent. But not if nothing has changed since before it was sent.
   for (const x of lost) if (!x.told && now.changed > x.until - WINDOW) x.state = 'unknown';
   if (more()) w.items.unshift({ id: now.at, kind: more() > 0n ? 'received' : 'elsewhere', amount: String(more()), at: now.at, state: 'confirmed', ledger: now.ledger, told: true });
@@ -286,7 +288,7 @@ const send = (item, args, sent, twice) => new Promise(done => {
   change(w => w.items.unshift({ id, ...item, at: id, state: 'sending' }));
   pq(args, keyFile(secret), said => {
     const now = outcome(said);
-    if (/already included/.test(said)) return drop(twice);
+    if (again(said)) return;
     if (now.hash !== hash) { // kept before it is sent. The program sends another one only if this one can no longer count
       ({ hash } = now); ledger = undefined;
       set({ state: 'sending', ledger, header: undefined, ...now });
@@ -300,7 +302,8 @@ const send = (item, args, sent, twice) => new Promise(done => {
     became(id, proven(said));
   }).then(({ code, said }) => {
     working.delete(id);
-    if (outcome(said).header || /already included/.test(said)) return;
+    if (again(said)) return drop(twice);
+    if (outcome(said).header) return;
     if (!outcome(said).hash) drop(`${unreachable} Nothing was sent.`);
     else if (!ledger && code === 1) drop('Stellar’s test network didn’t accept this, so nothing has changed. You can try again.');
     else { change(w => { const x = w.items.find(x => x.id === id); if (x) cut(x); }); done({ ok: true, text: 'The connection broke while sending. Activity will show whether it went through.' }); }
@@ -336,6 +339,7 @@ $('add-key').onclick = async () => {
 // The program knows how two kinds keep their balances, and has to: every asset of Stellar's, and the token in token/, which every wallet can
 // have one of its own of. Nothing here proves what others send. The archive says it, and this page adds what it sent itself since then.
 const OWN = { id: 'own', name: 'coins', label: 'Your token', digits: 0 };
+const unit = id => id.includes(':') ? { name: id.split(':')[0], digits: 7 } : { name: 'coins', digits: 0 };
 let making = false;
 const add = (token, read) => change(w => { if (!w.tokens.some(t => t.at === token.at)) w.tokens.push({ ...token, read }); });
 const held = async (token, { ledger, amount } = {}) => { if (!ledger) ({ ledger, amount } = await look(load().address, 0, token.at)); add(token, { ledger, amount: amount ?? '0' }); };
@@ -376,7 +380,7 @@ $('add').onsubmit = async e => {
     if (at === XLM.at || tokens.some(t => t.at === at)) wrong('token', 'You have that one already.');
     else if (!issuer && !(await ask(`/token/${at}`)).ours) wrong('token', 'This wallet can’t send that token. If it’s an asset with a code and an issuer, please add it by those. If it’s a new token that fits in a tweet, try again in about 6 minutes.');
     else {
-      await held(at === own ? { ...OWN, at } : issuer ? { id, at, name: code, label: `${code} of ${short(issuer)}`, digits: 7 } : { id, at, name: 'coins', label: `Coins of ${short(at)}`, digits: 0 });
+      await held(at === own ? { ...OWN, at } : { id, at, ...unit(id), label: `${issuer ? code : 'Coins'} of ${short(issuer ?? at)}` });
       $('token').value = '';
     }
   } catch { wrong('token', unreachable); }
@@ -448,7 +452,10 @@ function draw() {
   $('balance').textContent = has;
   $('which').hidden = !w.tokens.length;
   const choices = [XLM, ...w.tokens].map(t => new Option(t.label, t.id ?? '')), what = $('what').value;
-  if (choices.map(o => o.text).join() !== [...$('what').options].map(o => o.text).join()) { $('what').replaceChildren(...choices); $('what').value = choices.some(o => o.value === what) ? what : ''; }
+  if (choices.map(o => o.text).join() !== [...$('what').options].map(o => o.text).join()) {
+    $('what').replaceChildren(...choices);
+    if (choices.some(o => o.value === what)) $('what').value = what; else { $('what').value = $('amount').value = ''; label(); } // it was meant for a token that is gone
+  }
   const t = chosen();
   $('available').textContent = sum(balance(w, t), t);
   $('unit').textContent = t.name; $('unit').parentNode.style.setProperty('--unit', t.name.length);
@@ -493,7 +500,7 @@ function draw() {
     const li = $('item').content.cloneNode(true), a = li.querySelector('a'), state = li.querySelector('.state'), n = BigInt(x.amount ?? 0);
     a.textContent = { sent: `Sent to ${short(x.to ?? '')}`, faucet: 'From the test faucet', made: 'Wallet created', key: x.state === 'confirmed' ? 'Backup key added' : 'New backup key', received: x.from ? `Received from ${short(x.from)}` : 'Received', elsewhere: 'Sent from somewhere else', token: x.state === 'confirmed' ? 'Your token made' : 'Your token', mint: 'More of your token' }[x.kind];
     if (x.hash && x.ledger) a.href = `${EXPLORER}tx/${x.hash}`;
-    const t = x.token && (w.tokens.find(t => t.id === x.token) ?? OWN), size = n > 0n ? n : -n;
+    const t = x.token && unit(x.token), size = n > 0n ? n : -n;
     if (n) li.querySelector('.what span').textContent = (n > 0n ? '+' : '−') + (t ? sum(size, t) : number(size, 7));
     state.className = `state ${x.state}`;
     state.textContent = {

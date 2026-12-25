@@ -22,11 +22,11 @@ KEYFILE holds the key of the account that made the maker, `GBU3VYB3TDQXFQZGB5YGI
 6. **Pays for what all wallets share**: the maker, the wallet's code and the token's, for 180 days, which is the most there is.
 7. **Puts the wallet's page online.**
 
-Then open the page, create a wallet and pay. Browsers that kept an old wallet start over by themselves. The token's page has nothing to change. Commit the two changed files.
+Then open the page, create a wallet and pay. Browsers that kept an old wallet start over by themselves. The token's page has nothing to change. Commit the changed files.
 
 ## Without a reset
 
-What all wallets share is paid for until ledger 9,547,870, about 23 June 2027. Without it no new wallet or token can be created. Nothing is lost, and a payment brings back what it needs, but it costs more. The same command pays for another 180 days and changes nothing else. So does `build/pq maker KEYFILE 180`, from any account.
+What all wallets share is paid for until ledger 9,547,870, about 23 June 2027. Without it no new wallet or token can be created. Nothing is lost, and a payment brings back what it needs, but it costs more. The same command pays for another 180 days and changes nothing else but this date, here and in the README. So does `build/pq maker KEYFILE 180`, from any account.
 
 ## If the key of the maker's account is lost
 
@@ -34,4 +34,4 @@ Nobody loses money, because the account has no power over any wallet. But after 
 
 ## How sure this is
 
-It was rehearsed on testnet on 2026-12-25, in a copy with an older folder and a new account, which is what a cleared network looks like to it: REHEARSED. What could not be rehearsed is a store that has only just begun.
+It was rehearsed on testnet on 2026-12-25, in a copy with an older folder and a new account, which is what a cleared network looks like to it. It went through in one go and took 7 minutes. What could not be rehearsed is a store and an archive that have only just begun.

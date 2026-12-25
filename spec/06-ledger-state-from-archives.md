@@ -2,7 +2,7 @@
 
 How to read testnet accounts, contract data, network settings and transaction results from static files over plain HTTP, and how to prove them. No RPC, Horizon or local stellar-core.
 
-**Who uses it.** `balance` in `wallet/worker.js` finds the XLM of a contract this way (2.6 to 2.8). It checks every bucket file against its name, but takes the list of files from the archive without proof (3.5, steps 1 to 6), and does not look at the TTL. `src/` reads no bucket files.
+**Who uses it.** `lookup` in `wallet/worker.js` finds what a contract has of a token this way (2.6 to 2.8), and whether an address is a token that `pq` can send. It checks every bucket file against its name, but takes the list of files from the archive without proof (3.5, steps 1 to 6), and does not look at the TTL. `src/` reads no bucket files.
 
 **Sources.** Citations are `path:line` relative to `reference/stellar-core/src`, tag v30.0.0 (0e49751a). `ledger.x`, `entries.x`, `scp.x`, `tx.x` and `config.x` mean `protocol-curr/xdr/Stellar-{ledger,ledger-entries,SCP,transaction,contract-config-setting}.x`. The archive is written by stellar-core 30.1.0, whose source was not available.
 
@@ -352,7 +352,7 @@ L0 curr, L0 snap, L1 curr, L1 snap, ... L10 curr, L10 snap
 - The hot archive is 901,461,577 bytes compressed. [run]
 - An entry that was archived may have no DEAD record left: when files merge, an INIT and a later DEAD cancel out (`bucket/LiveBucket.cpp:285-300`). [src] Of 14,336 archived XLM balances in the hot archive's L9 snap, 284 had none in the live one. [run]
 - Both lists move entries down at the same ledgers, so an archived entry is in the file at the same place in the hot archive as its DEAD record in the live list. In L4 snap, L5 curr, L8 snap, L9 curr and L9 snap that held for all 21,760 archived XLM balances but those 284. [run]
-- So `wallet/worker.js` searches the two in pairs, from the newest, and takes the first value it finds. It skips DEAD records, which is right for XLM only because its contract never deletes a balance. Tried on a live wallet, an archived one, and an archived one without a DEAD record. [run]
+- So `wallet/worker.js` searches the two in pairs, from the newest, and takes the first value it finds. It skips DEAD records, which is right only because neither Stellar's own token contract nor the one in `token/` ever deletes a contract's balance. Tried on a live wallet, an archived one, and an archived one without a DEAD record. [run]
 
 ---
 
