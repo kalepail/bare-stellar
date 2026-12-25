@@ -2,9 +2,9 @@
 """Everything after Stellar has cleared its test network. If it has not, this pays for what all wallets share for another 180 days, the most there is.
 
 pq/reset.py KEYFILE [deploy]    KEYFILE is the key of the account that made the maker, see pq/pq.c. With deploy, the wallet's page goes live at the end.
-Needs what pq/testnet.py, token/build.sh and wallet/build.sh need. About five minutes after a reset, and a few seconds otherwise. spec/19 says what it does and why.
+Needs what pq/testnet.py, token/build.sh and wallet/build.sh need. About ten minutes after a reset, and a few seconds otherwise. spec/19 says what it does and why.
 """
-import base64, datetime, os, re, subprocess, sys, urllib.request
+import base64, datetime, os, re, subprocess, sys, time, urllib.request
 
 os.chdir(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 if len(sys.argv) not in (2, 3) or sys.argv[2:] not in ([], ["deploy"]): sys.exit(__doc__)
@@ -19,7 +19,7 @@ def change(file, pattern, new):
     open(file, "w").write(text)
 
 FOLDER = r"(?<=ledgers/testnet/)20\d\d-\d\d-\d\d(?=/)"
-newest, ours = max(re.findall(FOLDER, get(STORE + "?list-type=2&prefix=v1.1/stellar/ledgers/testnet/&delimiter=/"))), re.search(FOLDER, open("wallet/worker.js").read())[0]   # the page's is changed last, so if anything goes wrong, run this again
+newest, ours = max(re.findall(FOLDER, get(STORE + "?list-type=2&prefix=v1.1/stellar/ledgers/testnet/&delimiter=/"))), re.search(FOLDER, open("wallet/worker.js").read())[0]   # the page's is changed last, so if anything goes wrong before, run this again
 run("./build.sh")
 account = re.search(r"G[A-Z2-7]{55}", said("build/pq", "address", KEY))[0]
 if newest == ours: print(f"Testnet has not been cleared since {ours}.")
@@ -31,13 +31,18 @@ else:
     if {host: base64.b32decode(k)[1:33] for k, host in listed.items()} != here: sys.exit(f"The validators are not those in src/consensus.c any more. Compare them with {LIST}")
     change("src/consensus.c", FOLDER, newest)
     run("./build.sh"); run("token/build.sh")
-    get(f"https://friendbot.stellar.org/?addr={account}")
+    for _ in range(6):
+        try: get(f"https://friendbot.stellar.org/?addr={account}"); break
+        except OSError as e:
+            if getattr(e, "code", 0) == 400: break                                                         # an earlier run asked already
+            time.sleep(5)
+    else: sys.exit("friendbot does not answer")
     text = subprocess.run(["build/pq", "maker", KEY], capture_output=True, text=True).stdout; print(text)   # fails if an earlier run made it. The test looks at it
-    tests = [subprocess.Popen([sys.executable, t]) for t in ("pq/testnet.py", "token/testnet.py")]          # the second one uploads the token's code
-    if [t.wait() for t in tests] != [0, 0]: sys.exit("Something does not work yet, see above.")
-    change("wallet/worker.js", r"(?<=const FIRST = )\d+", re.search(r"included in ledger (\d+)", text)[1])
-    change("wallet/worker.js", FOLDER, newest)
+    FIRST = r"(?<=const FIRST = )\d+"; before = re.search(FIRST, open("wallet/worker.js").read())[0]
+    change("wallet/worker.js", FIRST, str(min(int(before), int(re.search(r"included in ledger (\d+)", text)[1]))))   # if an earlier run made it, that one's is lower
+    run(sys.executable, "token/testnet.py"); run(sys.executable, "pq/testnet.py")                          # in this order: the first one uploads the token's code
     run("wallet/build.sh"); run("node", "tests/page.mjs")
+    change("wallet/worker.js", FOLDER, newest)
 text = said("build/pq", "maker", KEY, "180"); print(text)
 until, day = int(re.findall(r"included in ledger (\d+)", text)[-1]) + 180 * 17280, datetime.date.today() + datetime.timedelta(180)
 change("spec/19-after-a-testnet-reset.md", r"until ledger [\d,]+, about \d+ \w+ \d{4}", f"until ledger {until:,}, about {day:%-d %B %Y}")

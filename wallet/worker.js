@@ -16,7 +16,7 @@ const TOKEN_CODE = '17137c9e176ffe9412cf93b585a1b75865f7ebc7edd804709fc6bff0d6d7
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url), [, what, ...rest] = url.pathname.split('/');
-    if (!['peer', 'ledgers', 'balance', 'token'].includes(what)) return new Response('Not found', { status: 404 });
+    if (rest.length !== { peer: 1, ledgers: 0, balance: 3, token: 1 }[what]) return new Response('Not found', { status: 404 });
     if (what === 'ledgers') return Response.json(await ledgers(url.origin, ctx)); // not limited: it costs next to nothing, and many people can share an address
     const key = request.headers.get('CF-Connecting-IP') ?? '', busy = () => new Response('Too many requests', { status: 429 });
     if (!(await env.LIMIT.limit({ key })).success) return busy();
@@ -37,7 +37,12 @@ function peer(request, url, host) {
   const end = () => { try { here.close(); } catch {} socket.close().catch(() => {}); };
   here.binaryType = 'arraybuffer';
   here.accept();
-  here.addEventListener('message', m => { out.write(new Uint8Array(m.data)).catch(end); });
+  let waiting = 0; // bytes that the validator has not taken yet. The largest transaction has 132 KB
+  here.addEventListener('message', m => {
+    const b = new Uint8Array(m.data);
+    if ((waiting += b.length) > 2 ** 20) return end();
+    out.write(b).then(() => { waiting -= b.length; }, end);
+  });
   here.addEventListener('close', end);
   socket.readable.pipeTo(new WritableStream({ write: b => here.send(b) })).then(end, end);
   return new Response(null, { status: 101, webSocket: page });
@@ -46,16 +51,17 @@ function peer(request, url, host) {
 // For each ledger, the first 8 characters of the addresses. Everybody gets the same answer, so nobody has to say here which wallet is
 // theirs. It is only a hint where to look: a browser proves what happened by itself. The store lists its newest files first.
 let known = {}, until = 0; // what a file says never changes, so this only saves work. The store is asked once a second at most
+const some = now => { if (!Object.keys(now).length) throw new Error('The store lists files and does not give them'); return now; }; // no ledgers at all would mean that there is a new network
 async function ledgers(origin, ctx) {
-  if (Date.now() < until) return known;
+  if (Date.now() < until) return some(known);
   const list = await fetch(`${STORE}?list-type=2&max-keys=101&prefix=${LEDGERS}`, { cf: { cacheTtl: 1 } }), saved = `${origin}/found/ledgers`;
   const files = [...(await list.text()).matchAll(/<Key>([^<]*--(\d+)\.xdr\.zst)<\/Key>/g)];
   if (!files.length) throw new Error(`The store answered ${list.status}`);
   if (!Object.keys(known).length) known = await (await caches.default.match(saved))?.json() ?? {};
   const before = known, all = await Promise.all(files.map(async ([, path, n]) => [n, before[n] ?? await names(path).catch(() => null)]));
   const now = Object.fromEntries(all.filter(([, found]) => found)); // one that cannot be read counts as missing
-  if (Object.keys(now).some(n => !before[n])) ctx.waitUntil(caches.default.put(saved, Response.json(now, { headers: { 'Cache-Control': 'max-age=600' } })));
   until = Date.now() + (all.some(([, found]) => !found) ? 5000 : 1000);
+  if (Object.keys(some(now)).some(n => !before[n])) ctx.waitUntil(caches.default.put(saved, Response.json(now, { headers: { 'Cache-Control': 'max-age=600' } })));
   return known = now;
 }
 async function names(path) {
@@ -84,9 +90,11 @@ async function lookup(keys, since, url, ctx, may) {
     const [live, archived] = await Promise.all(pair.map(hash => search(hash, keys)));
     return { ...live.value ? live : archived, oldest: live.oldest };
   };
-  // A file never changes, so neither does what was found in it. That is worth keeping for the large ones.
+  // A file never changes, so neither does what was found in it. That is worth keeping for the large ones, under what was looked for: an address
+  // can be written in more than one way.
   const kept = async pair => {
-    const name = `${url.origin}/found/${pair}${url.pathname.replace(/\/\d+$/, '')}`, known = await (await caches.default.match(name))?.json();
+    if (pair.every(empty)) return both(pair);
+    const name = `${url.origin}/found/${pair}/${[...keys[0]].map(byte).join('')}`, known = await (await caches.default.match(name))?.json();
     if (known) return known;
     if (!await may()) return null;
     const f = await both(pair);
@@ -123,8 +131,8 @@ const instanceKey = token => entryKey(token, '00000014');
 // Reads one file to its end. Its name is the hash of what is in it. oldest: the ledger of the oldest change in it. value: how the entry's value
 // begins, in hex. changed: since which ledger it has that.
 async function search(hash, keys) {
+  if (empty(hash)) return { oldest: 0xffffffff };
   let oldest = 0xffffffff, found = {}, had = 0, b = new Uint8Array(2 ** 18), v = new DataView(b.buffer);
-  if (/^0*$/.test(hash)) return { oldest };
   const file = await fetch(`${ARCHIVE}bucket/${hash.slice(0, 2)}/${hash.slice(2, 4)}/${hash.slice(4, 6)}/bucket-${hash}.xdr.gz`);
   if (!file.ok) throw new Error(`The archive answered ${file.status}`);
   const is = (key, at, end) => { if (at + key.length > end) return false; for (let i = key.length; i--;) if (b[at + i] !== key[i]) return false; return true; };
@@ -156,6 +164,7 @@ async function search(hash, keys) {
   if ([...new Uint8Array(await digest.digest)].map(byte).join('') !== hash || had) throw new Error('A file from the archive is damaged');
   return { ...found, oldest };
 }
+const empty = hash => /^0*$/.test(hash); // there is no such file
 const byte = x => x.toString(16).padStart(2, '0');
 const MAP = '000000110000000100000003' + '0000000f00000006616d6f756e740000'; // of three things, the first of which is "amount"
 function amount(value) { // 128 bits, by themselves or in that map

@@ -12,7 +12,7 @@ Stellar clears testnet 2 to 4 times a year, at 17:00 UTC, and [says so](https://
 python3 pq/reset.py KEYFILE deploy
 ```
 
-KEYFILE holds the key of the account that made the maker, `GBU3VYB3TDQXFQZGB5YGIBP4YCHDMZFWVDIY2NSNQO7UVF5DRZPK3VQI`. About five minutes later the wallet's page works again. Without `deploy` everything happens but the last step. If something goes wrong on the way, run it again. This is what it does:
+KEYFILE holds the key of the account that made the maker, `GBU3VYB3TDQXFQZGB5YGIBP4YCHDMZFWVDIY2NSNQO7UVF5DRZPK3VQI`. About ten minutes later the wallet's page works again. Without `deploy` everything happens but the last step. If something goes wrong on the way, run it again. This is what it does:
 
 1. **Finds the store's new folder**, which is named after the day, and puts it into `src/consensus.c`. If it is the one that is there already, testnet was not cleared, and it goes on with step 6.
 2. **Compares the validators** with [Stellar's list](https://github.com/stellar/go-stellar-sdk/blob/main/ingest/ledgerbackend/configs/captive-core-testnet.cfg). If their addresses or keys are others now it stops, because everything else rests on them. Look at why, and change `src/consensus.c` by hand.
@@ -34,4 +34,4 @@ Nobody loses money, because the account has no power over any wallet. But after 
 
 ## How sure this is
 
-It was rehearsed on testnet on 2026-12-25, in a copy with an older folder and a new account, which is what a cleared network looks like to it. It went through in one go and took 7 minutes. What could not be rehearsed is a store and an archive that have only just begun.
+It was rehearsed on testnet on 2026-12-25, in a copy with an older folder and a new account, which is what a cleared network looks like to it. Friendbot answered with an error at first, which stopped it. Started again it went through, in 11 minutes, and since then it asks friendbot more than once. What could not be rehearsed is a store and an archive that have only just begun.

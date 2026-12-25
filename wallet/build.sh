@@ -5,11 +5,11 @@ set -eu
 cd "$(dirname "$0")/.."
 LLVM=${LLVM:-/opt/homebrew/opt/llvm/bin}
 OUT=${1:-wallet/public/pq.wasm}
-FLAGS="-std=c11 -Oz -ffreestanding -nostdinc -fno-stack-protector -Wall -Wextra -Werror -Wno-unused-function"
+FLAGS="-std=c11 -Oz -fno-inline-functions -ffreestanding -nostdinc -fno-stack-protector -Wall -Wextra -Werror -Wno-unused-function"
 "$LLVM/clang" --target=wasm32 $FLAGS -mbulk-memory -msign-ext -nostdlib \
     -Wl,--no-entry,--gc-sections,--stack-first,-z,stack-size=1048576,--strip-all -o "$OUT.tmp" pq/pq.c
 wasm-opt "$OUT.tmp" -Oz --enable-bulk-memory --enable-sign-ext --enable-mutable-globals --enable-nontrapping-float-to-int \
-    --asyncify --pass-arg=asyncify-imports@sys.poll --pass-arg=asyncify-ignore-indirect -o "$OUT"
+    --asyncify --pass-arg=asyncify-imports@sys.poll --pass-arg=asyncify-ignore-indirect --strip-target-features -o "$OUT"
 rm "$OUT.tmp"
 # The contracts, to download. The pages show them too, so say if those show others.
 mkdir -p wallet/public/contracts

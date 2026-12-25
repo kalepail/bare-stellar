@@ -2,8 +2,8 @@
 // Every message is a length word, then: u32 0 | u64 sequence | message | 32-byte MAC.
 
 enum { MSG_ERROR = 0, MSG_AUTH = 2, MSG_DONT_HAVE = 3, MSG_GET_TX_SET = 6, MSG_TRANSACTION = 8, MSG_GET_QUORUM_SET = 9, MSG_QUORUM_SET = 10,
-       MSG_SCP = 11, MSG_GET_SCP_STATE = 12, MSG_HELLO = 13, MSG_TX_SET = 17, MSG_ADVERT = 18, MSG_DEMAND = 19, MSG_GRANT = 20 };
-enum { OVERLAY_VERSION = 43, MESSAGE_MAX = 5 * 1024 * 1024, HANDSHAKE_MS = 5000, SEND_MS = 5000, FRAME_MS = 30000, PEERS_MAX = 8 };
+       MSG_SCP = 11, MSG_GET_SCP_STATE = 12, MSG_HELLO = 13, MSG_TX_SET = 17, MSG_DEMAND = 19, MSG_GRANT = 20 };
+enum { OVERLAY_VERSION = 43, MESSAGE_MAX = 5 * 1024 * 1024, HANDSHAKE_MS = 5000, SEND_MS = 5000, FRAME_MS = 30000, PEERS_MAX = 3 }; // each peer needs 5 MB
 
 typedef struct {
     int fd;

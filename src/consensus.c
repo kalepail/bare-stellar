@@ -4,12 +4,12 @@
 
 typedef struct { const char *host; u8 id[32]; } validator;
 typedef struct {
-    const char *name, *passphrase, *store_host, *store_path; // the store: see store.c
-    u16 port, web_port; u32 threshold, count; validator v[8];
+    const char *passphrase, *store_host, *store_path; // the store: see store.c
+    u16 port, web_port; u32 threshold, count; validator v[PEERS_MAX];
 } network;
 
 static const network TESTNET = {
-    "testnet", "Test SDF Network ; September 2015",
+    "Test SDF Network ; September 2015",
     "aws-public-blockchain.s3.us-east-2.amazonaws.com", "/v1.1/stellar/ledgers/testnet/2025-12-18/", 11625, 80, 2, 3, {
         {"core-testnet1.stellar.org", {0xd5, 0x72, 0x69, 0xd9, 0x62, 0x50, 0xf7, 0x49, 0x6d, 0x07, 0x9b, 0xe2, 0xe8, 0x35, 0x12, 0x36,
                                        0xef, 0xff, 0xe8, 0xd3, 0x9c, 0x2e, 0x06, 0xbf, 0xab, 0xb1, 0x42, 0x1f, 0x17, 0xfc, 0x67, 0x1c}},
@@ -26,7 +26,7 @@ typedef struct {
     u8 previous[32];           // only when empty: hash of the ledger header before this one
 } ledger_value;
 
-typedef struct { u64 final, slot[8]; u8 vote[8][32]; } slot_votes; // each validator's newest vote, and the newest ledger that enough of them agree on
+typedef struct { u64 final, slot[PEERS_MAX]; u8 vote[PEERS_MAX][32]; } slot_votes; // each validator's newest vote, and the newest ledger that enough of them agree on
 typedef struct { const network *net; u8 id[32]; u64 latest; slot_votes slots[64]; } observer;
 enum { CLOCK_SLACK = 3600 }; // votes from another time are refused: testnet starts over now and then, and old votes stay validly signed
 

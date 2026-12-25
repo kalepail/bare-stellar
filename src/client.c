@@ -10,7 +10,7 @@ typedef struct { u64 ledger; i64 seq; u8 request[32], hash[32]; u32 delivers; } 
 typedef struct {
     const network *net;
     keypair node;          // a throwaway identity for this connection; it has nothing to do with any account
-    session peer[8];
+    session peer[PEERS_MAX];
     observer seen;
     ledger_value recent[64];
     u32 supplier;          // the peer that last sent a transaction set we asked for

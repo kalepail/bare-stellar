@@ -44,10 +44,11 @@ const proven = said => /^succeeded,/m.test(said) ? 'confirmed' : /^failed,/m.tes
 // asked: the ledger of the archive's last answer. The next one says what changed since then, also if the hints left something out
 // items: { id, kind, to, from, token, amount, at, state, hash, until, ledger, header, line, told }, newest first. token: its id. amount is in
 // the smallest unit, less than 0 if sent. line: which proven transfer it is. told: not proven here, it follows from the archive's answer.
+// over: see became.
 // Only what was paid in XLM can be found in the ledgers later. If anything else was cut short, its state is unknown
 // This is a demo that only goes forward. Whatever does not fit this page, this contract or this network is thrown away.
 const load = () => JSON.parse(localStorage.getItem(NAME));
-const fresh = () => { sending = ''; adding = false; localStorage.clear(); location.reload(); };
+const fresh = () => { sending = ''; adding = making = false; localStorage.clear(); location.reload(); };
 const save = w => { localStorage.setItem(NAME, JSON.stringify(w)); show(); };
 const change = f => { const w = load(); if (w) { f(w); save(w); } };
 const total = items => items.reduce((sum, x) => sum + BigInt(x.amount ?? 0), 0n);
@@ -80,6 +81,7 @@ function read(w, ledger) {
   const amount = BigInt(w.read.amount) + total(w.items.filter(x => !x.token && counts(x) && x.ledger > w.read.ledger && x.ledger <= ledger));
   w.read = { ledger, amount: String(amount) };
   for (const x of w.items) if (x.state === 'lost' && x.until <= ledger) x.state = 'failed';
+  w.items = w.items.filter((x, i) => i < 200 || !x.line || x.ledger > ledger); // anybody can send a lot of tiny amounts, and a browser keeps 5 MB
 }
 // Takes in what the archive says the wallet had, when too much has happened since the last time to go through it all. What this
 // browser's payments don't explain came from, or went, elsewhere.
@@ -135,7 +137,11 @@ async function ask(path) {
 // the ledger since.
 const look = (address, since, token = XLM.at) => ask(`/balance/${token}/${address}/${since}`);
 // The newest 100 ledgers, and for each one the start of the address of every wallet it touched. Only a hint where to look.
-const newest = async () => new Map(Object.entries(await ask('/ledgers')).map(([n, names]) => [+n, names]));
+const newest = async () => {
+  const all = Object.entries(await ask('/ledgers'));
+  if (!all.length) throw new Error('/ledgers'); // not known, which is not the same as a new network
+  return new Map(all.map(([n, names]) => [+n, names]));
+};
 const touches = (names, address) => names.includes(address.slice(0, 8));
 async function open(secret, disk = keyFile(secret)) {
   const [, payer, own, address] = (await pq(['address', 'key', 'own'], disk)).said.match(/^account (G\w{55})\nkey     X\w{55}\ntoken   (C\w{55})\nwallet  (C\w{55})$/m);
@@ -229,10 +235,10 @@ function checkTo() {
   $('to').value = to;
   return !to ? 'Enter the address to send to.' : kind === 'S' ? 'That is a secret key, not an address. Don’t share it with anybody.'
     : /^M[A-Z2-7]{68}$/.test(to) ? 'This wallet can’t send to M… addresses. Ask for one that starts with G or C.'
-    : !kind ? 'That isn’t a complete address. Check for missing or wrong characters.' : to === load().address ? 'That is this wallet’s own address.' : '';
+    : !kind ? 'That isn’t a complete address. Check for missing or wrong characters.' : to === load().address ? 'That is this wallet’s own address.' : to === chosen().at ? 'That is the token itself. What is sent there is lost.' : '';
 }
 const chosen = () => tokenOf(load(), $('what').value || undefined);
-const most = t => { const n = balance(load(), t); return n >> 63n ? 2n ** 63n - 1n : n; }; // in one payment
+const most = t => { const n = balance(load(), t); return n < 0n ? 0n : n >> 63n ? 2n ** 63n - 1n : n; }; // in one payment
 function checkAmount(t) {
   const n = unitsOf($('amount').value, t.digits), all = most(t);
   return n === null ? (t.digits ? 'Enter an amount like 5 or 2.50, without commas.' : 'Enter a whole number like 5, without commas.') : n === 0n ? 'Enter an amount above 0.' : n > all ? `That’s more than the ${sum(all, t)} you have.` : '';
@@ -266,13 +272,16 @@ $('send').onsubmit = async e => {
   $('said').textContent = said.text;
   label();
 };
-// What came of an item, proven.
-function became(id, state) {
+// What came of an item, proven. over: nobody can use any more what the wallet signed for it. Until then, one that failed can still be paid
+// by somebody else, who sends the same signature again.
+function became(id, state, over = true) {
   const w = load(), x = w?.items.find(x => x.id === id);
   if (!x || !state) return;
+  if (state === 'failed' && !over && ['sent', 'mint', 'key'].includes(x.kind)) { cut(x); return save(w); }
   if (x.kind === 'made' && state === 'failed') { if (x.hash === w.tried) return fresh(); state = 'confirmed'; }
   x.state = state;
-  if (x.kind === 'token' && state === 'failed') w.tokens = w.tokens.filter(t => t.id !== 'own');
+  if (x.kind === 'token' && state === 'failed') w.items = w.items.filter(i => i !== x); // the wallet has one already
+  if (x.kind === 'mint' && state === 'failed') w.tokens = w.tokens.filter(t => t.id !== 'own' || balance(w, t)); // or it has none after all
   save(w);
   if (x.kind === 'sent' && state === 'failed') $('said').textContent = 'That payment didn’t go through.';
 }
@@ -299,11 +308,12 @@ const send = (item, args, sent, twice) => new Promise(done => {
       set({ ...now, state: 'sent', at: Date.now() });
       done({ ok: true, text: sent, ledger });
     } else if (now.header) set({ header: now.header });
-    became(id, proven(said));
+    if (proven(said) === 'confirmed') became(id, 'confirmed');
   }).then(({ code, said }) => {
     working.delete(id);
     if (again(said)) return drop(twice);
-    if (outcome(said).header) return;
+    if (code === 1 && proven(said)) return became(id, 'failed'); // it has waited until nobody can use it
+    if (outcome(said).header) return set({ over: /^whether it worked is not known yet$/m.test(said) });
     if (!outcome(said).hash) drop(`${unreachable} Nothing was sent.`);
     else if (!ledger && code === 1) drop('Stellar’s test network didn’t accept this, so nothing has changed. You can try again.');
     else { change(w => { const x = w.items.find(x => x.id === id); if (x) cut(x); }); done({ ok: true, text: 'The connection broke while sending. Activity will show whether it went through.' }); }
@@ -342,14 +352,13 @@ const OWN = { id: 'own', name: 'coins', label: 'Your token', digits: 0 };
 const unit = id => id.includes(':') ? { name: id.split(':')[0], digits: 7 } : { name: 'coins', digits: 0 };
 let making = false;
 const add = (token, read) => change(w => { if (!w.tokens.some(t => t.at === token.at)) w.tokens.push({ ...token, read }); });
-const held = async (token, { ledger, amount } = {}) => { if (!ledger) ({ ledger, amount } = await look(load().address, 0, token.at)); add(token, { ledger, amount: amount ?? '0' }); };
-async function knownOwn() { // true if the wallet has made one before
+const held = async token => { const { ledger, amount } = await look(load().address, 0, token.at); add(token, { ledger, amount: amount ?? '0' }); };
+async function knownOwn() { // if the wallet has made one before
   const { own } = load(), { ours } = await ask(`/token/${own}`);
   if (ours) await held({ ...OWN, at: own });
-  return ours;
 }
-async function lookAgain() {
-  for (const { at, read } of load().tokens) {
+async function lookAgain(last) {
+  for (const { at, read } of load().tokens) if (last > read.ledger + 64) { // there is a newer state every 64 ledgers
     const now = await look(load().address, read.ledger, at);
     change(w => { const t = w.tokens.find(t => t.at === at); if (t) looked(t, now); });
   }
@@ -361,10 +370,9 @@ const make = f => async () => {
   making = false; $('own-error').textContent = said.ok ? '' : said.text; show();
 };
 $('make-token').onclick = make(async () => {
-  if (await knownOwn()) return { ok: true };
   const said = await send({ kind: 'token' }, ['token', 'key'], '', 'You made it a moment ago. Please wait about a minute, then try again.');
   if (!said.ledger) return { text: said.text };
-  await held({ ...OWN, at: load().own }, { ledger: said.ledger, amount: '0' });
+  add({ ...OWN, at: load().own }, { ledger: 0, amount: '0' }); nextTokens = 0; // the archive says what else it has, if it was there before
   return mint();
 });
 $('token').oninput = () => { if ($('token').hasAttribute('aria-invalid')) wrong('token', ''); };
@@ -400,7 +408,7 @@ async function refresh() {
     // A payment is proven by the command that sent it, unless the page was closed or the ledger's file came late.
     for (const x of load().items) if (x.state === 'sent' && x.header && !working.has(x.id)) {
       const state = proven((await pq(['result', String(x.ledger), x.header, x.hash], {})).said);
-      became(x.id, state);
+      became(x.id, state, !!x.over);
       stuck ||= !state;
     }
     const seen = await newest(), w = load(), first = Math.min(...seen.keys()), last = Math.max(...seen.keys());
@@ -426,7 +434,7 @@ async function refresh() {
         read(w, n);
       });
     }
-    if (Date.now() > nextTokens) { nextTokens = Date.now() + 60000; await lookAgain(); } // most of the time, there is no newer state yet
+    if (Date.now() > nextTokens) { nextTokens = Date.now() + 60000; await lookAgain(last); } // most of the time, there is no newer state yet
     trouble = false;
   } catch { trouble = stuck = true; }
   pause = stuck ? Math.min(2 * pause, 60000) : PAUSE;

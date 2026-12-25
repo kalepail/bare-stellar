@@ -39,6 +39,7 @@ static i64 tcp_recv_some(int fd, void *data, usize cap, u64 deadline) { // bytes
     }
 }
 
+#ifndef __wasm__
 static bool parse_ip(u8 ip[4], const char *s) {
     for (int i = 0; i < 4; i++) {
         u32 v = 0;
@@ -52,7 +53,7 @@ static bool parse_ip(u8 ip[4], const char *s) {
 // One UDP question to the first IPv4 nameserver in /etc/resolv.conf (RFC 1035). The answer is not authenticated, and does
 // not need to be: peers prove who they are with a signature, and what the store says is checked by hash.
 static bool resolve(u8 ip[4], const char *host) {
-    if (parse_ip(ip, host) || sys_lookup(ip, host)) return true;
+    if (parse_ip(ip, host)) return true;
     static u8 conf[4096];
     u8 server[4], addr[16], q[300], a[1500];
     bool found = false;
@@ -107,9 +108,10 @@ static bool resolve(u8 ip[4], const char *host) {
     sys_close(fd);
     return ok;
 }
+#endif
 
 // HTTP/1.0 GET over plain TCP. Leaves the socket at the first byte of the body.
-typedef struct { int fd; u64 deadline; u8 buf[16384]; usize pos, len; u64 received; } http_stream;
+typedef struct { int fd; u64 deadline; u8 buf[16384]; usize pos, len; } http_stream;
 
 static int http_next(http_stream *h) { // next byte, or -1
     if (h->pos == h->len) {
@@ -117,7 +119,6 @@ static int http_next(http_stream *h) { // next byte, or -1
         if (k <= 0) return -1;
         h->pos = 0;
         h->len = (usize)k;
-        h->received += (u64)k;
     }
     return h->buf[h->pos++];
 }

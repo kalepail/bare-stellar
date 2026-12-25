@@ -115,7 +115,7 @@ FROM_PAGE("close") void sys_close(int fd);
 FROM_PAGE("poll") int sys_poll(sys_pollfd *p, u32 n, int ms);
 FROM_PAGE("random") void page_random(void *p, usize n);
 FROM_PAGE("clock") double page_clock(int id); // in milliseconds
-FROM_PAGE("lookup") bool sys_lookup(u8 ip[4], const char *host); // a page may not ask DNS, so these are not real addresses
+FROM_PAGE("lookup") bool resolve(u8 ip[4], const char *host); // a page may not ask DNS, so these are not real addresses. Everywhere else: net.c
 FROM_PAGE("socket") int sys_socket(int type);
 FROM_PAGE("connect") int sys_connect_raw(int fd, const void *a, u32 n);
 FROM_PAGE("error") int sys_socket_error(int fd);
@@ -137,9 +137,6 @@ u128 __multi3(u128 a, u128 b) { // wasm cannot multiply to 128 bits, so the comp
 
 // ---- built only from the calls above -----------------------------------------------------------
 
-#ifndef __wasm__
-static bool sys_lookup(u8 ip[4], const char *host) { (void)ip; (void)host; return false; } // resolve() in net.c asks DNS
-#endif
 static u64 now_seconds(void) { sys_timespec t = {0}; sys_clock(0, &t); return (u64)t.sec; }           // wall clock
 static u64 now_ms(void) { sys_timespec t = {0}; sys_clock(1, &t); return (u64)t.sec * 1000 + (u64)t.nsec / 1000000; } // monotonic
 

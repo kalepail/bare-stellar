@@ -117,6 +117,11 @@ def commands(d):
     asked("mint", call(T, "mint", attacks.contract(W), attacks.i128(9)), "a", "b", "mint", path("b"), 9, path("a"))
     asked("send own", call(T, "transfer", attacks.contract(W), attacks.account(G), attacks.i128(10)), "a", "b", "send", path("b"), "own", key(6, G), 10, path("a"))
     for what in ("token", path("a")), ("mint", path("a"), 3), ("address", path("a"), "own"): check(f"{what[0]} does not say where the token is", key(2, T) in pq(*what).stdout)
+    # Rent: brought back first, then extended. For the wallet its code, itself and its XLM; for all the code there is, and the maker.
+    code = lambda b: ("code", b.hex()); shared = [code(wasm), code(maker), code(tweet), ("instance", M.hex())]; its = [code(wasm), ("instance", W.hex()), ("balance", xlm.hex(), W.hex())]
+    for words, what in (("maker", path("a"), 30), shared), (("renew", path("b"), 30, path("a")), its):
+        sent = [declared(bytes.fromhex(t))[0] for t in re.findall(r"^tx (\w+)$", pq(*words).stdout, re.M)]
+        check(f"what {words[0]} keeps", sent == [[[], sorted(what)], [sorted(what), []]])
     n = [numbers.get(f"allow {k}") for k in ("a", "ab", "acb", "abcdefgh")]
     check("two changes of keys could count at once", len(set(n)) == 1 and len(set(numbers.values())) == len(numbers) - 3)
     # What has to be refused, and why.
@@ -223,6 +228,7 @@ def host(probe=None, quiet=False):
         both, more = sorted(says[0] + says[1]), declared(again)              # sent again because something was archived: all is written, and all that can be archived is named, in order
         back = more[0] == [[], both] and sorted(more[4] or []) == [k for k in both if k[0] not in ("account", "nonce", "trustline")] and more[1:4] == (work, bytes_ + 4096, read + 4096) and u32(again, 40) == u32(tx, 40) + 10**7
         back &= tx[112:264] == again[112:264]                               # and it is the same call
+        back &= all(int.from_bytes(t[-84:-76], "big") == u32(t, 40) for t in (tx, again))   # what it says it may cost is all that is offered, here without a tip
         does, cpu, wrote = touched(happened)
         ok &= says == does and cpu <= work and wrote <= bytes_ and back
         if not quiet: print(f"  {' '.join(c if len(c) < 20 else '…' for c in call[1:])}: {'exactly' if says == does else 'NOT'} what it says it touches, {cpu:,} of {work:,} instructions, {wrote} of {bytes_} bytes written{'' if back else ', and WRONG when it is to bring entries back'}")

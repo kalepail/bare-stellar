@@ -78,8 +78,8 @@ static bool tx_pay(transaction *t, const u8 network[32], const tx_params *p, con
 
 // ---- contracts ---------------------------------------------------------------------------------
 
-enum { KEY_ACCOUNT = 0, KEY_TRUSTLINE = 1, KEY_CONTRACT_DATA = 6, KEY_CONTRACT_CODE = 7, KEY_CONFIG_SETTING = 8, KEY_TTL = 9 };
-enum { SCV_BOOL = 0, SCV_VOID = 1, SCV_ERROR = 2, SCV_U32 = 3, SCV_I32 = 4, SCV_U64 = 5, SCV_I64 = 6, SCV_I128 = 10, SCV_BYTES = 13, SCV_SYMBOL = 15, SCV_VEC = 16, SCV_MAP = 17, SCV_ADDRESS = 18, SCV_INSTANCE_KEY = 20, SCV_NONCE_KEY = 21 };
+enum { KEY_ACCOUNT = 0, KEY_TRUSTLINE = 1, KEY_CONTRACT_DATA = 6, KEY_CONTRACT_CODE = 7 };
+enum { SCV_BOOL = 0, SCV_VOID = 1, SCV_U32 = 3, SCV_U64 = 5, SCV_I128 = 10, SCV_BYTES = 13, SCV_SYMBOL = 15, SCV_VEC = 16, SCV_MAP = 17, SCV_ADDRESS = 18, SCV_INSTANCE_KEY = 20, SCV_NONCE_KEY = 21 };
 enum { TEMPORARY = 0, PERSISTENT = 1 };
 
 static void w_code_key(writer *w, const u8 wasm_hash[32]) { w_u32(w, KEY_CONTRACT_CODE); w_raw(w, wasm_hash, 32); }

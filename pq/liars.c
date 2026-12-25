@@ -20,7 +20,7 @@ static bool tcp_recv(int fd, void *data, usize n, u64 deadline) {
 }
 #define WORDS(w, ...) do { const u32 v_[] = {__VA_ARGS__}; for (usize i_ = 0; i_ < countof(v_); i_++) w_u32(w, v_[i_]); } while (0)
 enum { FIRST = 6402724, PAST = FIRST - 12, AT = FIRST + 2, LAST = FIRST + 3, CLOSE_MS = 200, CLOSE_SECONDS = 5 }; // a ledger every 200 ms that claims to take 5 s. LAST ends a window of 8
-static network NET = {"fake", "a network of liars", "127.0.0.1", "/", 0, 0, 2, 3, {{0}}};
+static network NET = {"a network of liars", "127.0.0.1", "/", 0, 0, 2, 3, {{0}}};
 static keypair VK[3];
 extern void *mmap(void *, usize, int, int, int, i64); extern int pipe(int *), dup2(int, int);
 static u8 netid[32], theirs[32];
@@ -468,7 +468,7 @@ static const scenario ALL[] = {
     {"whole payment, dropped, then it worked", "hhh", INCLUDE, .thief = NOBODY, .whole = 1, .store = WORKED, .dropped = AT},
     {"whole payment, too little at first", "hhh", INCLUDE, .thief = NOBODY, .whole = 1, .store = LITTLE}, {"whole funding, too little at first", "hhh", INCLUDE, .thief = NO_WALLET, .whole = 1, .store = LITTLE},
     {"whole payment, always too little", "hhh", INCLUDE, .thief = NOBODY, .whole = 1, .store = TOO_LITTLE}, {"whole, too little, and a thief later", "hhh", INCLUDE, .thief = LATER, .whole = 1, .store = LITTLE},
-    {"whole payment, archived at first", "hhh", INCLUDE, .thief = NOBODY, .whole = 1, .store = GONE}, {"whole funding, archived at first", "hhh", INCLUDE, .thief = NO_WALLET, .whole = 1, .store = GONE},
+    {"whole payment, archived at first", "hhh", INCLUDE, .thief = NOBODY, .whole = 1, .store = GONE}, {"whole funding, archived at first", "hhh", INCLUDE, .thief = NO_WALLET, .whole = 1, .store = GONE}, {"whole payment, archived at first, and a thief later", "hhh", INCLUDE, .thief = LATER, .whole = 1, .store = GONE},
     {"whole payment, still archived", "hhh", INCLUDE, .thief = NOBODY, .whole = 1, .store = ALL_GONE}, {"whole payment, too little, then archived", "hhh", INCLUDE, .thief = NOBODY, .whole = 1, .store = BOTH},
     {"whole funding, too little, then archived", "hhh", INCLUDE, .thief = NO_WALLET, .whole = 1, .store = BOTH},
     {"whole, it failed, and a thief later", "hhh", INCLUDE, 0, 0, 0, 0, LATER, 1, FAILED}, {"whole payment, the store lies", "hhh", INCLUDE, 0, 0, 0, 0, NOBODY, 1, LIAR},

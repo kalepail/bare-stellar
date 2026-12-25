@@ -127,7 +127,7 @@ def start():
             assert n == 1, (old, n)
         open(f"{DIR}/{file}", "w").write(t)
     key_of = lambda k: "{" + ", ".join(map(str, k)) + "}"
-    change("src/consensus.c", (r"static const network TESTNET = \{.*?\}\};", f'static const network TESTNET = {{"local", "{PASS}", "127.0.0.1", "/", 11625, 9, 1, 1, {{{{"{ip()}", {key_of(pub)}}}}}}};'))
+    change("src/consensus.c", (r"static const network TESTNET = \{.*?\}\};", f'static const network TESTNET = {{"{PASS}", "127.0.0.1", "/", 11625, 9, 1, 1, {{{{"{ip()}", {key_of(pub)}}}}}}};'))
     change("src/client.c", (r"close_time \+ 7", "close_time + 1"))   # what counts as the newest ledger is at most 7 seconds old, which is 7 of these
     change("src/run.c", (r"\.by = by\}", ".by = by, .restore = RESTORE}"))
     change("pq/pq.c", (r"static const holder MADE_THE_MAKER = \{.*?\}\};", f"static const holder MADE_THE_MAKER = {{false, {key_of(root)}}};"),

@@ -15,6 +15,14 @@ rows, wrong = [], []
 def http(url, body=None):
     r = urllib.request.Request(url, json.dumps(body).encode() if body else None, {"User-Agent": "test", "Content-Type": "application/json"})
     return json.loads(urllib.request.urlopen(r, timeout=60).read())
+def friendbot(who):
+    """Money for a new account. Sometimes it has too much to do. If it gave some and could not say so, it says 400 the next time."""
+    for _ in range(6):
+        try: return http(f"https://friendbot.stellar.org/?addr={who}")
+        except OSError as e:
+            if getattr(e, "code", 0) == 400: return
+            time.sleep(5)
+    sys.exit("friendbot does not answer")
 def rpc(method, params=None): return http("https://soroban-testnet.stellar.org", {"jsonrpc": "2.0", "id": 1, "method": method} | ({"params": params} if params else {}))["result"]
 def check(what, good, more=""):
     print("ok   " if good else "WRONG", what, "" if good else more, flush=True)
@@ -34,7 +42,7 @@ WASM = f"{DIR}/token.wasm"
 subprocess.run(["wat2wasm", "token/token.wat", "-o", WASM], check=True)
 key = {r: f"{DIR}/{r}" for r in ("admin", "holder", "spender", "thief")}
 who = {r: subprocess.run([TOKEN, "keygen", k], capture_output=True, text=True, check=True).stdout.strip() for r, k in key.items()}
-with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(lambda a: http(f"https://friendbot.stellar.org/?addr={a}"), who.values()))
+with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(friendbot, who.values()))
 text = token("the code, and the token with its admin", "create", key["admin"], WASM, sends=2)
 C = re.search(r"token (C\w{55})", text)[1]
 open(f"{DIR}/address", "w").write(C + "\n")

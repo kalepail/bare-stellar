@@ -15,6 +15,14 @@ todo, wrong = [], []
 def http(url, body=None):
     r = urllib.request.Request(url, json.dumps(body).encode() if body else None, {"User-Agent": "test", "Content-Type": "application/json"})
     return json.loads(urllib.request.urlopen(r, timeout=60).read())
+def friendbot(who):
+    """Money for a new account. Sometimes it has too much to do. If it gave some and could not say so, it says 400 the next time."""
+    for _ in range(6):
+        try: return http(f"https://friendbot.stellar.org/?addr={who}")
+        except OSError as e:
+            if getattr(e, "code", 0) == 400: return
+            time.sleep(5)
+    sys.exit("friendbot does not answer")
 def check(what, good, more=""):
     print("ok   " if good else "WRONG", what, "" if good else more, flush=True)
     if not good: wrong.append(what)
@@ -72,25 +80,28 @@ check("c is for a's wallet", wallet[C] == wallet[A])
 D = f"{DIR}/d"
 t = pq("key d", "keygen", D, sends=0); account[D], wallet[D] = [re.search(rf"\b{x}[A-Z2-7]{{55}}\b", t)[0] for x in "GC"]
 def tokens():
-    http(f"https://friendbot.stellar.org/?addr={account[D]}"); pq("d's wallet, which never gets any XLM", "wallet", D)
+    friendbot(account[D]); pq("d's wallet, which never gets any XLM", "wallet", D)
     own = re.search(r"token +(C\w+)", pq("d's own token", "token", D))[1]
     pq("d makes 1,000", "mint", D, 1000)
     pq("d sends some to an account", "send", D, "own", account[B], 300); pq("d sends some to a contract", "send", D, own, wallet[B], 200)
     pq("d sends more than there is", "send", D, "own", account[B], 501, works=False); pq("d's own token a second time", "token", D, works=False)
     check("everybody has their coins", [holds(own, x) for x in (wallet[D], account[B], wallet[B])] == [500, 300, 200], str([holds(own, x) for x in (wallet[D], account[B], wallet[B])]))
 def assets(code):
-    cli("keys", "generate", code, "--network", "testnet", "--fund"); issuer = cli("keys", "address", code); asset = f"{code}:{issuer}"
+    by = f"{DIR}/{code}"; friendbot(re.search(r"\bG[A-Z2-7]{55}\b", pq(f"{code}: a key that pays the fees for d", "keygen", by, sends=0))[0])   # one account can only send one thing at a time, a wallet many
+    cli("keys", "generate", code); issuer = cli("keys", "address", code); friendbot(issuer); asset = f"{code}:{issuer}"
     cli("contract", "asset", "deploy", "--asset", asset, "--source", code, "--network", "testnet"); at = cli("contract", "id", "asset", "--asset", asset, "--network", "testnet")
     check(f"{code}: pq knows the same address for it", re.search(r"token +(C\w+)", pq("address", "address", D, asset, sends=0))[1] == at)
-    while not entry(raw(wallet[D]), n4(20)): time.sleep(1)
+    for _ in range(90):                                                         # until d has a wallet
+        if entry(raw(wallet[D]), n4(20)): break
+        time.sleep(1)
     cli("contract", "invoke", "--id", at, "--source", code, "--network", "testnet", "--", "transfer", "--from", issuer, "--to", wallet[D], "--amount", "50")
-    pq(f"{code}: d sends some to a contract that has none", "send", D, asset, wallet[B], 7); pq(f"{code}: again", "send", D, asset, wallet[B], 8)
-    pq(f"{code}: d sends some back to the issuer", "send", D, asset, issuer, 9); pq(f"{code}: an account that did not ask for it", "send", D, asset, account[B], 1, works=False)
+    pq(f"{code}: d sends some to a contract that has none", "send", by, asset, wallet[B], 7, D); pq(f"{code}: again", "send", by, asset, wallet[B], 8, D)
+    pq(f"{code}: d sends some back to the issuer", "send", by, asset, issuer, 9, D); pq(f"{code}: an account that did not ask for it", "send", by, asset, account[B], 1, D, works=False)
     check(f"{code}: everybody has theirs", [holds(at, x) for x in (wallet[D], wallet[B])] == [26, 15], str([holds(at, x) for x in (wallet[D], wallet[B])]))
 with concurrent.futures.ThreadPoolExecutor(11) as pool:
     others = [pool.submit(tokens), pool.submit(assets, "BARE"), pool.submit(assets, "BARESTELLAR")]
     def at_once(*jobs): return [f.result() for f in [pool.submit(*j[:-1], **j[-1]) for j in jobs]]
-    at_once(*[(http, f"https://friendbot.stellar.org/?addr={account[k]}", {}) for k in (A, B, C)])
+    at_once(*[(friendbot, account[k], {}) for k in (A, B, C)])
     pq("money for a, before the wallet exists", "fund", A, 100 * X)
     pq("a pays without a wallet", "pay", A, account[B], X, works=False)
     pq("b creates a's wallet", "wallet", B, A)
