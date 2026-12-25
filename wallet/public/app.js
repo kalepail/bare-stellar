@@ -24,6 +24,7 @@ const keyFile = secret => ({ key: new TextEncoder().encode(secret + '\n') });
 const last = (said, pattern) => [...said.matchAll(pattern)].at(-1);
 // What became of the last transaction that a command sent. until: the last ledger it can be in.
 function outcome(said) {
+  said = said.slice(said.lastIndexOf('\nsending ') + 1);
   const [, hash, until] = last(said, /^sending ([0-9a-f]{64}), good until ledger (\d+)\n/gm) ?? [], ledger = last(said, /included in ledger (\d+)/g)?.[1];
   const check = last(said, /: pq result \d+ ([0-9a-f]{64}) ([0-9a-f]{64})/g);
   return { ...hash && { hash, until: +until }, ...ledger && { ledger: +ledger }, ...check && { header: check[1], hash: check[2] } };
@@ -33,8 +34,8 @@ const proven = said => /^succeeded,/m.test(said) ? 'confirmed' : /^failed,/m.tes
 // ---- what is kept in this browser ----------------------------------------------------------------
 
 // secret: what is in the key file, so the secret key, and for a backup key a second line with the wallet's address
-// address (the wallet), payer (the account for fees), made (it is on the network), funded (by the faucet), tried (hash of the first
-// try to make it: if setting up was cut short, a later one fails because that one worked)
+// address (the wallet), payer (the account for fees), made (it is on the network), paid (the ledger until which it can pay, see keep),
+// funded (by the faucet), tried (hash of the first try to make it: if setting up was cut short, a later one fails because that one worked)
 // read: { ledger, stroops }: what the wallet had after that ledger. All that happened later is in items
 // items: { id, kind, to, from, amount, at, state, hash, until, ledger, header, line }, newest first. amount is in stroops, less than
 // 0 if sent. line: which proven transfer it is. A change of keys has no amount, and if it was cut short, nothing here can say
@@ -162,13 +163,27 @@ const setup = () => navigator.locks.request(NAME, async () => { // one browser t
     const now = outcome(said);
     if (now.hash) change(w => { w.tried ??= now.hash; });
     if (!now.header) return;
-    if (!load().made) change(w => { w.made = true; w.items.unshift({ id: 2, kind: 'made', at: Date.now(), state: 'sent', ...now }); });
+    change(w => {
+      const x = w.items.find(x => x.id === 2);
+      w.made = true;
+      if (x) Object.assign(x, now); else w.items.unshift({ id: 2, kind: 'made', at: Date.now(), state: 'sent', ...now });
+    });
     became(2, proven(said));
     done(true);
   }).then(() => { working.delete(2); done(false); }));
   if (!made) return failed(unreachable);
+  setTimeout(keep, 60000); // not at once, because the first payment would have to wait for it
   scrollTo(0, 0);
   function failed(why) { $('setup-error').textContent = why; $('again').hidden = false; show(); }
+});
+// A wallet is paid for until some ledger, and cannot pay after it. A new one has 7 days. So this pays for 180, the most there is, whenever
+// less than half of that is left, and brings the wallet back if it was too late.
+const DAY = 17280; // in ledgers
+const keep = () => navigator.locks.request(NAME, async () => {
+  const { made, paid, read, address, secret } = load() ?? {};
+  if (!made || paid > read.ledger + 90 * DAY) return;
+  const { code, said } = await pq(['renew', 'key', '180'], keyFile(secret));
+  if (!code) change(w => { if (w.address === address) w.paid = outcome(said).ledger + 180 * DAY; });
 });
 $('again').onclick = () => { localStorage.clear(); $('setup-error').textContent = ''; $('again').hidden = true; $('create').onclick(); };
 
@@ -184,7 +199,7 @@ $('restore').onsubmit = async e => {
     const w = await open(at ? `${key}\n${at}` : key), read = await look(w.address, 0);
     if (read.stroops === null && [...(await newest()).values()].some(names => touches(names, w.address))) read.stroops = '0'; // it is newer than that
     if (read.stroops === null) wrong('secret', 'There’s no wallet for this key. If it’s a backup key, please paste all of it. Otherwise, you can create a new wallet.');
-    else { if (at) await gift(w.payer); save({ ...w, read, made: true }); refresh(); $('secret').value = ''; $('back').onclick(); scrollTo(0, 0); }
+    else { if (at) await gift(w.payer); save({ ...w, read, made: true }); refresh(); keep(); $('secret').value = ''; $('back').onclick(); scrollTo(0, 0); }
   } catch { wrong('secret', unreachable); }
   $('open').disabled = false; $('open').textContent = 'Open wallet';
 };
@@ -250,13 +265,17 @@ const send = (item, args, sent, twice) => new Promise(done => {
   const id = Date.now(), { secret } = load();
   const set = fields => change(w => { const x = w.items.find(x => x.id === id); if (x && x.state !== 'confirmed') Object.assign(x, fields); });
   const drop = why => { change(w => { w.items = w.items.filter(x => x.id !== id); }); done({ text: why }); };
-  let ledger;
+  let hash, ledger;
   working.add(id);
   change(w => w.items.unshift({ id, ...item, at: id, state: 'sending' }));
   pq(args, keyFile(secret), said => {
     const now = outcome(said);
     if (/already included/.test(said)) return drop(twice);
-    if (now.hash && !ledger) { set(now); if (sending) { sending = 'Sending…'; label(); } } // kept before it is sent
+    if (now.hash !== hash) { // kept before it is sent. The program sends another one only if this one can no longer count
+      ({ hash } = now); ledger = undefined;
+      set({ state: 'sending', ledger, header: undefined, ...now });
+      if (sending) { sending = 'Sending…'; label(); }
+    }
     if (now.ledger && !ledger) {
       ledger = now.ledger;
       set({ ...now, state: 'sent', at: Date.now() });
@@ -425,5 +444,5 @@ navigator.locks.request(NAME, { ifAvailable: true }, lock => {
   if (lock) change(w => {
     for (const x of w.items) if (x.state === 'sending' || (x.state === 'sent' && !x.header)) { if (x.hash) cut(x); else x.state = 'failed'; }
   });
-}).then(() => { if (load() && !load().made) setup(); });
+}).then(() => { if (load()) return load().made ? keep() : setup(); });
 refresh();

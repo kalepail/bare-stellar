@@ -3,9 +3,12 @@
 // the same key for other things, and an adversary who holds every signed transaction and submits any of them at any time.
 #define TESTING
 #include "../pq/pq.c"
+#include "../pq/keyfile.c"
+static const char *file_of[2];                                 // two key files whose secrets differ in one bit
 
 static bool funds(transaction *t, const u8 net[32], const tx_params *p, const keypair *k, const holder *to, i64 n) {
     static wallet m; static request x; const holder me = account_of(p->source);
+    m.owner = file_of[0];
     return payment_of(&x, net, &m, &me, to, n) && tx_fund(t, net, p, k, &x);
 }
 static u64 state = 88172645463325252ull;
@@ -14,13 +17,13 @@ typedef struct { i64 seq; u32 max_ledger, request; u64 made; } attempt;
 enum { START = 6402700, LEDGERS = 40, OURS = 1 };
 
 // Is a repeated payment recognized, in another window and with another number? And is no other payment taken for it?
-static bool request_of(u8 out[32], u32 window, u32 step, u8 to_key, i64 amount, bool to_contract) {
+static bool request_of(u8 out[32], u32 window, u32 step, u8 to_key, i64 amount, bool to_contract, u32 doubled) {
     static transaction t;
     u8 net[32], seed[32];
     keypair k;
     holder to = {to_contract, {to_key}};
     network_id(net, "test"); __builtin_memset(seed, 1, 32); keypair_from_seed(&k, seed);
-    tx_params p = {.seq = ((i64)(window * WINDOW + WINDOW - 1) << 32) + 1 + step, .max_ledger = (window + 1) * WINDOW, .inclusion_fee = 100};
+    tx_params p = {.seq = ((i64)(window * WINDOW + WINDOW - 1) << 32) + 1 + step, .max_ledger = (window + 1) * WINDOW, .inclusion_fee = 100, .doubled = doubled};
     copy(p.source, k.pub, 32);
     bool built = to_contract ? funds(&t, net, &p, &k, &to, amount) : tx_pay(&t, net, &p, &k, to.key, amount);
     request_hash(out, r_over(tx_envelope(&t), tx_size(&t)));
@@ -32,10 +35,27 @@ static bool recognizes(void) {
     for (int kind = 0; kind < 2; kind++) for (u32 i = 0; i < 50; i++) {
         u32 window = 800000 + below(1000);
         i64 amount = below(3) ? 1 + below(1u << 31) : window * WINDOW + WINDOW; // sometimes the same number as the last ledger
-        ok &= request_of(a, window, 0, 5, amount, kind) && request_of(b, window + below(9), below(9), 5, amount, kind) && equal(a, b, 32);
-        ok &= request_of(b, window, 0, 5, amount + 1, kind) && !equal(a, b, 32);
-        ok &= request_of(b, window, 0, 6, amount, kind) && !equal(a, b, 32);
-        ok &= request_of(b, window, 0, 5, amount, !kind) && !equal(a, b, 32);
+        ok &= request_of(a, window, 0, 5, amount, kind, 0) && request_of(b, window + below(9), below(9), 5, amount, kind, below(4)) && equal(a, b, 32);
+        ok &= request_of(b, window, 0, 5, amount + 1, kind, 0) && !equal(a, b, 32);
+        ok &= request_of(b, window, 0, 6, amount, kind, 0) && !equal(a, b, 32);
+        ok &= request_of(b, window, 0, 5, amount, !kind, 0) && !equal(a, b, 32);
+    }
+    return ok;
+}
+// Of several that asked for the same, because one had declared too little, the newest counts, in whatever order their ledgers came.
+static bool newest(void) {
+    static client c; static transaction t; u8 h[32]; bool ok = true;
+    u8 net[32], seed[32] = {1}; keypair k; tx_params p = {.seq = 1, .max_ledger = 8}; permission by = {{1}, {2}, false};
+    network_id(net, "test"); keypair_from_seed(&k, seed); copy(p.source, k.pub, 32); tx_pay(&t, net, &p, &k, seed, 5); request_hash(h, r_over(tx_envelope(&t), tx_size(&t)));
+    for (int i = 0; i < 2000; i++) {
+        u64 best = 0, since = below(2) ? below(12) : 0;
+        c.owns = (int)below(WINDOW + 1);
+        for (int n = 0; n < c.owns; n++) {
+            const bool same = below(2); const u64 ledger = 1 + (u64)(5 * n + i) % WINDOW;
+            c.own[n] = (own_tx){.ledger = ledger, .delivers = same}; if (same) copy(c.own[n].request, h, 32);
+            if (same && ledger > since && ledger > best) best = ledger;
+        }
+        for (int with = 0; with < 2; with++) { const own_tx *o = same_request(&c, &t, with ? &by : null, since); ok &= best ? o && o->ledger == best : !o; }
     }
     return ok;
 }
@@ -45,12 +65,12 @@ static bool recognizes(void) {
 static reader lent(transaction *t, permission *by, u8 sender, u32 window, u32 step, u8 to_key, i64 amount) {
     static wallet m; static request x;
     u8 net[32], seed[32];
-    keypair owner, k;
+    keypair k;
     holder to = {false, {to_key}};
-    network_id(net, "test"); __builtin_memset(seed, 1, 32); keypair_from_seed(&owner, seed); seed[0] = sender; keypair_from_seed(&k, seed);
+    network_id(net, "test"); __builtin_memset(seed, 1, 32); seed[0] = sender; keypair_from_seed(&k, seed);
     tx_params p = {.seq = ((i64)(window * WINDOW + WINDOW - 1) << 32) + 1 + step, .max_ledger = (window + 1) * WINDOW, .inclusion_fee = 100};
     copy(p.source, k.pub, 32);
-    wallet_of(&m, net, &owner, null);
+    wallet_of(&m, net, file_of[0], null);
     if (amount ? !payment_of(&x, net, &m, &m.at, &to, amount) : !keys_of(&x, &m, &to.key, 1)) return (reader){0};   // 0: another key for the wallet, instead of a payment
     *by = x.by;
     if (!tx_ask(t, net, &p, &k, &x)) return (reader){0};
@@ -62,9 +82,9 @@ static bool lends(void) {
     permission by, by2;
     bool ok = true;
     {                                                              // nobody can work the number out without the owner's secret
-        static wallet m; keypair owner; u8 seed[32] = {1}, net[32] = {0};
+        static wallet m; u8 net[32] = {0};
         static request x; const holder from = {true, {4}}, to = {false, {5}};
-        for (int i = 0; i < 2; i++) { keypair_from_seed(&owner, seed); wallet_of(&m, net, &owner, null); ok &= payment_of(&x, net, &m, &from, &to, 5); *(i ? &by2 : &by) = x.by; seed[31] ^= 1; }
+        for (int i = 0; i < 2; i++) { wallet_of(&m, net, file_of[i], null); ok &= payment_of(&x, net, &m, &from, &to, 5); *(i ? &by2 : &by) = x.by; }
         ok &= !equal(by.request, by2.request, 32);
     }
     for (u32 i = 0; i < 6; i++) {
@@ -126,10 +146,11 @@ static bool lending(void) {
 }
 
 ENTRY {
-    (void)argc; (void)argv;
+    (void)argc;
+    { u8 seed[32]; __builtin_memset(seed, 1, 32); file_of[0] = key_file(argv[0], seed); seed[7] ^= 1; file_of[1] = key_file(argv[0], seed); }
     if (!lends()) { print("what a wallet signs is not the same, or not recognized\nFAILED\n"); return 1; }
     if (!lending()) { print("FAILED\n"); return 1; }
-    if (!recognizes()) { print("a repeated payment is not told from another one\nFAILED\n"); return 1; }
+    if (!recognizes() || !newest()) { print("a repeated payment is not told from another one\nFAILED\n"); return 1; }
     u64 worlds = 300000, sent_twice = 0, repeats = 0, applied = 0, recognized = 0, late_twice = 0, stale = 0;
     for (u64 world = 0; world < worlds; world++) {
         static attempt open[400]; int opens = 0;

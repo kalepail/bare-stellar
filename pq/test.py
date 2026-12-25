@@ -5,7 +5,7 @@ contract  attacks.py: who gets in and who does not, in Stellar's own contract ho
 client    each command would send what it was told, signed for that alone, to the right wallet, and never a list of keys that would lock it
 host      what a transaction says it touches is what the host touches, and what it declares is enough
 games     seqtest.c, liars.c and tests/storetest.c: repeated commands, and validators and a store that lie, also against whole commands
-mutants   the protection against paying twice and against losing the wallet is broken in 50 ways, one at a time. Is each noticed?
+mutants   the protection against paying twice, losing the wallet and leaving keys in memory is broken in 67 ways, one at a time. Is each noticed?
 
 Needs wat2wasm, tests/hostcheck, and for one check an OpenSSL that knows ML-DSA. test.py NAME... runs only those, and several can run at once.
 """
@@ -55,10 +55,10 @@ def sender(d, to):
     for t in "src", "pq": shutil.copytree(f"{d}/{t}", f"{to}/{t}")
     text = open(f"{to}/src/run.c").read()
     open(f"{to}/src/run.c", "w").write(swap(text, ("static bool deliver(", "static bool really_deliver(")) + '''
-static bool deliver(const char *step, const keypair *payer, const permission *by, builder build, const void *what) {
-    tx_params p = {.seq = 1, .max_ledger = 1008, .inclusion_fee = 100, .by = by}; u8 net[32];
-    copy(p.source, payer->pub, 32); network_id(net, ON->passphrase);
-    if (!build(&TX, net, &p, payer, what)) die("could not build it");
+static bool deliver(const char *step, const char *payer, const permission *by, builder build, const void *what) {
+    tx_params p = {.seq = 1, .max_ledger = 1008, .inclusion_fee = 100, .by = by}; u8 net[32]; keypair k;
+    load_key(&k, payer); copy(p.source, k.pub, 32); network_id(net, ON->passphrase);
+    if (!build(&TX, net, &p, &k, what)) die("could not build it");
     print("tx "); print_hex(tx_envelope(&TX), tx_size(&TX)); print("\\n");
     return true;
 }''')
@@ -209,28 +209,28 @@ MUTANTS = [ # what is broken, the file, what is there, what takes its place
     ("number does not follow the window", "src/tx.c", "store32be(b + 32, max_ledger);", "store32be(b + 32, 0);"),
     ("number follows only the window", "src/tx.c", "copy(b, by->request, 32); store32be", "zero(b, 32); store32be"),
     ("number follows the sequence number", "pq/pq.c", "permission_number(&x->by, p->max_ledger);", "(u64)p->seq;"),
-    ("what is asked for is not in the number", "pq/pq.c", "    w_agreed(&w, &x->call);\n    copy", "    copy"),
-    ("anybody can work the number out", "pq/pq.c", 'x->m->seed, "bare permission"', '(const u8[32]){0}, "bare permission"'),
+    ("what is asked for is not in the number", "pq/pq.c", "    w_agreed(&w, &x->call);\n    load_key", "    load_key"),
+    ("anybody can work the number out", "pq/pq.c", 'k.seed, "bare permission"', '(const u8[32]){0}, "bare permission"'),
     ("second form not known", "src/client.c", "by && form <= 3", "by && form <= 2"),
     ("first form not known", "src/client.c", "u8 form = 2; by", "u8 form = 3; by"),
     ("others not noticed beforehand", "src/client.c", "if (all > ours) c->elsewhere = slot;", ""),
     ("others not noticed on the way", "src/client.c", 'if (deliveries(set, "W", p->by, p->max_ledger) > mine) r->elsewhere = slot;', ""),
     ("own one counts as somebody else's", "src/client.c", "> mine) r->elsewhere", "> 0) r->elsewhere"),
     ("stops looking one ledger early", "src/client.c", "slot < window_end(r->ledger) && !r->elsewhere", "slot + 1 < window_end(r->ledger) && !r->elsewhere"),
-    ("own earlier one not recognized", "src/client.c", "by ? c->own[i].delivers != 0 :", "by ? false :"),
+    ("own earlier one not recognized", "src/client.c", "by ? o->delivers != 0 :", "by ? false :"),
     ("only the first is counted", "src/walk.c", "&& !s->count++) s->found", "&& !s->count && (s->count = 1)) s->found"),
     ("a lost sequence number is the end", "src/client.c", "r->dead = !p->by || mine;", "r->dead = true;"),
     ("an own earlier try is somebody else", "src/client.c", 'other ? deliveries(e, "T", p->by, p->max_ledger) : ours == PRESENT;', "ours == PRESENT;"),
     ("an own earlier try does not end it", "src/client.c", "r->dead = !p->by || mine;", "r->dead = !p->by;"),
-    ("deliver: sends although it was sent", "src/run.c", "before = same_request(&LINE, &TX, by);", "before = null;"),
-    ("deliver: says new although it was not", "src/run.c", 'known yet\\n");\n    return !before;', 'known yet\\n");\n    return true;'),
+    ("deliver: sends although it was sent", "src/run.c", "before = same_request(&LINE, &TX, by, since);", "before = null;"),
+    ("deliver: says new although it was not", "src/run.c", 'known yet\\n");\n        return !before;', 'known yet\\n");\n        return true;'),
     ("deliver: says new when proven, although it was not", "src/run.c", "&t)) return !before;", "&t)) return true;"),
-    ("deliver: does not wait although it failed", "src/run.c", "if (say(known, &t)) return !before;", "say(known, &t); if (known == RESULT_OK) return !before;"),
+    ("deliver: does not wait although it failed", "src/run.c", "else if (say(known, &t)) return !before;", "else { say(known, &t); if (known == RESULT_OK) return !before; }"),
     ("deliver: goes on although it failed", "src/run.c", "if (known == RESULT_OK) sys_exit(1);", ""),
-    ("deliver: waits although it worked", "src/run.c", "if (say(known, &t)) return !before;", "say(known, &t);"),
+    ("deliver: waits although it worked", "src/run.c", "else if (say(known, &t)) return !before;", "else say(known, &t);"),
     ("deliver: asks the store once", "src/run.c", "if (s == RESULT_OK || now_ms() - began >= PROOF_MS) return s;", "return s;"),
     ("a failure is a success", "src/run.c", "return !r->code;", "return true;"),
-    ("deliver: not proven counts as done", "src/run.c", "    unproven = true;\n", ""),
+    ("deliver: not proven counts as done", "src/run.c", "        unproven = true;\n", ""),
     ("deliver: may still be included counts as over", "src/run.c", "stop(UNSURE, problem);", "die(problem);"),
     ("the header can be any", "src/store.c", "if (!equal(h, header_hash, 32)) return RESULT_BAD;", ""),
     ("the results can be any", "src/store.c", "r.bad || !equal(h, want, 32) ?", "r.bad ?"),
@@ -241,13 +241,30 @@ MUTANTS = [ # what is broken, the file, what is there, what takes its place
     ("fee bumps are not looked into", "src/store.c", "if (load32be(hash + 40) == 1) hash += 44;", ""),
     ("the file can be another ledger's", "src/store.c", "r_u32(&r) != ledger || r_u32(&r) != ledger ||", "!r_u32(&r) || !r_u32(&r) ||"),
     ("deliver: does not wait for the end", "src/run.c", "bool saw = outlast(&LINE, by, &r);", "bool saw = true;"),
-    ("deliver: a thief later is not told", "src/run.c", "        if (r.elsewhere) by_somebody_else(r.elsewhere);\n        if (!saw)", "        if (!saw)"),
+    ("deliver: a thief later is not told", "src/run.c", "            if (r.elsewhere) by_somebody_else(r.elsewhere);\n            if (!saw)", "            if (!saw)"),
     ("deliver: not having seen is not told", "src/run.c", 'if (!saw) stop(', 'if (false) stop('),
+    ("a ledger that was dropped counts", "src/client.c", "    if (!v.empty) {", "    if (true) {"),
+    ("a ledger that was dropped counts beforehand", "src/client.c", "if (!final_value(c, slot)->empty) missing", "missing"),
+    ("a ledger that was dropped counts afterwards", "src/client.c", "        if (v.empty) continue;\n", ""),
+    ("too little: never again", "src/run.c", "p.doubled < 3;", "false;"),
+    ("too little: again for ever", "src/run.c", "p.doubled < 3;", "true;"),
+    ("too little: again with the same", "src/run.c", "p.doubled++; since", "since"),
+    ("too little: the one that failed counts as sent", "src/run.c", "since = r.ledger; ", ""),
+    ("too little: any failure is that", "src/store.c", "out->code && call == -3;", "out->code != 0;"),
+    ("too little: what was doubled is another request", "src/client.c", "? 20 + 76 : 76", "? 76 : 76"),
+    ("too little: any earlier try will do", "src/client.c", "since = o->ledger; }", "}"),
+    ("the payer's key stays in memory", "src/run.c", "        wipe(&k, sizeof k);\n        if (!built)", "        if (!built)"),
+    ("the payer's key stays in memory from the start", "src/run.c", "copy(p.source, k.pub, 32); wipe(&k, sizeof k);", "copy(p.source, k.pub, 32);"),
+    ("the owner's key stays in memory", "pq/pq.c", "    wipe(&key.key, sizeof key - sizeof key.pub); ", ""),
+    ("the owner's key stays in memory from the start", "pq/pq.c", " wipe(&key, sizeof key);\n    sha256(m->code", "\n    sha256(m->code"),
+    ("a key file's text stays in memory", "src/run.c", "    wipe(text, sizeof text); wipe(seed, sizeof seed);\n}\n// step:", "}\n// step:"),
+    ("no answer counts as not published", "src/store.c", "status == 404 ?", "true ?"),
+    ("not published counts as no answer", "src/store.c", "status == 404 ?", "false ?"),
     ("keys: the one that signs is left out", "pq/pq.c", "return w_keys(&x->args, ids, n + 1)", "return w_keys(&x->args, ids + 1, n)"),
     ("keys: one of the others is left out", "pq/pq.c", "return w_keys(&x->args, ids, n + 1)", "return w_keys(&x->args, ids, n ? n : 1)"),
     ("keys: not in order", "pq/pq.c", "k && !after(ids[k], ids[k - 1]); k--", "false; k--"),
     ("keys: the last one is not asked for", "pq/pq.c", "keys_of(&x, &m, others, (u32)argc - 3)", "keys_of(&x, &m, others, argc > 3 ? (u32)argc - 4 : 0)"),
-    ("keys: all are read into one place", "pq/pq.c", "strkey_decode(others[k - 3], STRKEY_HASH", "strkey_decode(others[0], STRKEY_HASH"),
+    ("keys: all are read into one place", "pq/pq.c", "strkey_decode(others[a - 3], STRKEY_HASH", "strkey_decode(others[0], STRKEY_HASH"),
     ("keys: a wrong list is sent all the same", "pq/pq.c", 'die("name every key once', 'print("name every key once'),
     ("keys: two changes can count at once", "pq/pq.c", "one ? 0 : w.len", "w.len"),
     ("keys: something else is signed", "pq/pq.c", "w_u32(&s, 10);", "w_u32(&s, 9);"),
@@ -266,7 +283,7 @@ def mutant(a):
     return what, games(d)[0]
 def mutants():
     only = os.environ.get("ONLY", "")                                           # those with this in their description
-    with concurrent.futures.ThreadPoolExecutor(6) as pool: results = list(pool.map(mutant, [m for m in enumerate(MUTANTS) if only in m[1][0]]))
+    with concurrent.futures.ThreadPoolExecutor(10) as pool: results = list(pool.map(mutant, [m for m in enumerate(MUTANTS) if only in m[1][0]]))
     for what, noticed in results: print(f"  noticed by {' and '.join(noticed)}: {what}" if noticed else f"  MISSED: {what}")
     return all(n for _, n in results)
 

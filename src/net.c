@@ -121,29 +121,30 @@ static int http_next(http_stream *h) { // next byte, or -1
     }
     return h->buf[h->pos++];
 }
-static bool http_get(http_stream *h, const char *host, u16 port, const char *path, u64 deadline) {
+// The status, or 0 without an answer. If it is 200, the body can be read.
+static int http_get(http_stream *h, const char *host, u16 port, const char *path, u64 deadline) {
     u8 ip[4];
     char req[600];
     usize n = 0;
     const char *parts[] = {"GET ", path, " HTTP/1.0\r\nHost: ", host, "\r\n\r\n"};
     for (usize i = 0; i < countof(parts); i++) {
         usize k = str_len(parts[i]);
-        if (n + k > sizeof req) return false;
+        if (n + k > sizeof req) return 0;
         copy(req + n, parts[i], k);
         n += k;
     }
     *h = (http_stream){.fd = -1, .deadline = deadline};
-    if (!resolve(ip, host) || (h->fd = tcp_connect(ip, port, deadline)) < 0) return false;
+    if (!resolve(ip, host) || (h->fd = tcp_connect(ip, port, deadline)) < 0) return 0;
+    int status = 0;
     if (tcp_send(h->fd, req, n, deadline)) {
-        char status[13] = {0};
-        for (int i = 0; i < 12; i++) { int c = http_next(h); if (c < 0) break; status[i] = (char)c; }
-        if (status[9] == '2' && status[10] == '0' && status[11] == '0')
+        for (int i = 0; i < 12; i++) { int c = http_next(h); if (c < 0) { status = 0; break; } if (i > 8) status = 10 * status + c - '0'; }
+        if (status == 200)
             for (int newlines = 0, c; (c = http_next(h)) >= 0; ) {
-                if (c == '\n') { if (++newlines == 2) return true; }
+                if (c == '\n') { if (++newlines == 2) return status; }
                 else if (c != '\r') newlines = 0;
             }
     }
     sys_close(h->fd);
     h->fd = -1;
-    return false;
+    return status == 200 ? 0 : status;                          // 200, but it ended before the body
 }

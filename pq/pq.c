@@ -23,9 +23,9 @@ static const u8 MAKER[123] = {
 };
 static const holder MADE_THE_MAKER = {false, { // the account that created it, GBU3VYB3TDQXFQZGB5YGIBP4YCHDMZFWVDIY2NSNQO7UVF5DRZPK3VQI. It has no power over it
     105, 186, 224, 59, 152, 225, 114, 195, 38, 15, 112, 100, 5, 252, 192, 142, 54, 100, 182, 168, 209, 141, 54, 77, 131, 191, 74, 151, 163, 142, 94, 173}};
-// Instructions, bytes and fees are declared beforehand. test.py compares them with what is used. What is not used of the fee
-// comes back, and too few instructions make it fail, which costs the fee and moves nothing.
-enum { ASK_WORK = 3350000, FUND_WORK = 250000, MAKE_WORK = 600000, FEE = 1000000 };
+// How many instructions a call may use is only a first guess, about twice what it takes today, because validators change their prices. deliver()
+// doubles it if it was too little. 10,000 instructions cost 3 stroops, used or not. What is not used of the rest of the fee comes back.
+enum { ASK_WORK = 6500000, FUND_WORK = 400000, MAKE_WORK = 900000, FEE = 1000000 };
 enum { MANY = 8 };                // keys that this program lets a wallet have. The contract takes more
 
 // The keys that count, as the wallet keeps them: a map, and under the SHA-256 of each key nothing. In order, and each only once.
@@ -39,14 +39,22 @@ static bool w_keys(writer *w, u8 ids[][32], u32 n) {
     for (u32 i = 0; i < n; i++) { w_u32(w, SCV_BYTES); w_var(w, ids[i], 32); w_u32(w, SCV_BYTES); w_u32(w, 0); }
     return true;
 }
-// id: what the wallet knows this key by. made: what its constructor gets, if this is its first key. Otherwise it was told where it is.
-typedef struct { u8 seed[32], code[32], id[32], made[80]; bool first; mldsa_key key; holder maker, at; } wallet;
-static void wallet_of(wallet *m, const u8 network[32], const keypair *owner, const u8 *at) {
+// The key that signs for a wallet, made from the secret key in that file.
+static void owner_key(mldsa_key *key, const char *file) {
+    keypair k; u8 a[32];
+    load_key(&k, file);
+    hmac256(a, k.seed, "bare ML-DSA-65", 14, null, 0); mldsa_from_seed(key, a);
+    wipe(a, sizeof a); wipe(&k, sizeof k);
+}
+// owner: the key file. id: what the wallet knows this key by. made: what its constructor gets, if this is its first key. Otherwise it was told where it is.
+typedef struct { const char *owner; u8 code[32], id[32], made[80]; bool first; holder maker, at; } wallet;
+static void wallet_of(wallet *m, const u8 network[32], const char *owner, const u8 *at) {
+    static mldsa_key key;
     u8 a[32], b[sizeof m->made + 32], ids[1][32];                // the salt: the hash of what the constructor gets, and the code
     writer w = {.p = m->made, .cap = sizeof m->made};
-    copy(m->seed, owner->seed, 32);
-    hmac256(a, owner->seed, "bare ML-DSA-65", 14, null, 0); mldsa_from_seed(&m->key, a); wipe(a, sizeof a);
-    sha256(m->code, PQ, sizeof PQ); sha256(m->id, m->key.pub, sizeof m->key.pub);
+    m->owner = owner;
+    owner_key(&key, owner); sha256(m->id, key.pub, sizeof key.pub); wipe(&key, sizeof key);
+    sha256(m->code, PQ, sizeof PQ);
     m->maker.is_contract = m->at.is_contract = true; m->first = !at;
     sha256(a, MAKER, sizeof MAKER); contract_id(m->maker.key, network, &MADE_THE_MAKER, a);
     copy(ids[0], m->id, 32);
@@ -60,10 +68,11 @@ static void wallet_of(wallet *m, const u8 network[32], const keypair *owner, con
 typedef struct { const wallet *m; holder from, to; u8 xlm[32], b[MANY * 48 + 12]; writer args; invocation call; permission by; } request; // by: what the owner agrees to, see permission_number
 static bool ask(request *x, const u8 *contract, const char *function, u32 argc, bool one) {
     static u8 b[1024];
-    writer w = {.p = b, .cap = sizeof b};
+    writer w = {.p = b, .cap = sizeof b}; keypair k;
     x->call = (invocation){contract, function, argc, &x->args};
     w_agreed(&w, &x->call);
-    copy(x->by.wallet, x->m->at.key, 32); hmac256(x->by.request, x->m->seed, "bare permission", 15, b, one ? 0 : w.len); x->by.one = one;
+    load_key(&k, x->m->owner); hmac256(x->by.request, k.seed, "bare permission", 15, b, one ? 0 : w.len); wipe(&k, sizeof k);
+    copy(x->by.wallet, x->m->at.key, 32); x->by.one = one;
     return !w.bad;
 }
 // XLM is a contract with a fixed address, which has an entry for every contract that holds some.
@@ -101,15 +110,17 @@ static void touch_balance(footprint *f, tx_resources *r, const u8 xlm[32], const
 
 // What the wallet is given to look at, for something with this hash: a map. false: the signature, void: the key.
 static bool w_given(writer *w, const wallet *m, const u8 hash[32]) {
-    static u8 sig[MLDSA_SIGNATURE];
-    u8 msg[34] = {0, 0}, random[32];                           // no context
+    static u8 sig[MLDSA_SIGNATURE]; static mldsa_key key;
+    u8 msg[34] = {0, 0}, random[32], id[32];                   // no context
     copy(msg + 2, hash, 32);
     if (!sys_random(random, 32)) return false;
-    mldsa_sign(sig, &m->key, msg, sizeof msg, random); wipe(random, sizeof random);
+    owner_key(&key, m->owner); mldsa_sign(sig, &key, msg, sizeof msg, random); wipe(random, sizeof random);
+    wipe(&key.key, sizeof key - sizeof key.pub);               // all but the public key
+    sha256(id, key.pub, sizeof key.pub);
     w_u32(w, SCV_MAP); w_u32(w, 1); w_u32(w, 2);
     w_u32(w, SCV_BOOL); w_u32(w, 0); w_u32(w, SCV_BYTES); w_var(w, sig, sizeof sig);
-    w_u32(w, SCV_VOID); w_u32(w, SCV_BYTES); w_var(w, m->key.pub, sizeof m->key.pub);
-    return mldsa_verify(sig, m->key.pub, msg, sizeof msg);     // a signature from a computer that made a mistake can give the key away
+    w_u32(w, SCV_VOID); w_u32(w, SCV_BYTES); w_var(w, key.pub, sizeof key.pub);
+    return equal(id, m->id, 32) && mldsa_verify(sig, key.pub, msg, sizeof msg); // a signature from a computer that made a mistake can give the key away
 }
 
 // ---- the transactions ------------------------------------------------------------------------------------------------
@@ -141,7 +152,7 @@ static bool tx_ask(transaction *t, const u8 network[32], const tx_params *p, con
     w_u32(w, 1); w_u32(w, 2); w_contract(w, m->at.key); w_u64(w, number); w_u32(w, last); // one permission, of the kind that covers the address
     if (s.bad || !w_given(w, m, hash)) return false;
     w_agreed(w, &x->call);
-    w_soroban_data(w, &f, &r);
+    w_soroban_data(w, p, &f, &r);
     return tx_sign(t, payer);
 }
 // From the payer's account.
@@ -237,7 +248,7 @@ ENTRY {
     const char *cmd = argc > 1 ? argv[1] : "";
     u8 net[32], at[32];
     u64 n = 0;
-    keypair payer, owner;
+    keypair k;                                                 // of the account that pays the fees
     usize i = 0;
     while (i < countof(COMMANDS) && !str_eq(cmd, COMMANDS[i].name)) i++;
     if (i == countof(COMMANDS)) return help(cmd);
@@ -247,38 +258,38 @@ ENTRY {
     if (str_eq(cmd, "moved")) return moved(argv[2], argv[3], argv[4]);
     if (str_eq(cmd, "keygen")) {
         if (argc > 3 && !strkey_decode(at, STRKEY_CONTRACT, argv[3])) die("WALLET is the address of one, C and 55 more characters");
-        new_key(&payer, argv[2], argc > 3 ? argv[3] : null);
-    } else load_key(&payer, argv[2]);
-    const char *whose = argv[COMMANDS[i].owner && argc > words ? words : 2];
-    load_key(&owner, whose);
+        new_key(&k, argv[2], argc > 3 ? argv[3] : null);
+    } else load_key(&k, argv[2]);
+    wipe(k.seed, sizeof k.seed);
+    const char *payer = argv[2], *whose = argv[COMMANDS[i].owner && argc > words ? words : 2];
     network_id(net, ON->passphrase);
-    wallet_of(&m, net, &owner, told(at, whose) ? at : null);
-    const holder me = account_of(payer.pub);
-    if (str_eq(cmd, "keygen") || str_eq(cmd, "address")) { print("account "); print_key(STRKEY_ACCOUNT, payer.pub); print("\nkey     "); print_key(STRKEY_HASH, m.id); }
+    wallet_of(&m, net, whose, told(at, whose) ? at : null);
+    const holder me = account_of(k.pub);
+    if (str_eq(cmd, "keygen") || str_eq(cmd, "address")) { print("account "); print_key(STRKEY_ACCOUNT, me.key); print("\nkey     "); print_key(STRKEY_HASH, m.id); }
     else if (str_eq(cmd, "wallet")) {
         if (!m.first) die("this key is for a wallet that exists already");
-        deliver(null, &payer, null, tx_make, &m);
+        deliver(null, payer, null, tx_make, &m);
     }
     else if (str_eq(cmd, "maker") && argc == words) {
-        if (!equal(payer.pub, MADE_THE_MAKER.key, 32)) die("only the account whose address is in this program can do that");
-        deliver("the wallet's code", &payer, null, tx_code, &(code){PQ, sizeof PQ});
-        deliver("the maker's code", &payer, null, tx_code, &(code){MAKER, sizeof MAKER}); deliver("the maker", &payer, null, tx_maker, &m);
+        if (!equal(me.key, MADE_THE_MAKER.key, 32)) die("only the account whose address is in this program can do that");
+        deliver("the wallet's code", payer, null, tx_code, &(code){PQ, sizeof PQ});
+        deliver("the maker's code", payer, null, tx_code, &(code){MAKER, sizeof MAKER}); deliver("the maker", payer, null, tx_maker, &m);
     } else if (str_eq(cmd, "renew") || str_eq(cmd, "maker")) {
-        static renewal k;
+        static renewal keep;
         if (!parse_u64(&n, argv[3]) || !n || n > 180) die("DAYS is 1 to 180, which is as long as the network allows");
-        payment_of(&x, net, &m, &me, &m.at, 1); k.m = &m; k.maker = words == 3; copy(k.xlm, x.xlm, 32);
-        deliver("bringing it back", &payer, null, tx_keep, &k); k.days = (u32)n; deliver("extending it", &payer, null, tx_keep, &k);
+        payment_of(&x, net, &m, &me, &m.at, 1); keep.m = &m; keep.maker = words == 3; copy(keep.xlm, x.xlm, 32);
+        deliver("bringing it back", payer, null, tx_keep, &keep); keep.days = (u32)n; deliver("extending it", payer, null, tx_keep, &keep);
     } else {
         const bool pay = words == 5, keys = words == 3;
         holder to = m.at;
         u8 others[MANY - 1][32];
         if (keys) {
-            for (int k = 3; k < argc; k++) if (!strkey_decode(others[k - 3], STRKEY_HASH, argv[k])) die("KEY is what `pq address` says about another key file, X and 55 more characters");
+            for (int a = 3; a < argc; a++) if (!strkey_decode(others[a - 3], STRKEY_HASH, argv[a])) die("KEY is what `pq address` says about another key file, X and 55 more characters");
             if (!keys_of(&x, &m, others, (u32)argc - 3)) die("name every key once, and not the one in KEYFILE, which stays");
         }
         if (pay) { to.is_contract = argv[3][0] == 'C'; if (!strkey_decode(to.key, to.is_contract ? STRKEY_CONTRACT : STRKEY_ACCOUNT, argv[3])) die("that address is not valid"); }
         if (!keys && (!parse_u64(&n, argv[words - 1]) || n >> 63 || !payment_of(&x, net, &m, pay ? &m.at : &me, &to, (i64)n))) die("STROOPS is a number above 0, and the wallet cannot pay itself");
-        if (!deliver(null, &payer, pay || keys ? &x.by : null, pay || keys ? tx_ask : tx_fund, &x)) { print("nothing new was sent. To do it once more on purpose, wait about a minute\n"); return unproven ? UNSURE : 1; }
+        if (!deliver(null, payer, pay || keys ? &x.by : null, pay || keys ? tx_ask : tx_fund, &x)) { print("nothing new was sent. To do it once more on purpose, wait about a minute\n"); return unproven ? UNSURE : 1; }
     }
     print("\nwallet  "); print_key(STRKEY_CONTRACT, m.at.key); print("\n");
     return unproven ? UNSURE : 0;

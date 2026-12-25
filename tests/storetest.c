@@ -9,8 +9,8 @@ enum { N = 7 };
 static u8 xlm[32], mine[32], theirs[32], header_hash[32], b[8192], results[2048];
 static u8 before[32]; static holder me = {true, {0x33}}, other = {false, {0x44}};
 
-// One transaction, or a fee bump around it. tells: which contract its event is from, and how much it says. worked: or it failed
-typedef struct { const u8 *hash, *contract; u64 amount; const holder *from, *to; bool worked, bump, map; const char *name; } act;
+// One transaction, or a fee bump around it. tells: which contract its event is from, and how much it says. worked: or it failed, if little then because it had declared too little
+typedef struct { const u8 *hash, *contract; u64 amount; const holder *from, *to; bool worked, bump, map; const char *name; bool little; } act;
 static void event_of(writer *w, const act *a) {
     WORDS(w, 0, 1); w_raw(w, a->contract, 32); WORDS(w, 1, 0, 4, SCV_SYMBOL); w_var(w, a->name, (u32)str_len(a->name));
     w_holder(w, a->from); w_holder(w, a->to); WORDS(w, 14); w_var(w, "native", 6);
@@ -23,7 +23,7 @@ static void result_of(writer *w, const act *a) {
     WORDS(&v, SCV_VOID, 1); event_of(&v, a); sha256(h, e, v.len);
     if (a->bump) { w_raw(w, theirs, 32); w_u64(w, 900); WORDS(w, a->worked ? 1 : (u32)-13); }
     w_raw(w, a->hash, 32); w_u64(w, 5000);
-    if (a->worked) { WORDS(w, 0, 1, 0, 24, 0); w_raw(w, h, 32); } else WORDS(w, (u32)-1, 1, 0, 24, (u32)-2);
+    if (a->worked) { WORDS(w, 0, 1, 0, 24, 0); w_raw(w, h, 32); } else WORDS(w, (u32)-1, 1, 0, 24, a->little ? (u32)-3 : (u32)-2);
     WORDS(w, 0);
     if (a->bump) WORDS(w, 0);
 }
@@ -51,7 +51,8 @@ static usize make(const act *told, const act *shown, const act *events, u32 coun
     if (w.bad || r.bad) die("the test's own buffers are too small");
     return w.len;
 }
-static int code_of(usize n) { reader did; tx_result t; // 0 worked, 1 failed, 9 nothing proven
+static tx_result t;
+static int code_of(usize n) { reader did; // 0 worked, 1 failed, 9 nothing proven
     return check_ledger(r_over(b, n), N, header_hash, &did, before) != RESULT_OK || read_result(did, "*{", mine, &t) != RESULT_OK ? 9 : t.code != 0; }
 static i64 total; static u32 seen;
 static void add(reader e, const u8 *hash, const void *what) { move m; (void)hash; if (read_move(e, what, &m)) { total += m.in ? (i64)m.amount : -(i64)m.amount; seen++; } }
@@ -66,7 +67,7 @@ ENTRY {
     (void)argc; (void)argv;
     static const u8 network[32] = {9};
     xlm_contract(xlm, network); __builtin_memset(mine, 0x55, 32); __builtin_memset(theirs, 0x77, 32);
-    const act in = {mine, xlm, 1000, &other, &me, true, false, false, "transfer"};
+    const act in = {mine, xlm, 1000, &other, &me, true, false, false, "transfer", false};
     act failed = in, more = in, stranger = in, bumped = in, bumped_failed = in, out = in, numbered = in, coin = in, renamed = in, elsewhere = in;
     failed.worked = false; more.amount = 9000; stranger.hash = theirs; bumped.bump = true; bumped_failed.bump = true; bumped_failed.worked = false;
     out.from = &me; out.to = &other; numbered.map = true; coin.contract = theirs; renamed.name = "approve_"; elsewhere.to = &other;
@@ -76,6 +77,12 @@ ENTRY {
     check(code_of(n) == 0 && moves(n) == 1000, "a true file is read: it worked, and the money came");
     n = make(&failed, &failed, &in, 1, false);
     check(code_of(n) == 1 && moves(n) == 0 && !seen, "a failed payment is read as one, whatever events the file has with it");
+    check(!t.too_little, "and not because it had declared too little");
+    act little = failed; little.little = true;
+    n = make(&little, &little, &in, 1, false);
+    check(code_of(n) == 1 && t.too_little && moves(n) == 0 && !seen, "one that had declared too little is read as that");
+    n = make(&failed, &little, &in, 1, false);
+    check(code_of(n) == 9, "but not if only the store says so");
     n = make(&failed, &in, &in, 1, false);
     check(code_of(n) == 9 && moves(n) == -1, "a failure that is changed to a success is refused");
     n = make(&failed, &in, &in, 1, true);

@@ -22,12 +22,12 @@ Each finding tells the attack on the code of that day, then what prevents it in 
 | 8 | A peer that hangs up kills the client | Fixed: `sys_send` in `sys.c` | Same code |
 | 9 | Old votes | Fixed for votes more than an hour from this computer's clock | Same code |
 | 10 | `await` reports accounts that were not created | Not concerned: no such command | Partly: a creation that failed still counts, and the message says so |
-| 11 | "Not published yet" for every failed download | **Open**, but it says "most likely", and exits with 3 | The wording is fixed |
+| 11 | "Not published yet" for every failed download | Fixed: `fetch_ledger` in `store.c` | The wording is fixed |
 | 12 | `invoke` cuts numbers | Not concerned | Fixed |
 | 13 | Exit code 0 although it failed | Not concerned: `pq` proves the outcome, and exits with 1 if it failed, 3 if it is not known | By design, and the help says so |
 | 14 | Missing authorization is easy | Not concerned | Partly: `barec` marks functions that write without any `auth`. It cannot see a missing comparison |
 | 15 | Order of evaluation | Not concerned | Fixed |
-| 16 | The key stays in memory | **Open** | **Open** |
+| 16 | The key stays in memory | Fixed: `deliver` in `run.c`, `owner_key` in `pq.c` | **Open** |
 | 17 | A branch on a secret | Fixed: `sc_mul_add` in `curve25519.c` | Same code |
 
 **Not covered by this review**, because it is newer: ML-DSA (`mldsa.c`), the parser (`walk.c`), the store and its decompressor (`store.c`, `zstd.c`), the wallet contracts, the token and the wallet page. `pq/liars.c`, `pq/attacks.py`, `tests/ledgers.py` and `tests/timing.py` attack parts of them.
@@ -167,12 +167,12 @@ Whether testnet's validators kept their keys across a reset was not checked.
 | # | Finding | Label |
 |---|---|---|
 | 10 | Legacy: **`await` reports accounts that were not created.** A pattern of 40 bytes also matched any contract call with that address as an argument, such as `balance(G...)`, and creations that failed | CONFIRMED |
-| 11 | **Every failed download is called "not published yet":** no network, bad DNS, a refused connection. `fetch_ledger` in `store.c` still cannot tell them apart. `pq` then says "most likely" and exits with 3 | CONFIRMED with nothing listening |
+| 11 | **Every failed download is called "not published yet":** no network, bad DNS, a refused connection. Now only a 404 means that. Anything else is "could not be downloaded", and `pq` exits with 3 either way | CONFIRMED with nothing listening |
 | 12 | Legacy: **`invoke` signed a different number than typed.** Values above 32 bits were cut: `4294967297` was signed as `1` | CONFIRMED |
 | 13 | Legacy: **`launch` and `call` exit with 0 when the transaction failed.** They know only that it was included. `launch` prints `contract C...` even if the upload or creation failed | CONFIRMED in `submit`; exit code read in code |
 | 14 | Legacy: **the language makes the common authorization mistake easy.** `auth admin` is refused, because `auth` takes only a parameter. Authors must write `auth by` and then compare `by` with `admin`. Without the comparison, anyone can call it, and it compiles without comment | CONFIRMED |
 | 15 | Legacy: `lang.c` read a variable in the same call that set it. C leaves the order open. clang does what was intended; another compiler might not, which would weaken type checks | PLAUSIBLE |
-| 16 | **The signing keys stay in memory** while network data is parsed: the accounts' and the wallet's, in `pq.c`. The build turns stack protection off. No memory bug was found that would expose them | PLAUSIBLE |
+| 16 | **The signing keys stay in memory** while network data is parsed: the accounts' and the wallet's, in `pq.c`. No memory bug was found that would expose them. Now a key is read from its file only to sign, and wiped before anything from the network is read. `liars` searches the client's memory for the keys whenever it waits. In a browser, the page itself keeps the secret key. The build still turns stack protection off | PLAUSIBLE |
 | 17 | One branch depended on a secret, in `sc_mul_add`. It went the other way about once in 2^60 signatures, so it leaked nothing usable | Read in the machine code |
 
 ### Trust that is by design
@@ -183,20 +183,19 @@ All three pinned validators belong to one organization, SDF. "2 of 3" protects a
 
 ## What the tests would not notice
 
-On 2026-12-24, 24 security properties of today's `src/` were broken, one at a time, in a copy. Every one then went through `selftest`, `txvectors`, `overlayvectors`, `prooftest`, `mldsatest`, `storetest`, `liars` and `seqtest`. `pq/test.py mutants` breaks 50 more, about paying twice and losing a wallet.
+On 2026-12-24, 24 security properties of today's `src/` were broken, one at a time, in a copy. Every one then went through `selftest`, `txvectors`, `overlayvectors`, `prooftest`, `mldsatest`, `storetest`, `liars` and `seqtest`. `pq/test.py mutants` breaks 67 more, about paying twice, losing a wallet and leaving keys in memory.
 
 | Area | Broken, and noticed |
 |---|---|
-| Consensus | votes for different values add up; a threshold of one; vote signatures; old votes; the transaction set's hash, both where it is fetched and where the client looks back; "is it in the set" always yes; expiry announced early; a lost sequence number not noticed |
+| Consensus | votes for different values add up; a threshold of one; vote signatures; old votes; the transaction set's hash, both where it is fetched and where the client looks back; "is it in the set" always yes; expiry announced early; a lost sequence number not noticed; a dropped ledger's transactions treated as included |
 | Outcome | header hash; results hash; every failure reported as success |
 | Peers | message authentication; message order; peer identity; peer certificate |
 | Crypto | S not range-checked; small-order keys; non-canonical points |
 
 | Broken, and not noticed | |
 |---|---|
-| **Skipped ledgers treated as full** | Validators can agree to drop a ledger's transactions. No test has our transaction in a set that was dropped, so nothing would notice if the client called it included |
 | Small-order R in a signature | Only whoever holds the key can make one |
-| Secrets not wiped after signing | It changes no output |
+| Temporary values of a signature not wiped | It changes no output. `liars` looks for the keys themselves, not for these |
 | Copy distance not checked while decompressing | Noticed only by `tests/ledgers.py`, with its sanitizers and damaged copies |
 | The peer's network name not compared | No harm: its certificate covers the network too |
 

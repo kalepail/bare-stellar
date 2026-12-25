@@ -6,7 +6,7 @@
 static u8 file[16 * 1024 * 1024];                              // a ledger, unpacked. The largest seen on mainnet has 3.6 MB
 static http_stream http;
 
-typedef enum { RESULT_OK, RESULT_NOT_PUBLISHED, RESULT_BAD } result_status;
+typedef enum { RESULT_OK, RESULT_NOT_PUBLISHED, RESULT_NOT_READ, RESULT_BAD } result_status; // not read: no answer, or half a file
 
 // Checks a ledger against the hash of its header. did: a counted list of '{', whose results are the ones that consensus agreed on.
 // before: the hash of the header before it, which makes that one as good as this one.
@@ -51,15 +51,16 @@ static result_status fetch_ledger(const network *net, u32 ledger, const u8 heade
         if (!i) { path[n++] = '-'; n += digits(path + n, folder + 63999); path[n++] = '/'; }
     }
     copy(path + n, ".xdr.zst", 9);
-    if (!http_get(&http, net->store_host, net->web_port, path, now_ms() + 20000)) return RESULT_NOT_PUBLISHED;
+    const int status = http_get(&http, net->store_host, net->web_port, path, now_ms() + 20000);
+    if (status != 200) return status == 404 ? RESULT_NOT_PUBLISHED : RESULT_NOT_READ;
     const i64 size = zstd_read(&http, file, sizeof file);
     sys_close(http.fd);
-    return size < 0 ? RESULT_BAD : check_ledger(r_over(file, (usize)size), ledger, header_hash, did, before);
+    return size < 0 ? RESULT_NOT_READ : check_ledger(r_over(file, (usize)size), ledger, header_hash, did, before);
 }
 
 // One transaction's outcome. What a ledger did names accounts and assets that anyone can create, so our hash counts only where a
 // transaction's own hash belongs.
-typedef struct { i64 fee_charged; i32 code; u8 success_hash[32]; } tx_result; // success_hash: if it was one contract call, and it worked
+typedef struct { i64 fee_charged; i32 code; bool too_little; u8 success_hash[32]; } tx_result; // if it was one contract call: success_hash if it worked, too_little if it needed more than it had declared
 static result_status read_result(reader did, const char *shape, const u8 hash[32], tx_result *out) {
     reader r;
     zero(out, sizeof *out);
@@ -67,7 +68,11 @@ static result_status read_result(reader did, const char *shape, const u8 hash[32
     r_hash(&r);
     out->fee_charged = (i64)r_u64(&r);
     out->code = (i32)r_u32(&r);
-    if (!out->code && r_u32(&r) == 1 && !r_u32(&r) && r_u32(&r) == OP_INVOKE_HOST_FUNCTION && !r_u32(&r)) copy(out->success_hash, r_hash(&r), 32);
+    if ((!out->code || out->code == -1) && r_u32(&r) == 1 && !r_u32(&r) && r_u32(&r) == OP_INVOKE_HOST_FUNCTION) {
+        const i32 call = (i32)r_u32(&r);
+        if (!out->code && !call) copy(out->success_hash, r_hash(&r), 32);
+        out->too_little = out->code && call == -3;
+    }
     return r.bad ? RESULT_BAD : RESULT_OK;
 }
 

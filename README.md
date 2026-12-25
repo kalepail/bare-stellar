@@ -32,7 +32,7 @@ Every command that sends something says what came of it, proven, about 12 second
 
 ## The wallet
 
-It obeys ML-DSA-65 keys (FIPS 204), one or several, and stores nothing but the SHA-256 of each. The address follows from the first key, so money can arrive before the wallet exists, and nobody can take its place. A payment costs about 22,000 stroops, or 0.0022 XLM. Nearly all of that is for the size of the signature and the key.
+It obeys ML-DSA-65 keys (FIPS 204), one or several, and stores nothing but the SHA-256 of each. The address follows from the first key, so money can arrive before the wallet exists, and nobody can take its place. A payment costs about 23,000 stroops, or 0.0023 XLM. Nearly all of that is for the size of the signature and the key.
 
 **Keys can be replaced, and the address stays.** Any one of the keys can add others and take others away. So make a second key, keep it somewhere else, and add it before you need it: with only one, a lost key is a lost wallet. A stolen key can also take yours away, so whoever is first wins. This client always keeps the key that signs, so no command can lock a wallet. Each key file has an account of its own that pays the fees, so the second one needs a little XLM too.
 
@@ -46,7 +46,7 @@ A contract has to be paid for in advance, and using it does not extend that. A n
 
 ## In a browser
 
-[wallet.stellar.buzz](https://wallet.stellar.buzz) makes a `pq` wallet on testnet, pays from it and gives it a backup key. It runs the same program as `build/pq`, compiled to WebAssembly: 68 KB, 34 KB to download. The key stays in the browser, which does all of the signing and talks to the validators itself. The page cannot renew a wallet, only `build/pq renew` can.
+[wallet.stellar.buzz](https://wallet.stellar.buzz) makes a `pq` wallet on testnet, pays from it and gives it a backup key. It runs the same program as `build/pq`, compiled to WebAssembly: 68 KB, 34 KB to download. The key stays in the browser, which does all of the signing and talks to the validators itself. The page also pays for the wallet: for 180 days soon after it was made, and again when it is opened and less than half of that is left.
 
 | `wallet/` | |
 |---|---|

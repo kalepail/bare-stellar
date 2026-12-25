@@ -111,14 +111,16 @@ static bool wait_final(client *c, u64 slot, u64 deadline) {
 
 // ---- picking the sequence number -------------------------------------------------------------------------------------
 
-// What a transaction of ours asks for: everything except its number, its window and its signature.
+// What a transaction of ours asks for: everything except its number, its window, its signature, and what a contract call may use.
 static void request_hash(u8 out[32], reader e) {
     sha256_ctx s;
     sha256_init(&s);
-    if (r_left(&e) >= 72 + 76) {
+    if (r_left(&e) >= 116 + 20 + 76) {
+        const u32 op = load32be(e.p + 112);                // of its first operation, after the conditions as tx_begin writes them
+        const usize end = op >= OP_INVOKE_HOST_FUNCTION && op <= OP_RESTORE ? 20 + 76 : 76;
         sha256_update(&s, e.p, 44);                       // type, account, fee; then 8 bytes of sequence number
         sha256_update(&s, e.p + 52, 12);                  // which conditions; then 8 bytes of ledger bounds
-        sha256_update(&s, e.p + 72, r_left(&e) - 72 - 76); // the rest; then the signature
+        sha256_update(&s, e.p + 72, r_left(&e) - 72 - end); // the rest; then instructions, bytes and their fee; then the signature
     }
     sha256_final(&s, out);
 }
@@ -215,12 +217,12 @@ static const char *prepare(client *c, tx_params *p) {
     if (!problem) pick(p, c->made, c->own, c->owns);
     return problem;
 }
-// The transaction in those ledgers that asked for exactly the same as this one, or null.
-static const own_tx *same_request(const client *c, const transaction *t, const permission *by) {
-    u8 h[32];
+// The newest transaction in those ledgers, but after `since`, that asked for exactly the same as this one, or null.
+static const own_tx *same_request(const client *c, const transaction *t, const permission *by, u64 since) {
+    u8 h[32]; const own_tx *found = null;
     request_hash(h, r_over(tx_envelope(t), tx_size(t)));
-    for (int i = c->owns; i--; ) if (by ? c->own[i].delivers != 0 : equal(c->own[i].request, h, 32)) return &c->own[i];
-    return null;
+    for (const own_tx *o = c->own; o < c->own + c->owns; o++) if (o->ledger > since && (by ? o->delivers != 0 : equal(o->request, h, 32))) { found = o; since = o->ledger; }
+    return found;
 }
 
 // ---- sending ---------------------------------------------------------------------------------------------------------

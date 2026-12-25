@@ -81,13 +81,13 @@ get="cp /p/history/{0} {1}"
 
 
 XLM_CONTRACT = """    if (str_eq(cmd, "create-xlm")) {                             // on a new network, nobody has created XLM's contract yet
-        static footprint f; u8 xlm[32]; tx_params p = {.inclusion_fee = 10000}; receipt r; copy(p.source, payer.pub, 32); xlm_contract(xlm, net);
+        static footprint f; u8 xlm[32]; tx_params p = {.inclusion_fee = 10000}; receipt r; copy(p.source, k.pub, 32); xlm_contract(xlm, net);
         if (!client_open(&LINE, ON) || prepare(&LINE, &p)) die("no network");
         footprint_begin(&f); w_instance_key(footprint_add(&f, true), xlm);
         writer *w = tx_begin(&TX, net, &p, 5000000, OP_INVOKE_HOST_FUNCTION);
         w_u32(w, 1); w_u32(w, 1); w_u32(w, 0); w_u32(w, 1); w_u32(w, 0); // create a contract, from an asset, XLM, with the built-in code
-        w_soroban_data(w, &f, &(tx_resources){.instructions = 3000000, .write_bytes = 1024, .fee = 5000000});
-        tx_sign(&TX, &payer);
+        w_soroban_data(w, &p, &f, &(tx_resources){.instructions = 3000000, .write_bytes = 1024, .fee = 5000000});
+        load_key(&k, payer); tx_sign(&TX, &k);
         const char *why = submit(&LINE, &TX, &p, &r);
         if (why) die(why);
         return 0;
@@ -130,7 +130,7 @@ def start():
            # reading an entry costs 59,052 instructions on a new network, and 331 where validators voted for it
            *[(rf"{n} = \d+", f"{n} = {w}") for n, w in (("ASK_WORK", 6000000), ("FUND_WORK", 2000000), ("MAKE_WORK", 2000000))],
            (r'    \{"maker", ', '    {"create-xlm", "KEYFILE", 1, 0, false, ""},\n    {"maker", '),
-           (r"    const holder me = account_of\(payer.pub\);\n    if", XLM_CONTRACT + "    const holder me = account_of(payer.pub);\n    if"))
+           (r"    const holder me = account_of\(k.pub\);\n    if", XLM_CONTRACT + "    const holder me = account_of(k.pub);\n    if"))
     global MAKER
     code = hashed("MAKER"); MAKER = [code_key(code), instance_key(strkey(2, hashlib.sha256(word(8) + hashlib.sha256(PASS.encode()).digest() + word(0) * 3 + root + code).digest()))]
     r = run("clang", *FLAGS, "-DPROOF_MS=0", "-o", DIR + "/bin", DIR + "/pq/pq.c")   # nobody publishes these ledgers. The entries themselves tell

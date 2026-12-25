@@ -68,7 +68,7 @@ Smaller ones that store the key, with cheaper payments and more rent, are in [`p
 | Instructions, of 400 million allowed | 31 million | 4 million |
 | Signing | about a second | at once |
 
-For comparison, a payment costs 22,006 stroops from the wallet in `pq/`, and from the older wallets that obey an account 7,258 (`wallet`) and 10,360 (`small`). 10 million stroops are 1 XLM, so the dearest of these is under half a hundredth of an XLM.
+For comparison, a payment costs 22,951 stroops from the wallet in `pq/`, and from the older wallets that obey an account 7,258 (`wallet`) and 10,360 (`small`). 10 million stroops are 1 XLM, so the dearest of these is under half a hundredth of an XLM.
 
 Both work the same way. The address of a contract is a hash of who created it and of 32 bytes they choose, the salt. Here the salt is the public key, or for `lattice` the hash of both keys. So the address already says whose it is, and nothing has to be stored: whoever signs brings the key, and the contract checks that key and creator lead to its own address. Bringing a different key means having a different address.
 
@@ -131,9 +131,9 @@ Signatures are of the standard kind with an empty context, so any other program 
 - **The owner's secret has to be in the number.** Without it, anybody could work out the number of a payment they expect, send junk with it, and the client would refuse to pay. Somebody who sees a permission can still do that to this one, or simply send it.
 - **A client has to recognize its own earlier try.** If a payment was interrupted and is repeated, the first one may still be included, and that is not somebody else.
 - **After losing the network it has to say until when the payment can still be included**, and that one should look first. "Try again" is bad advice as long as the first try is open.
-- **Prices can change.** Validators vote on what instructions cost, and a transaction says beforehand how many it needs. `ASK_WORK` in `pq/pq.c` leaves 2 to 3% of room, and the numbers in `legacy/src/pq.c` about 6%. If checking a signature gets dearer than that, payments fail until the numbers are raised. That is a change to the client, not to the wallet. A failed payment costs its fee and moves nothing.
+- **Prices can change.** Validators vote on what instructions cost, and a transaction says beforehand how many it needs. With too few it fails, moves nothing and still costs its fee. No validator tells a client the price, and the measurements in the public ledger files are not covered by what validators sign. But that a call failed for this reason is. So `ASK_WORK` in `pq/pq.c` is only a first guess, twice what it takes today, which costs 945 stroops more a payment. If a payment is proven to have failed because of it, `deliver()` waits until the permission has expired and sends it again with twice as much, up to three times. The numbers in `legacy/src/pq.c` leave about 6% and have to be raised by hand.
 
-`src/client.c`, `src/run.c` and `pq/pq.c` do the first six for the wallet in `pq/`.
+`src/client.c`, `src/run.c` and `pq/pq.c` do all of this for the wallet in `pq/`.
 
 ## Tests
 

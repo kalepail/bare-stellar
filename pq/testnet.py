@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The pq wallet for real, on Stellar's testnet, sent by build/pq. Some three minutes, most of it waiting until what was signed for payments that fail has expired.
+"""The pq wallet for real, on Stellar's testnet, sent by build/pq. Some four minutes, most of it waiting until what was signed for payments that fail has expired.
 
 Three new keys, a and b with a wallet each and c for a's wallet as well. Friendbot gives them money. Each command says what came of it, and `result` has to say the same afterwards. What everybody has at the end
 is asked of Stellar's own servers, which this project does not otherwise trust or need, and has to be what `moved` can prove.
@@ -19,16 +19,17 @@ def http(url, body=None):
 def check(what, good, more=""):
     print("ok   " if good else "WRONG", what, "" if good else more, flush=True)
     if not good: wrong.append(what)
-def pq(what, *a, sends=1, works=True, exit=None):
-    """works: what it should say came of it. exit: what the command should end with, if not that."""
+def pq(what, *a, sends=1, works=True, exit=None, little=0):
+    """works: what it should say came of it. exit: what the command should end with, if not that. little: how often it should find that it had declared too little,
+    if it is sent by a program that starts with half of what a payment needs."""
     if exit is None: exit = 0 if works else 1
-    r = subprocess.run([PQ, *map(str, a)], capture_output=True, text=True)
+    r = subprocess.run([LOW if little else PQ, *map(str, a)], capture_output=True, text=True)
     text = r.stdout + r.stderr
     open(f"{DIR}/log", "a").write(f"## {what}\n{text}\n")
     proofs = re.findall(r"result (\d+ \w{64} \w{64})", text)
     says = len(re.findall(rf"^{'succeeded' if works else 'failed'}, fee \d+ stroops$", text, re.M))
-    check(what, r.returncode == exit and len(proofs) == says == sends, f"exit {r.returncode}\n{text}")
-    todo.extend((what, p, works) for p in proofs)
+    check(what, r.returncode == exit and len(proofs) == says + little == sends + little and text.count("Trying again with twice as much") == little, f"exit {r.returncode}\n{text}")
+    todo.extend((what, p, works and i >= little) for i, p in enumerate(proofs))
     return text
 def prove(job):
     what, proof, works = job
@@ -47,6 +48,9 @@ def has(who):
     data = base64.b64decode(got[0]["xdr"])
     return int.from_bytes(data[(at := data.index(b"amount\0\0") + 12):at + 16], "big")
 
+LOW = f"{DIR}/low"
+open(LOW + ".c", "w").write(re.sub(r"ASK_WORK = \d+", "ASK_WORK = 1700000", open("pq/pq.c").read()).replace("../src/core.c", "../../src/core.c"))
+subprocess.run("clang -std=c11 -Oz -ffreestanding -nostdinc -fno-stack-protector -Wno-unused-function -Wl,-dead_strip -o".split() + [LOW, LOW + ".c"], check=True)
 if len(sys.argv) > 1: pq("the maker", "maker", sys.argv[1], sends=3); pq("the maker for 180 days", "maker", sys.argv[1], 180, sends=2)
 A, B, C, account, wallet, name = f"{DIR}/a", f"{DIR}/b", f"{DIR}/c", {}, {}, {}
 for k in A, B, C:
@@ -73,7 +77,8 @@ with concurrent.futures.ThreadPoolExecutor(8) as pool:
     said = [p.communicate()[0] for p in twice]
     open(f"{DIR}/log", "a").write("## two senders at once\n" + "\n---\n".join(said) + "\n")
     check("two senders at once: it is paid once", before - has(wallet[A]) == 6 * X, f"{before - has(wallet[A])}\n" + "\n".join(said))
-    at_once((pq, "a's wallet for 30 days more", "renew", A, 30, dict(sends=2)), (pq, "b's wallet", "wallet", B, {}))
+    at_once((pq, "a's wallet for 30 days more", "renew", C, 30, dict(sends=2)), (pq, "b's wallet", "wallet", B, {}),
+            (pq, "a pays, and had declared too little at first", "pay", A, account[B], 10 * X, dict(little=1)))
     pq("b pays from what it was sent before it existed", "pay", B, account[A], 13 * X)
     pq("a names c as well", "allow", A, name[C])
     check("and right after it another list, which is not sent", "only one of these counts at a time" in pq("another list", "allow", A, exit=1))
@@ -82,7 +87,7 @@ with concurrent.futures.ThreadPoolExecutor(8) as pool:
     pq("c takes a off", "allow", C)
     at_once((pq, "a pays, which does not count any more", "pay", A, account[B], X, dict(works=False)), (pq, "c still pays", "pay", C, account[B], 9 * X, {}))
     pq("a names itself again", "allow", A, works=False)
-    check("a's wallet has what is left", has(wallet[A]) == (100 - 2 - 3 - 4 - 5 - 6 - 7 - 8 - 9) * X, str(has(wallet[A])))
+    check("a's wallet has what is left", has(wallet[A]) == (100 - 2 - 3 - 4 - 5 - 6 - 7 - 8 - 9 - 10) * X, str(has(wallet[A])))
     check("b's wallet has nothing left", has(wallet[B]) == 0, str(has(wallet[B])))
     rows = list(pool.map(prove, todo))
 ledgers = [int(r[1][0]) for r in rows]

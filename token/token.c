@@ -121,7 +121,7 @@ ENTRY {
         return 2;
     }
     if (str_eq(cmd, "keygen")) { new_key(&k, argv[2], null); print_key(STRKEY_ACCOUNT, k.pub); print("\n"); return 0; }
-    load_key(&k, argv[2]); network_id(net, ON->passphrase);
+    load_key(&k, argv[2]); wipe(k.seed, sizeof k.seed); network_id(net, ON->passphrase);
     const i64 size = read_file(argv[takes ? 4 : 3], wasm, sizeof wasm);
     if (size <= 0) die("cannot read the WASM file");
     x.wasm = wasm; x.size = (usize)size; sha256(x.code, wasm, x.size);
@@ -130,7 +130,7 @@ ENTRY {
     if (!takes) {
         x.at.is_contract = true; contract_id(x.at.key, net, &me, (const u8[32]){0});
         x.argc = 1; w_holder(&x.args, &me);
-        deliver("the code", &k, null, tx_code, &x); deliver("the token", &k, null, tx_create, &x);
+        deliver("the code", argv[2], null, tx_code, &x); deliver("the token", argv[2], null, tx_create, &x);
         print("token "); print_key(STRKEY_CONTRACT, x.at.key); print("\n");
         return unproven ? UNSURE : 0;
     }
@@ -143,6 +143,6 @@ ENTRY {
         if (takes[i] == 'n') { w_u32(&x.args, SCV_I128); w_u64(&x.args, 0); w_u64(&x.args, n); }
         else { if (n >> 32) die("that is no ledger"); w_u32(&x.args, SCV_U32); w_u32(&x.args, (u32)n); }
     }
-    const bool sent = deliver(null, &k, null, tx_call, &x);
+    const bool sent = deliver(null, argv[2], null, tx_call, &x);
     return unproven ? UNSURE : !sent;
 }

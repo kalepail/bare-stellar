@@ -17,7 +17,7 @@ typedef struct {
 //
 // by: the permission in it that does not depend on who sends it, if there is one. See permission_number.
 typedef struct { u8 wallet[32], request[32]; bool one; } permission; // one: all that are asked for in this way have the same number, so only one of them counts in each window
-typedef struct { u8 source[32]; i64 seq; u32 max_ledger, inclusion_fee; const permission *by; } tx_params;
+typedef struct { u8 source[32]; i64 seq; u32 max_ledger, inclusion_fee; const permission *by; u32 doubled; } tx_params; // doubled: how often what it declares was, see deliver()
 enum { WINDOW = 8 };         // ledgers that a transaction is made for, see pick() in client.c. Validators remember 12
 
 typedef struct { u32 instructions, write_bytes, disk_read_bytes; i64 fee; } tx_resources; // fee: whatever is not used up comes back
@@ -96,12 +96,12 @@ typedef struct { u8 buf[2][2560]; writer keys[2]; u32 count[2]; } footprint; // 
 static void footprint_begin(footprint *f) { zero(f, sizeof *f); for (int i = 0; i < 2; i++) f->keys[i] = (writer){.p = f->buf[i], .cap = sizeof f->buf[i]}; }
 static writer *footprint_add(footprint *f, bool write) { f->count[write]++; return &f->keys[write]; } // the caller writes one key
 
-static void w_soroban_data(writer *w, const footprint *f, const tx_resources *r) {
+static void w_soroban_data(writer *w, const tx_params *p, const footprint *f, const tx_resources *r) {
     w_u32(w, 1); w_u32(w, 0);     // Soroban data, no archived entries
     for (int i = 0; i < 2; i++) { w_u32(w, f->count[i]); w_raw(w, f->keys[i].p, f->keys[i].len); w->bad |= f->keys[i].bad; }
-    w_u32(w, r->instructions);
-    w_u32(w, r->disk_read_bytes); // only accounts and the like: live contract state is in memory and is not counted
-    w_u32(w, f->count[1] ? r->write_bytes : 0);
+    w_u32(w, r->instructions << p->doubled);
+    w_u32(w, r->disk_read_bytes << p->doubled); // only accounts and the like: live contract state is in memory and is not counted
+    w_u32(w, f->count[1] ? r->write_bytes << p->doubled : 0);
     w_u64(w, (u64)r->fee);
 }
 static usize pad4(usize n) { return (n + 3) & ~(usize)3; }
@@ -116,7 +116,7 @@ static bool tx_upload(transaction *t, const u8 network[32], const tx_params *p, 
     footprint f;
     footprint_begin(&f);
     w_code_key(footprint_add(&f, true), wasm_hash);
-    w_soroban_data(w, &f, &r);
+    w_soroban_data(w, p, &f, &r);
     return tx_sign(t, k);
 }
 
@@ -150,7 +150,7 @@ static bool tx_create_contract(transaction *t, const u8 network[32], const tx_pa
     w_u32(w, 1); w_u32(w, 0);     // the deployer must say so explicitly; the envelope's signature vouches for it
     w_u32(w, 2); w_creation(w, p->source, salt, wasm_hash, argc, args);
     w_u32(w, 0);                  // which calls nothing further
-    w_soroban_data(w, f, &r);
+    w_soroban_data(w, p, f, &r);
     return tx_sign(t, k);
 }
 
@@ -179,7 +179,7 @@ static bool tx_invoke(transaction *t, const u8 network[32], const tx_params *p, 
     w_invocation(w, call);
     w_u32(w, agree);
     if (agree) { w_u32(w, 0); w_agreed(w, call); } // the 0: vouched for by the envelope's signature
-    w_soroban_data(w, f, &r);
+    w_soroban_data(w, p, f, &r);
     return tx_sign(t, k);
 }
 
@@ -195,6 +195,6 @@ static bool tx_renew(transaction *t, const u8 network[32], const tx_params *p, c
     writer *w = tx_begin(t, network, p, r.fee, ledgers ? OP_EXTEND : OP_RESTORE);
     w_u32(w, 0);
     if (ledgers) w_u32(w, ledgers);
-    w_soroban_data(w, &all, &r);
+    w_soroban_data(w, p, &all, &r);
     return tx_sign(t, k);
 }
