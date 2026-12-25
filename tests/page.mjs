@@ -161,8 +161,8 @@ const rich = () => ({ address: US, secret: '', items: [], read: { ledger: 100, a
 const works = 'succeeded, fee 5 stroops\n', before = `the same was already ${said('a', 5)}`, archived = 'something it needs was archived, so it did nothing, fee 5 stroops. Trying again, and bringing it back\n';
 {
   let w = rich(), f = form(w, [sent('a', 7), said('a', 5), works]);
-  await f.pay(USD, '2.5'); const button = f.$('go').textContent, text = await f.submit();
-  check('what is chosen and typed is what is sent, and the button says so', button === 'Send 2.5 USD' && f.sent[0] === `send key ${USD} ${G} 25000000` && w.items[0].token === USD && w.items[0].amount === '-25000000' && w.items[0].state === 'confirmed' && text.startsWith('Sent 2.5 USD to'), JSON.stringify([button, f.sent, w.items, text]));
+  await f.pay(USD, '2.5'); const button = f.$('go').textContent.replace('\u00a0', ' '), text = await f.submit();
+  check('what is chosen and typed is what is sent, and the button says so', button === 'Send 2.5 USD to GAIH…ZNSR' && f.sent[0] === `send key ${USD} ${G} 25000000` && w.items[0].token === USD && w.items[0].amount === '-25000000' && w.items[0].state === 'confirmed' && text.startsWith('Sent 2.5 USD to'), JSON.stringify([button, f.sent, w.items, text]));
   w = rich(); f = form(w, [sent('a', 7), said('a', 5), works]);
   await f.pay('', '5'); await f.submit();
   check('and without a token it is XLM', f.sent[0] === `pay key ${G} 50000000` && w.items[0].token === undefined);
@@ -176,6 +176,10 @@ const works = 'succeeded, fee 5 stroops\n', before = `the same was already ${sai
   check('but if the first one did nothing and the program sends another, that one counts', (await f.submit()).startsWith('Sent 5 coins') && w.items[0]?.state === 'confirmed' && w.items[0].hash === h('b') && w.items[0].ledger === 12, JSON.stringify(w.items));
   w = rich(); f = form(w); await f.pay('own', '5'); f.$('to').value = C; await f.submit();
   check('nor to the token itself', !f.sent.length && f.$('to-error').textContent === 'That is the token itself. What is sent there is lost.');
+  const typed = to => { f = form(rich()); f.$('amount').value = '5'; f.$('to').value = to; f.$('to').oninput(); return [f.$('to-error').textContent, f.$('go').textContent.replace('\u00a0', ' ')]; };
+  const wrong = G.replace('Q', 'R'), M = `M${'A'.repeat(68)}`, key = 'SACQLR34F634EPEVCDRMFQ7QLW6USJXIBV2VV6JNG3Q5LA66ILUPSXRZ';
+  check('a wrong address is noticed when it is pasted, but not while one is typed', /isn’t a complete address/.test(typed(wrong)[0]) && /M… addresses/.test(typed(M)[0]) && /secret key/.test(typed(key)[0]) && !typed(G.slice(0, 55))[0] && !typed(` ${G}\n`)[0]);
+  check('and the button names only somebody who can be paid', typed(G)[1] === 'Send 5 XLM to GAIH…ZNSR' && [wrong, M, key, '', G.slice(0, 55)].every(to => typed(to)[1] === 'Send 5 XLM'));
   w = rich(); w.tokens[1].read.amount = '-5'; f = form(w); await f.pay('own', '7'); await f.submit();
   check('and nothing is sent from less than nothing', !f.sent.length);
   // The wallet's own token. Making it fails if there is one already, and then there is nothing to say about it. Making more fails if there is none

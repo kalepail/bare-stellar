@@ -59,6 +59,7 @@
 <main id="wallet" hidden>
   <section id="money" aria-label="Balance">
     <p class="balance"><span id="balance"></span> <span class="unit">XLM</span></p>
+    <p class="also" id="also" hidden><a href="#tokens"></a></p>
     <p class="note" id="checked"></p>
   </section>
 
@@ -137,7 +138,7 @@
 
   <section id="key">
     <h2 class="small">Secret key</h2>
-    <p>Your secret key is stored in this browser, and this page never sends it anywhere. Copy it if you want to open this wallet somewhere else.</p>
+    <p>Your secret key is stored in this browser, and this page never sends it anywhere. Copy it if you want to open this wallet somewhere else. Anyone who has it can take the money.</p>
     <div class="row" id="key-actions">
       <button type="button" class="line" data-copy="secret">Copy secret key</button>
       <button type="button" class="link red" id="remove">Remove wallet</button>

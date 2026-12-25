@@ -244,16 +244,20 @@ function checkAmount(t) {
   return n === null ? (t.digits ? 'Enter an amount like 5 or 2.50, without commas.' : 'Enter a whole number like 5, without commas.') : n === 0n ? 'Enter an amount above 0.' : n > all ? `That’s more than the ${sum(all, t)} you have.` : '';
 }
 $('what').onchange = () => { wrong('amount', ''); show(); label(); };
-$('faucet').onclick = () => { $('to').value = FAUCET; wrong('to', ''); $('amount').focus(); };
+$('faucet').onclick = () => { $('to').value = FAUCET; wrong('to', ''); label(); $('amount').focus(); };
 $('all').onclick = () => { const t = chosen(); $('amount').value = plain(most(t), t.digits); wrong('amount', ''); label(); $('amount').focus(); };
 $('to').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('amount').focus(); } };
 $('to').onblur = () => { if ($('to').value && !checkTo()) wrong('to', ''); };
 $('amount').oninput = () => { if ($('amount').hasAttribute('aria-invalid')) wrong('amount', ''); label(); };
-$('to').oninput = () => { if ($('to').hasAttribute('aria-invalid')) wrong('to', ''); };
+$('to').oninput = () => { // said at once if a whole address was pasted, and not while somebody still types
+  const why = $('to').value.replace(/\s/g, '').length < 56 ? '' : checkTo();
+  if (why || $('to').hasAttribute('aria-invalid')) wrong('to', why);
+  label();
+};
 let sending = '';
 function label() {
-  const t = chosen(), n = unitsOf($('amount').value, t.digits);
-  $('go').textContent = sending || (n ? `Send ${sum(n, t)}` : 'Send');
+  const t = chosen(), n = unitsOf($('amount').value, t.digits), to = $('to').value.replace(/\s/g, ''), kind = kindOf(to);
+  $('go').textContent = sending || (n ? `Send ${sum(n, t).replace(' ', '\u00a0')}${kind && kind !== 'S' ? ` to ${short(to)}` : ''}` : 'Send');
   $('go').disabled = !!sending;
 }
 $('send').onsubmit = async e => {
@@ -382,7 +386,7 @@ $('add').onsubmit = async e => {
   if (id.includes(':') ? !/^[A-Za-z0-9]{1,12}$/.test(code) || kindOf(issuer) !== 'G' || id.split(':').length > 2 : kindOf(id) !== 'C')
     return wrong('token', 'That isn’t complete. It’s either a code, a colon and the issuer’s address, or an address that starts with C.');
   wrong('token', '');
-  $('add-token').disabled = true;
+  $('add-token').disabled = true; $('add-token').textContent = 'Adding it…';
   try {
     const at = (await pq(['address', 'key', id], keyFile(load().secret))).said.match(/^token   (C\w{55})$/m)[1], { own, tokens } = load();
     if (at === XLM.at || tokens.some(t => t.at === at)) wrong('token', 'You have that one already.');
@@ -392,7 +396,7 @@ $('add').onsubmit = async e => {
       $('token').value = '';
     }
   } catch { wrong('token', unreachable); }
-  $('add-token').disabled = false;
+  $('add-token').disabled = false; $('add-token').textContent = 'Add';
 };
 
 // ---- finding out what happened -------------------------------------------------------------------
@@ -458,6 +462,7 @@ function draw() {
   if (where !== 'wallet') return;
   const has = number(balance(w), 7);
   $('balance').textContent = has;
+  $('also').hidden = !w.tokens.length; $('also').firstChild.textContent = `and ${w.tokens.map(t => sum(balance(w, t), t)).join(', ')}`;
   $('which').hidden = !w.tokens.length;
   const choices = [XLM, ...w.tokens].map(t => new Option(t.label, t.id ?? '')), what = $('what').value;
   if (choices.map(o => o.text).join() !== [...$('what').options].map(o => o.text).join()) {
@@ -507,14 +512,14 @@ function draw() {
   list.append(...w.items.slice(0, all ? undefined : 6).map(x => {
     const li = $('item').content.cloneNode(true), a = li.querySelector('a'), state = li.querySelector('.state'), n = BigInt(x.amount ?? 0);
     a.textContent = { sent: `Sent to ${short(x.to ?? '')}`, faucet: 'From the test faucet', made: 'Wallet created', key: x.state === 'confirmed' ? 'Backup key added' : 'New backup key', received: x.from ? `Received from ${short(x.from)}` : 'Received', elsewhere: 'Sent from somewhere else', token: x.state === 'confirmed' ? 'Your token made' : 'Your token', mint: 'More of your token' }[x.kind];
-    if (x.hash && x.ledger) a.href = `${EXPLORER}tx/${x.hash}`;
-    const t = x.token && unit(x.token), size = n > 0n ? n : -n;
-    if (n) li.querySelector('.what span').textContent = (n > 0n ? '+' : '−') + (t ? sum(size, t) : number(size, 7));
+    if (x.hash && (x.ledger || x.state === 'unknown')) a.href = `${EXPLORER}tx/${x.hash}`;
+    const t = x.token ? unit(x.token) : XLM, size = n > 0n ? n : -n;
+    if (n) li.querySelector('.what span').textContent = (n > 0n ? '+' : '−') + sum(size, t);
     state.className = `state ${x.state}`;
     state.textContent = {
       sending: 'Sending…', sent: 'Sent. Checking that it went through…', confirmed: `${x.told ? 'According to Stellar’s archive' : 'Confirmed'}, ${time(x.at)}`, lost: 'Interrupted. In about a minute, this will say whether it went through.',
-      unknown: `Interrupted. This page can’t tell whether it ${x.kind === 'key' ? 'was added' : 'went through'}.`,
-      failed: !x.hash ? 'Interrupted before it was sent.' : `Didn’t go through.${t && t.digits && x.to?.[0] === 'G' ? ` An account only gets ${t.name} if it has added it before.` : !t && x.to?.[0] === 'G' && n > -10000000n ? ' An address that nobody has used yet needs at least 1 XLM.' : ' If this key has been replaced, it no longer works.'}`,
+      unknown: `Interrupted. This page can’t tell whether it ${x.kind === 'key' ? 'was added' : 'went through'}, but the link above can.`,
+      failed: !x.hash ? 'Interrupted before it was sent.' : `Didn’t go through.${x.token && t.digits && x.to?.[0] === 'G' ? ` An account only gets ${t.name} if it has added it before.` : !x.token && x.to?.[0] === 'G' && n > -10000000n ? ' An address that nobody has used yet needs at least 1 XLM.' : ' This browser’s key may have been replaced, and then it no longer works.'}`,
     }[x.state];
     return li;
   }));
@@ -532,7 +537,7 @@ for (const b of document.querySelectorAll('[data-copy]')) {
     setTimeout(() => { b.textContent = text; }, 2000);
   };
 }
-const sure = on => { $('sure').hidden = !on; $('key-actions').hidden = on; $(on ? 'keep' : 'remove').focus(); };
+const sure = on => { $('sure').hidden = !on; $('remove').hidden = on; $(on ? 'keep' : 'remove').focus(); };
 $('remove').onclick = () => sure(true);
 $('keep').onclick = () => sure(false);
 $('really').onclick = fresh;
