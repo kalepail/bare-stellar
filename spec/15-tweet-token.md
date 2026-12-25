@@ -18,6 +18,8 @@ It is a size experiment, **not for real money**. This 682-byte build ran [on tes
 
 **The first approval is expensive.** `approve` gives the code and the instance the longest life there is, 180 days, and whoever calls it pays for that. On testnet the first one cost 40,964,715 stroops, about 4.1 XLM.
 
+**Do not send it to an exchange's `M...` address.** The tokens arrive, but the number in that address, which says whose deposit it is, is only in the transaction's arguments and in no event, so the exchange may not see it.
+
 It answers a challenge. In December 2023 Tomer Weller replied (`x.com/tomerweller/status/1738312351345254746`) to a post with a 66-byte contract in Base64 (`x.com/kalepail/status/1738301249349472546`):
 
 > *"Your next challenge is demonstrate a tweet-sized token implementation that passes @NewbieBrian's token fuzzer. Godspeed :)"*

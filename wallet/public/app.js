@@ -215,6 +215,7 @@ function checkTo() {
   const to = $('to').value.replace(/\s/g, ''), kind = kindOf(to);
   $('to').value = to;
   return !to ? 'Enter the address to send to.' : kind === 'S' ? 'That is a secret key, not an address. Don’t share it with anybody.'
+    : /^M[A-Z2-7]{68}$/.test(to) ? 'This wallet can’t send to M… addresses. Ask for one that starts with G or C.'
     : !kind ? 'That isn’t a complete address. Check for missing or wrong characters.' : to === load().address ? 'That is this wallet’s own address.' : '';
 }
 function checkAmount() {
