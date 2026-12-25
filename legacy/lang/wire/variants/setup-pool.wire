@@ -1,5 +1,0 @@
-# Creates pool-installed.wire: stores the two tokens and the owner, and turns into the pool.
-use put    l _ 3   # key, value, where
-use become l 6 1   # the hash of the code to run from now on
-
-pub __constructor code a b owner = put (put b a (put a b 2)) owner 2; become code

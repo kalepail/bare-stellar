@@ -28,7 +28,6 @@ Every command that sends something says what came of it, proven, about 12 second
 | [`src/`](src/) | what every client needs and what is expensive to get right. Each contract gets a client of its own on top of it, and nothing generic |
 | [`wallet/`](wallet/), [`site/`](site/) | the web pages of the two |
 | [`spec/`](spec/) | the research: each protocol rule with its source line, and whether it was run or only read |
-| [`legacy/`](legacy/) | not used any more, kept to be read: a hash-based wallet, two contract languages and their compilers, a client for everything, and other small tokens |
 
 ## The wallet
 
@@ -38,7 +37,7 @@ It obeys ML-DSA-65 keys (FIPS 204), one or several, and stores nothing but the S
 
 It answers through `__check_auth`, the standard way for a contract to hold funds like an account. So it can hold and send any Stellar asset and be asked from deep inside other contracts, though this client only sends XLM.
 
-**Everything rests on ML-DSA.** It is young. If it is ever broken, so is this wallet, and there is nothing behind it. A wallet that needs only SHA-256 is in [`legacy/`](legacy/): five times the code, and two thirds more for each payment.
+**Everything rests on ML-DSA.** It is young. If it is ever broken, so is this wallet, and there is nothing behind it. [What would be left then](spec/14-quantum.md#is-ml-dsa-alone-enough).
 
 **Ed25519 is still there where Stellar insists on it:** the account that pays the fees, the connection, and the votes of validators. None of them can move what is in the wallet. What else is safe, what is not, and what only Stellar can change: [spec/14](spec/14-quantum.md). How the wallet came to be 209 bytes: [spec/17](spec/17-pq.md).
 

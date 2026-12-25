@@ -11,27 +11,84 @@ changes   every byte one more and one less: is it noticed?
 Needs tests/hostcheck built, and `npm ci` in site/ for base2048 and twitter-text. SEED=N ROUNDS=N PART=I/N (of random and changes).
 usage: test.py [NAME...] [--wat FILE]
 """
-import concurrent.futures as cf, json, os, random, re, subprocess, sys
+import base64, concurrent.futures as cf, json, os, random, re, subprocess, sys
 os.chdir(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.setdefault("NODE_PATH", "site/node_modules")
 args = sys.argv[1:]; WAT = "token/token.wat"
 if "--wat" in args: i = args.index("--wat"); WAT = args[i + 1]; del args[i:i + 2]
-import importlib.util
-# The old test's helpers: addresses, the odd values. It runs when imported, so only its definitions are taken.
-src = open("token/test_shared.py").read().split("\nsubprocess.run([")[0].replace("os.chdir(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))", "").replace('"build/token-test" + "".join("-" + a for a in sys.argv[1:])', '"build/token-test-shared"')
-old = {"__name__": "old", "__file__": os.path.abspath("token/test_shared.py")}; exec(compile(src, "token/test_shared.py", "exec"), old)
-WHO, TEXT, ODD, muxed, BIG, HOST, DIR, table, address = (old[k] for k in ("WHO", "TEXT", "ODD", "muxed", "BIG", "HOST", "DIR", "table", "address"))
-WASM = f"{DIR}/{os.getpid()}.wasm"; MOST = 2**32 - 1; NOW = 1000
+HOST, DIR = "tests/hostcheck/target/release/hostcheck", "build/token-test"
+os.makedirs(DIR, exist_ok=True)
+WASM = f"{DIR}/{os.getpid()}.wasm"
 part, parts = map(int, os.environ.get("PART", "0/1").split("/"))
 
-class Token(old["Token"]):
-    """As the old model, but an approval may end at any ledger: SEP-41 has no upper limit, and nothing here depends on how long an entry lives."""
-    def call(s, sender, f, *x):
-        if f != "approve": return super().call(sender, f, *x)
-        a, b, n, end = x
-        if sender != a or not 0 <= n < BIG or (n and end < s.now): return None
-        s.may[a, b] = (n, end); return "Void"
+BIG, NOW, MOST = 2**127, 1000, 2**32 - 1
+WHO = ["acct:7", "acct:8", "acct:9", "contract:5"]                              # 7 is the admin and sends if nothing is said. Nobody can agree for 5
+def n4(n): return n.to_bytes(4, "big")
+def i128(n): return n4(10) + (n % 2**128).to_bytes(16, "big")
+def address(w): return n4(18) + (n4(1) if w[0] == "c" else n4(0) * 2) + bytes([int(w.split(":")[1])]) * 32
+def muxed(w): return "val:" + (n4(18) + n4(5 if w[0] == "c" else 2) + bytes(7) + b"\7" + bytes([int(w.split(":")[1])]) * 32).hex()
+def table(*kv): return "val:" + (n4(17) + n4(1) + n4(len(kv)) + b"".join(k + v for k, v in kv)).hex()
+def crc16(b):
+    c = 0
+    for x in b:
+        c ^= x << 8
+        for _ in range(8): c = (c << 1 ^ (0x1021 if c & 0x8000 else 0)) & 0xffff
+    return c.to_bytes(2, "little")
+TEXT = {base64.b32encode((b := bytes([(2 if w[0] == "c" else 6) << 3]) + bytes([int(w[-1])]) * 32) + crc16(b)).decode(): w for w in WHO}
 
+# What could be passed for an address or an amount, and must not do anything. The allowance and its end are entries as well, and `false` is the admin.
+E = address
+ODD = {"void": "void", "false": "bool:false", "true": "bool:true", "a number": "u32:7", "text": "str:x", "a symbol": "sym:x", "bytes": "hex:" + "07" * 32, "a list": f"[{WHO[0]}]", "a u128": "u128:5", "an i64": "i64:5", "an empty map": table(),
+       "an allowance": table((E(WHO[0]), E(WHO[1]))), "the end of one": table(((k := bytes.fromhex(table((E(WHO[0]), E(WHO[1])))[4:])), k)), "a claimable balance": "val:" + (n4(18) + n4(3) + n4(0) + b"\1" * 32).hex(), "a pool": "val:" + (n4(18) + n4(4) + b"\1" * 32).hex()}
+
+class Token:
+    """What it should do. A call returns what the host prints, or None if it has to fail, and then nothing changes."""
+    def __init__(s): s.has, s.may, s.now = {}, {}, NOW
+    def left(s, a, b): n, end = s.may.get((a, b), (0, 0)); return n if end >= s.now else 0
+    def move(s, a, b, n): # None: from or to nowhere
+        if not 0 <= n < BIG or (a and s.has.get(a, 0) < n): return False
+        if b and s.has.get(b, 0) - (n if a == b else 0) + n >= BIG: return False
+        if a: s.has[a] = s.has.get(a, 0) - n
+        if b: s.has[b] = s.has.get(b, 0) + n
+        return True
+    def spend(s, by, a, n):
+        if not 0 <= n <= s.left(a, by): return False
+        if s.may.get((a, by), (0, 0))[1] >= s.now: s.may[a, by] = (s.may[a, by][0] - n, s.may[a, by][1])
+        return True
+    def call(s, sender, f, *x):
+        if f == "balance": return s.has.get(x[0], 0)
+        if f == "allowance": return s.left(*x)
+        if f == "decimals": return "U32(0)"
+        if f in ("name", "symbol"): return f'String("{next(t for t, w in TEXT.items() if w == WHO[0])}")'
+        if sender != (WHO[0] if f == "mint" else x[0]): return None
+        keep = dict(s.has), dict(s.may)
+        if f == "approve":                                       # it may end at any ledger: SEP-41 has no upper limit, and nothing here depends on how long an entry lives
+            a, b, n, end = x
+            ok = 0 <= n < BIG and (end >= s.now or not n)
+            if ok: s.may[a, b] = (n, end)
+        else: ok = {"mint": lambda to, n: s.move(None, to, n), "transfer": s.move, "burn": lambda a, n: s.move(a, None, n),
+                    "transfer_from": lambda by, a, b, n: s.spend(by, a, n) and s.move(a, b, n), "burn_from": lambda by, a, n: s.spend(by, a, n) and s.move(a, None, n)}[f](*x)
+        if not ok: s.has, s.may = keep
+        return "Void" if ok else None
+
+def anything(dice, t):
+    """A random call: its words, and what should come of it."""
+    f = dice.choice(["mint", "transfer", "transfer", "transfer", "approve", "approve", "transfer_from", "transfer_from", "burn", "burn_from", "balance", "allowance", "decimals", "name", "symbol"])
+    a, b, by = (dice.choice(WHO) for _ in "abc")
+    sender = dice.choice([a, a, a, WHO[0]]) if a[0] != "c" else WHO[1]
+    if f in ("transfer_from", "burn_from") and t.may and dice.random() < .8: a, by = dice.choice(list(t.may))
+    if f in ("transfer_from", "burn_from") and by[0] != "c" and dice.random() < .9: sender = by
+    if f == "allowance" and t.may and dice.random() < .7: a, b = dice.choice(list(t.may))
+    if f == "mint" and dice.random() < .8: sender = WHO[0]
+    top = min(t.has.get(a, 0), t.left(a, by)) if f in ("transfer_from", "burn_from") else t.has.get(a, 0)
+    n = dice.choice([0, 1, top, top, top + 1, dice.randrange(top + 1), dice.randrange(top + 1), dice.randrange(1, 10**6), 2**55 - 1, 2**55, 2**63, 2**64 - 1, 2**64, 2**64 + 5, BIG - 1, -1, -2**55 - 1, -BIG, dice.randrange(2**100)])
+    n = max(-BIG, min(BIG - 1, n))
+    end = max(0, t.now + dice.choice([-1, 0, 1, 10, 30, 1000, 200_000, MOST - t.now, -t.now]))                  # up to the last ledger there is
+    x = {"mint": [b, n], "transfer": [a, b, n], "approve": [a, b, n, end], "transfer_from": [by, a, b, n], "burn": [a, n], "burn_from": [by, a, n], "balance": [a], "allowance": [a, b]}.get(f, [])
+    words = [v if isinstance(v, str) else f"u32:{v}" if f == "approve" and i == 3 else f"i128:{v}" for i, v in enumerate(x)]
+    if f == "transfer" and dice.random() < .3: words[1] = muxed(b)
+    want = t.call(sender, f, *x)
+    return ([] if sender == WHO[0] else ["@" + sender[-1]]) + ["agreed", f, *words], f"I128 {want}" if isinstance(want, int) else want
 def spend(dice, t):
     """A call that has to work and moves something: an approval that is live and covered is spent, or what is missing for one is made."""
     accounts = [w for w in WHO if w[0] == "a"]
@@ -49,15 +106,7 @@ def call(t, by, f, *x):
 def step(dice, t):
     if dice.random() < .35: return spend(dice, t)
     if dice.random() < .10: n = dice.choice([1, 5, 40, 720, 130_000, 4_000_000]); t.now += n; return ["later", str(n)], None
-    while True:
-        keep = dict(t.has), dict(t.may)
-        words, w = old["step"](dice, t)
-        if words[0] == "later": t.now -= int(words[1]); continue
-        if "approve" in words:                                     # ends of its own: up to the last ledger there is
-            t.has, t.may = keep; i = words.index("approve"); end = max(0, t.now + dice.choice([-1, 0, 1, 10, 30, 1000, 200_000, MOST - t.now, -t.now]))
-            words[-1] = f"u32:{end}"; name = lambda x: x
-            w = t.call(WHO[0] if words[0] == "agreed" else next(x for x in WHO if x[-1] == words[0][1:] and x[0] == "a"), "approve", words[i + 1], words[i + 2], int(words[i + 3][5:]), end)
-        return words, w
+    return anything(dice, t)
 
 def number(v):
     n = re.fullmatch(r"I128\(Int128Parts \{ hi: (-?\d+), lo: (\d+) \}\)", v); return (int(n[1]) << 64) + int(n[2]) if n else v

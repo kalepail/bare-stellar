@@ -304,9 +304,9 @@ I searched GitHub and the web and found no other full node. That is a good searc
 
 **Is there anything beneath wasm? No.** You can upload only wasm (`Stellar-transaction.x:475-481`). The host translates it into wasmi's internal IR, but that IR never appears in a transaction or in ledger state. Wasm bytes are the lowest level you can write. [M]
 
-The contracts in [`pq/`](../pq/) and [`token/`](../token/) are written in wasm's own text and assembled by `wat2wasm`. Two languages whose compilers emit the bytes themselves are in [`legacy/`](../legacy/README.md). What a valid module needs is in [spec/05](05-wasm-contract-abi.md), and languages by others, Soro among them, are in [spec/08](08-prior-art-languages.md).
+The contracts in [`pq/`](../pq/) and [`token/`](../token/) are written in wasm's own text and assembled by `wat2wasm`. What a valid module needs is in [spec/05](05-wasm-contract-abi.md).
 
-A language bug loses the money in contracts compiled with it, but it cannot fork you from the network. That is why this is much safer ground than T2. [J]
+A mistake there loses the money in that contract, but it cannot fork you from the network. That is why this is much safer ground than T2. [J]
 
 ## Recommendation [J]
 

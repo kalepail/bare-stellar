@@ -1,9 +1,0 @@
-# The smallest wallet we know: 109 bytes. It has no way in of its own. When someone calls a token's transfer from this
-# contract, the host asks the contract whether it agrees, by calling __check_auth with the list of calls in question. It
-# answers: only if the owner agrees to exactly that list.
-#
-# It cannot set itself up. setup.wire does that, in the same step that creates the contract, and is gone afterwards.
-use get  l 1 2   # key, where. `void` is the number 2, which is also how to say "in the contract's instance"
-use auth a _ 2   # who, to what
-
-pub __check_auth hash given what = auth (get 2 2) what

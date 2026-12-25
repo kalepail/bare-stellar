@@ -39,19 +39,25 @@ def prove(job):
 
 def raw(strkey): return base64.b32decode(strkey)[1:33]
 def n4(n): return n.to_bytes(4, "big")
+def entry(contract, key):
+    """A contract's lasting entry as it is in the ledger, or nothing, as Stellar's servers say."""
+    got = http("https://soroban-testnet.stellar.org", {"jsonrpc": "2.0", "id": 1, "method": "getLedgerEntries", "params": {"keys": [base64.b64encode(n4(6) + n4(1) + contract + key + n4(1)).decode()]}})["result"]["entries"]
+    return base64.b64decode(got[0]["xdr"]) if got else b""
 def has(who):
     """Stroops, as Stellar's servers say."""
     if who[0] == "G": return next(round(float(b["balance"]) * X) for b in http(f"https://horizon-testnet.stellar.org/accounts/{who}")["balances"] if b["asset_type"] == "native")
     xlm = hashlib.sha256(n4(8) + hashlib.sha256(b"Test SDF Network ; September 2015").digest() + n4(1) + n4(0)).digest()
-    key = n4(6) + n4(1) + xlm + n4(16) + n4(1) + n4(2) + n4(15) + n4(7) + b"Balance\0" + n4(18) + n4(1) + raw(who) + n4(1)
-    got = http("https://soroban-testnet.stellar.org", {"jsonrpc": "2.0", "id": 1, "method": "getLedgerEntries", "params": {"keys": [base64.b64encode(key).decode()]}})["result"]["entries"]
-    data = base64.b64decode(got[0]["xdr"])
+    data = entry(xlm, n4(16) + n4(1) + n4(2) + n4(15) + n4(7) + b"Balance\0" + n4(18) + n4(1) + raw(who))
     return int.from_bytes(data[(at := data.index(b"amount\0\0") + 12):at + 16], "big")
 
 LOW = f"{DIR}/low"
 open(LOW + ".c", "w").write(re.sub(r"ASK_WORK = \d+", "ASK_WORK = 1700000", open("pq/pq.c").read()).replace("../src/core.c", "../../src/core.c"))
 subprocess.run("clang -std=c11 -Oz -ffreestanding -nostdinc -fno-stack-protector -Wno-unused-function -Wl,-dead_strip -o".split() + [LOW, LOW + ".c"], check=True)
 if len(sys.argv) > 1: pq("the maker", "maker", sys.argv[1], sends=3); pq("the maker for 180 days", "maker", sys.argv[1], 180, sends=2)
+maker = subprocess.run(["wat2wasm", "pq/maker.wat", "--output=-"], capture_output=True, check=True).stdout
+root = bytes(map(int, re.search(r"MADE_THE_MAKER = \{false, \{.*?\n(.*?)\}\}", open("pq/pq.c").read(), re.S)[1].split(",")))
+at = hashlib.sha256(n4(8) + hashlib.sha256(b"Test SDF Network ; September 2015").digest() + n4(0) * 3 + root + (code := hashlib.sha256(maker).digest())).digest()
+check("the maker is ordinary wasm with the code that is here, so nobody can change it", n4(19) + n4(0) + code + n4(0) in entry(at, n4(20)))
 A, B, C, account, wallet, name = f"{DIR}/a", f"{DIR}/b", f"{DIR}/c", {}, {}, {}
 for k in A, B, C:
     t = pq(f"key {k[-1]}", "keygen", k, *([wallet[A]] if k == C else []), sends=0)

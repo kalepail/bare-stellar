@@ -975,7 +975,7 @@ Nothing here is being worked on.
 1. Slot N+1 for a checkpoint from the **overlay**. `pq` proves results from it (`spec/18`), but nobody has used it to prove a checkpoint's state. Here the anchor was proven from the next checkpoint's files only.
 2. A contract-data lookup end to end: both lists and the TTL. `wallet/worker.js` does all but the TTL, so it does not know whether an entry's time is over.
 3. Hot archive contents of L7, L8 curr and L10, about 740 MB. Their hashes are proven by the list hash, the files were not downloaded.
-4. Lookup time with `legacy/src/inflate.c` and `src/sha2.c`, and on a slower link. Section 4.2 is one run on one machine.
+4. Lookup time on a slower link. Section 4.2 is one run on one machine.
 5. Bucket sizes on other days. L0 to L2 were sampled at 51 checkpoints over four days, the larger levels at one.
 
 **Affects transactions and funding**

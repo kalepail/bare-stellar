@@ -1,6 +1,0 @@
-# Creates small.wire. The contract starts out as this, stores its owner, and turns into the wallet, all within its own
-# creation. If any of it fails there is no contract. Nobody can call a constructor afterwards, and the wallet has none.
-use put    l _ 3   # key, value, where
-use become l 6 1   # the hash of the code to run from now on
-
-pub __constructor code owner where = put where owner where; become code   # where: void

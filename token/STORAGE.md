@@ -18,7 +18,7 @@ The contract instance contains only its code hash and stays the same size as hol
 
 Approval expiry is a stored ledger number checked on every allowance read or spend. Extending the entry's TTL cannot revive an expired approval. An archived persistent entry must be restored before it is read; it is never treated as a zero balance. Persistent allowances cost more rent and retain expired entries until archival. The first `approve` pays for the longest life of the code and the instance, about 4 XLM on testnet. Temporary allowances with automatic deletion did not fit within 280 characters in the tested designs.
 
-The token has no SEP-41 events and is a size experiment, not a token for real funds. It has not been deployed on mainnet. A token that keeps everything in its instance [can be filled up by anybody](../spec/15-tweet-token.md#oversized-storage-finding-december-2026).
+The token has no SEP-41 events and is a size experiment, not a token for real funds. It has not been deployed on mainnet. A token that keeps everything in its instance can be filled up by anybody, because the network allows 65,536 bytes for one entry: every holder and every approval adds to it, and once it is full, nobody new can get any.
 
 ## Checks
 
@@ -26,7 +26,7 @@ The token has no SEP-41 events and is a size experiment, not a token for real fu
 token/build.sh
 (cd tests/hostcheck && cargo build --release)
 (cd site && npm ci && npm test)
-python3 token/test.py size random crafted constructor entries
+python3 token/test.py
 python3 token/testnet.py
 ```
 

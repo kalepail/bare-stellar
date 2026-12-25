@@ -1,6 +1,6 @@
 # The token on testnet
 
-The current token in [`token/`](../token/) ran on testnet on 2026-12-25 UTC. The client proved each transaction's outcome against Stellar's ledger data; the final balances came from testnet RPC. Older builds are in [`legacy/TESTNET.md`](../legacy/TESTNET.md). Testnet resets can remove these records.
+The current token in [`token/`](../token/) ran on testnet on 2026-12-25 UTC. The client proved each transaction's outcome against Stellar's ledger data; the final balances came from testnet RPC. Testnet resets can remove these records.
 
 ## The token in `token/`
 

@@ -1,7 +1,0 @@
-# small.wire and its setup in one piece, for 22 bytes more. The smallest wallet that needs no other contract.
-use put  l _ 3
-use get  l 1 2
-use auth a _ 2
-
-pub __constructor = put   # void, owner, void
-pub __check_auth hash given what = auth (get 2 2) what

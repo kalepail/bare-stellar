@@ -1,8 +1,0 @@
-contract Counter {
-    instance count: u32 key 'count'
-    pub fn increment() -> u32 {
-        let next = (read count ?? 0) + 1
-        write count = next
-        return next
-    }
-}

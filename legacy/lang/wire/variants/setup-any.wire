@@ -1,6 +1,0 @@
-# Like setup.wire, but it can store its value under any key and in any place: for coin-installed.wire.
-# It could replace setup.wire, for 8 bytes more.
-use put    l _ 3   # key, value, where
-use become l 6 1   # the hash of the code to run from now on
-
-pub __constructor code key value where = put key value where; become code
