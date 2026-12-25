@@ -109,6 +109,9 @@ with concurrent.futures.ThreadPoolExecutor(11) as pool:
     at_once((pq, "a's wallet a second time", "wallet", A, dict(works=False)), (pq, "c pays, which does not count yet", "pay", C, account[B], X, dict(works=False)))
     pq("a pays an account", "pay", A, account[B], 2 * X)
     pq("the same again at once", "pay", A, account[B], 2 * X, exit=1, again=True)
+    ledger = re.search(r"included in ledger (\d+)", pq("a pays the account something else", "pay", A, account[B], 12 * X))[1]
+    pq("the same once more on purpose", "pay", A, account[B], 12 * X, "after", ledger)
+    pq("and that again", "pay", A, account[B], 12 * X, "after", ledger, exit=1, again=True)
     pq("a pays a contract that does not exist yet", "pay", A, wallet[B], 3 * X)
     pq("the same contract, which has something now", "pay", A, wallet[B], 4 * X)
     pq("a pays, b sends it and pays the fee", "pay", B, account[B], 5 * X, A)
@@ -128,7 +131,7 @@ with concurrent.futures.ThreadPoolExecutor(11) as pool:
     pq("c takes a off", "allow", C)
     at_once((pq, "a pays, which does not count any more", "pay", A, account[B], X, dict(works=False)), (pq, "c still pays", "pay", C, account[B], 9 * X, {}))
     pq("a names itself again", "allow", A, works=False)
-    check("a's wallet has what is left", has(wallet[A]) == (100 - 2 - 3 - 4 - 5 - 6 - 7 - 8 - 9 - 10) * X, str(has(wallet[A])))
+    check("a's wallet has what is left", has(wallet[A]) == (100 - 2 - 12 - 12 - 3 - 4 - 5 - 6 - 7 - 8 - 9 - 10) * X, str(has(wallet[A])))
     check("b's wallet has nothing left", has(wallet[B]) == 0, str(has(wallet[B])))
     for o in others: o.result()
     rows = list(pool.map(prove, todo))

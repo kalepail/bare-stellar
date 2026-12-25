@@ -138,6 +138,13 @@ static bool keys_of(request *x, const wallet *m, u8 others[][32], u32 n) {
     copy(ids[0], m->id, 32); copy(ids[1], others, n * 32);
     return w_keys(&x->args, ids, n + 1) && ask(x, m->at.key, "", 1, true);
 }
+// The same as one that somebody knows of, on purpose. after: the ledger with that one. So this has a number of its own, and sent again with the
+// same ledger it is still only one.
+static void once_more(permission *by, u64 after) {
+    u8 b[40];                                                  // 4 more than permission_number has
+    copy(b, by->request, 32); store64be(b + 32, after);
+    sha256(by->request, b, 40);
+}
 static void touch_balance(footprint *f, tx_resources *r, const token *t, const holder *h) {
     const bool issuer = t->kind == ASSET && !h->is_contract && equal(h->key, issuer_of(t), 32);
     if (issuer) return;                                        // it has no entry for its own asset. What it gets back is gone
@@ -297,6 +304,7 @@ static int help(const char *cmd) {
           "KEY is what address says about another key file, X and 55 more characters. Make that one with WALLET, and it is a backup.\n"
           "10,000,000 stroops are 1 XLM.\n"
           "Repeating a command within 30 seconds of its last try never does it twice. Later it is a new one.\n"
+          "To pay, send or mint the same again at once, add: after LEDGER, the one that the last was included in.\n"
           "It ends with 0 if all worked, 1 if not, 2 if it was not understood, and 3 if that is not known: look before you repeat it.\n");
     return 2;
 }
@@ -316,12 +324,17 @@ ENTRY {
     static const char NO_TOKEN[] = "TOKEN is CODE:ISSUER, or the address of a token, C and 55 more characters, or own";
     const char *cmd = argc > 1 ? argv[1] : "";
     u8 net[32], at[32];
-    u64 n = 0;
+    u64 n = 0, after = 0;
     keypair k;                                                 // of the account that pays the fees
     usize i = 0;
     while (i < countof(COMMANDS) && !str_eq(cmd, COMMANDS[i].name)) i++;
     if (i == countof(COMMANDS)) return help(cmd);
     const int words = 2 + COMMANDS[i].words;
+    const bool again = str_eq(cmd, "pay") || str_eq(cmd, "send") || str_eq(cmd, "mint");
+    if (again && argc > words + 1 && str_eq(argv[argc - 2], "after")) {
+        if (!parse_u64(&after, argv[argc - 1]) || !after || after >> 32) die("after LEDGER: the number of the one that the last was included in");
+        argc -= 2;
+    }
     if (argc < words || argc > words + COMMANDS[i].more) { print("it is "); usage(i); return 2; }
     if (str_eq(cmd, "result")) return result(argv[2], argv[3], argv[4]);
     if (str_eq(cmd, "moved")) return moved(argv[2], argv[3], argv[4]);
@@ -366,7 +379,8 @@ ENTRY {
         } else if (!parse_u64(&n, argv[words - 1]) || n >> 63 || !(mint ? mint_of(&x, &what, &m, (i64)n) : payment_of(&x, &what, &m, pay ? &m.at : &me, &to, (i64)n)))
             die("the amount is a whole number above 0, and the wallet cannot pay itself");
         const bool asked = pay || keys || mint;
-        if (!deliver(null, payer, asked ? &x.by : null, create ? tx_token : asked ? tx_ask : tx_fund, &x)) { print("nothing new was sent. To do it once more on purpose, wait about a minute\n"); return unproven ? UNSURE : 1; }
+        if (after) once_more(&x.by, after);
+        if (!deliver(null, payer, asked ? &x.by : null, create ? tx_token : asked ? tx_ask : tx_fund, &x)) { print("nothing new was sent"); print(unproven ? "\n" : again ? ". To do it once more on purpose, add: after, and that ledger\n" : ". To do it once more on purpose, wait about a minute\n"); return unproven ? UNSURE : 1; }
         if (mint || create) { print("\ntoken   "); print_key(STRKEY_CONTRACT, what.at.key); }
     }
     print("\nwallet  "); print_key(STRKEY_CONTRACT, m.at.key); print("\n");

@@ -380,6 +380,7 @@ static void whole(void) {
     if (!payment_of(&x, &xlm, &m, fund ? &me : &m.at, fund ? &m.at : &to, 5)) { check(false, "could not ask"); return; }
     ON = &NET;
     const bool worked = S.store == WORKED || S.store == LATE || again, good = worked || (S.set == INCLUDE && S.thief <= NOBODY && !S.then_different && S.store == NO_STORE) || (S.store == LIAR);
+    const bool more = S.store == WORKED && S.thief == NOBODY && !S.dropped;
     int status, child, server = 0, l, out[2];
     if (!S.store) NET.web_port = 1;                                            // refuses. A port that was just given back could become that of another store, which then counts one request too many
     else { l = listen_on(&NET.web_port); if (!(server = fork())) store(l); sys_close(l); }
@@ -392,7 +393,13 @@ static void whole(void) {
         copy(first, TX.hash, 32);
         if (deliver(null, FILE, fund ? null : &x.by, fund ? tx_fund : tx_ask, &x)) sys_exit(5);
         if (unproven == worked) sys_exit(7);                                   // pq exits with 0 only if it is proven
-        sys_exit(equal(first, TX.hash, 32) ? 0 : 6);
+        if (!equal(first, TX.hash, 32)) sys_exit(6);
+        if (more) {                                                            // and once more on purpose, but that too only once
+            once_more(&x.by, AT);
+            if (!deliver(null, FILE, &x.by, tx_ask, &x) || equal(first, TX.hash, 32)) sys_exit(10);
+            if (deliver(null, FILE, &x.by, tx_ask, &x)) sys_exit(11);
+        }
+        sys_exit(0);
     }
     sys_close(out[1]);
     for (i64 n = 0, got; (got = sys_read(out[0], text + n, (usize)(sizeof text - 1 - (usize)n))) > 0; ) n += got;
@@ -412,7 +419,7 @@ static void whole(void) {
         as_told &= !load32be(work + 12) && load32be(work + 16) == (load32be(once + 16) + (gone ? RESTORE_FEE : 0)) << little && load32be(e.p) == 1 && load32be(e.p + 4) == !!gone;
         little += came(i) == LACKS || came(i) == COSTS; gone += came(i) == ARCHIVED;
     }
-    check(sends == (S.store == TOO_LITTLE ? 4 : S.store == BOTH ? 3 : again || S.store == ALL_GONE || S.dropped ? 2 : 1), "sends another one only if the first was left out, had declared too little or needed something archived, and cannot count");
+    check(sends == (S.store == TOO_LITTLE ? 4 : S.store == BOTH ? 3 : again || S.store == ALL_GONE || S.dropped || more ? 2 : 1), "sends another one only if the first was left out, had declared too little or needed something archived, and cannot count");
     check(S.dropped || as_told, "with twice as much, or with what is archived, and only if it was that");
 }
 // Why a ledger's file could not be had. "Not published yet" is something to wait for, no answer is not.

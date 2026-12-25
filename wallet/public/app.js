@@ -51,13 +51,15 @@ const proven = said => /^succeeded,/m.test(said) ? 'confirmed' : /^failed,/m.tes
 // asked: the ledger of the archive's last answer. The next one says what changed since then, also if the hints left something out
 // items: { id, kind, to, from, token, amount, at, state, hash, until, ledger, header, line, told }, newest first. token: its id. amount is in
 // the smallest unit, less than 0 if sent. line: which proven transfer it is. told: not proven here, it follows from the archive's answer.
-// over: see became.
+// over: see became. after: see send.
 // Only what was paid in XLM can be found in the ledgers later. If anything else was cut short, its state is unknown
 // This is a demo that only goes forward. Whatever does not fit this page, this contract or this network is thrown away.
 const load = () => JSON.parse(localStorage.getItem(NAME));
-const fresh = () => { sending = ''; adding = making = false; localStorage.clear(); location.reload(); };
+const restart = () => { sending = ''; adding = making = false; location.reload(); };
+const fresh = () => { localStorage.clear(); restart(); };
 const save = w => { localStorage.setItem(NAME, JSON.stringify(w)); show(); };
 const change = f => { const w = load(); if (w) { f(w); save(w); } };
+const begin = w => { if (!load()) save(w); }; // meanwhile another one can have been made, here or in another tab, and nobody has its key yet
 const total = items => items.reduce((sum, x) => sum + BigInt(x.amount ?? 0), 0n);
 const counts = x => x.state === 'sent' || x.state === 'confirmed';
 const balance = (w, { id, read } = w) => BigInt(read.amount) + total(w.items.filter(x => x.token === id && counts(x) && (x.ledger ?? Infinity) > read.ledger));
@@ -155,13 +157,13 @@ async function open(secret, disk = keyFile(secret)) {
   return { secret, payer, own, address, items: [], tokens: [], funded: {} };
 }
 $('create').onclick = async () => {
-  $('create').disabled = true; $('create-error').textContent = '';
+  $('create').disabled = $('have').disabled = true; $('create-error').textContent = '';
   try {
     const { disk } = await pq(['keygen', 'key'], {}), w = await open(new TextDecoder().decode(disk.key).trim());
-    save({ ...w, read: { ledger: Math.max(...(await newest()).keys()), amount: '0' } }); // nobody can have paid a new key yet
+    begin({ ...w, read: { ledger: Math.max(...(await newest()).keys()), amount: '0' } }); // nobody can have paid a new key yet
     setup();
   } catch { $('create-error').textContent = unreachable; show(); }
-  $('create').disabled = false;
+  $('create').disabled = $('have').disabled = false;
 };
 async function gift(address, tries = 3) {
   const r = await fetch(`https://friendbot.stellar.org/?addr=${address}`, { signal: AbortSignal.timeout(30000) }).catch(() => null);
@@ -175,15 +177,14 @@ async function fund(who) {
   await gift(load()[who]);
   change(w => {
     w.funded[who] = true;
-    if (who === 'address') w.items.unshift({ id: 1, kind: 'faucet', amount: '100000000000', at: Date.now(), state: 'confirmed' });
+    if (who === 'address' && !w.items.length) w.items.unshift({ id: 1, kind: 'faucet', amount: '100000000000', at: Date.now(), state: 'confirmed' });
   });
 }
 const setup = () => navigator.locks.request(NAME, async () => { // one browser tab at a time
   if (load()?.made !== undefined) return;
-  $('setup-error').textContent = ''; $('again').hidden = true;
-  try {
-    await Promise.all(['payer', 'address'].filter(who => !load().funded[who]).map(fund));
-  } catch { return failed('The test faucet isn’t answering. Please try again in a minute.'); }
+  $('setup-error').textContent = ''; $('again').hidden = true; show();
+  const asked = await Promise.allSettled(['payer', 'address'].filter(who => !load().funded[who]).map(fund));
+  if (asked.some(x => x.reason)) return failed('The test faucet isn’t answering. Please try again in a minute.');
   working.add(2);
   const made = await new Promise(done => pq(['wallet', 'key'], keyFile(load().secret), said => {
     const now = outcome(said);
@@ -197,7 +198,7 @@ const setup = () => navigator.locks.request(NAME, async () => { // one browser t
     became(2, proven(said));
     done(true);
   }).then(() => { working.delete(2); done(false); }));
-  if (!made) return failed(unreachable);
+  if (!made) { change(w => { w.funded = {}; }); return failed(unreachable); } // the test network may have been cleared. If not, the faucet says that it did it already
   setTimeout(keep, 60000); // not at once, because the first payment would have to wait for it
   scrollTo(0, 0);
   function failed(why) { $('setup-error').textContent = why; $('again').hidden = false; show(); }
@@ -211,7 +212,7 @@ const keep = () => navigator.locks.request(NAME, async () => {
   const { code, said } = await pq(['renew', 'key', '180'], keyFile(secret));
   if (!code) change(w => { if (w.address === address) w.paid = outcome(said).ledger + 180 * DAY; });
 });
-$('again').onclick = () => { localStorage.clear(); $('setup-error').textContent = ''; $('again').hidden = true; $('create').onclick(); };
+$('again').onclick = setup;
 
 $('have').onclick = () => { $('choose').hidden = true; $('restore').hidden = false; $('secret').focus(); };
 $('back').onclick = () => { $('choose').hidden = false; $('restore').hidden = true; $('have').focus(); };
@@ -220,14 +221,14 @@ $('restore').onsubmit = async e => {
   const text = $('secret').value.replace(/\s/g, ''), key = text.slice(0, 56), at = text.slice(56); // the field drops the end of a line
   if (kindOf(key) !== 'S' || (at && kindOf(at) !== 'C')) return wrong('secret', 'That isn’t a complete key. A secret key starts with S and has 56 characters. A backup key has 112.');
   wrong('secret', '');
-  $('open').disabled = true; $('open').textContent = 'Looking for your wallet…';
+  $('open').disabled = $('back').disabled = true; $('open').textContent = 'Looking for your wallet…';
   try {
     const w = await open(at ? `${key}\n${at}` : key), read = await look(w.address, 0);
     if (read.amount === null && [...(await newest()).values()].some(names => touches(names, w.address))) read.amount = '0'; // it is newer than that
     if (read.amount === null) wrong('secret', 'There’s no wallet for this key. If it’s a backup key, please paste all of it. Otherwise, you can create a new wallet.');
-    else { if (at) await gift(w.payer); save({ ...w, read, made: true }); refresh(); keep(); knownOwn().catch(() => {}); $('secret').value = ''; $('back').onclick(); scrollTo(0, 0); }
+    else { if (at) await gift(w.payer); begin({ ...w, read, made: true }); refresh(); keep(); knownOwn().catch(() => {}); $('secret').value = ''; $('back').onclick(); scrollTo(0, 0); }
   } catch { wrong('secret', unreachable); }
-  $('open').disabled = false; $('open').textContent = 'Open wallet';
+  $('open').disabled = $('back').disabled = false; $('open').textContent = 'Open wallet';
 };
 
 // ---- sending -------------------------------------------------------------------------------------
@@ -274,13 +275,14 @@ $('send').onsubmit = async e => {
   const t = chosen(), badAmount = checkAmount(t), badTo = checkTo(); // the first wrong field gets the focus
   wrong('amount', badAmount);
   if (!wrong('to', badTo) || badAmount) return;
-  const to = $('to').value, n = unitsOf($('amount').value);
+  const to = $('to').value, amount = $('amount').value, n = unitsOf(amount);
   sending = 'Connecting…'; label();
-  const said = await navigator.locks.request(NAME, () => send({ kind: 'sent', to, token: t.id, amount: String(-n) }, [...t.id ? ['send', 'key', t.id] : ['pay', 'key'], to, String(n)],
-    `Sent ${sum(n, t)} to ${short(to)}.`, 'You sent exactly this a moment ago, so it wasn’t sent again. To repeat it, wait about a minute.'));
+  const said = await send({ kind: 'sent', to, token: t.id, amount: String(-n) }, [...t.id ? ['send', 'key', t.id] : ['pay', 'key'], to, String(n)],
+    `Sent ${sum(n, t)} to ${short(to)}.`, 'Exactly this was sent a moment ago, so it wasn’t sent again. Please check your balance and Activity before you try again.');
   sending = '';
-  if (said.ok) { $('to').value = $('amount').value = ''; }
-  $('said').textContent = said.text;
+  const same = $('to').value === to && $('amount').value === amount && $('what').value === (t.id ?? ''); // or the next one is being typed
+  if (said.ok && same) $('to').value = $('amount').value = '';
+  $('said').textContent = said.ok || same ? said.text : `${sum(n, t)} to ${short(to)}: ${said.text}`;
   label();
 };
 // What came of an item, proven. over: nobody can use any more what the wallet signed for it. Until then, one that failed can still be paid
@@ -290,20 +292,28 @@ function became(id, state, over = true) {
   if (!x || !state || x.line) return; // by now it can stand for a transfer that is proven
   if (state === 'failed' && !over && ['sent', 'mint', 'key'].includes(x.kind)) { cut(x); return save(w); }
   if (x.kind === 'made' && state === 'failed') { if (x.hash === w.tried) return fresh(); state = 'confirmed'; }
-  x.state = state;
+  Object.assign(x, { state, over });
   if (x.kind === 'token' && state === 'failed') w.items = w.items.filter(i => i !== x); // the wallet has one already
   if (x.kind === 'mint' && state === 'failed') w.tokens = w.tokens.filter(t => t.id !== 'own' || balance(w, t)); // or it has none after all
   save(w);
-  if (x.kind === 'sent' && state === 'failed') $('said').textContent = `${sum(-BigInt(x.amount), tokenOf(w, x.token))} to ${short(x.to)} didn’t go through.`; // another one may have been sent since
+  if (x.kind === 'sent' && state === 'failed') $('said').textContent = `${sum(-BigInt(x.amount), x.token ? unit(x.token) : XLM)} to ${short(x.to)} didn’t go through.`; // another one may have been sent since
 }
 const cut = x => { x.state = x.kind === 'sent' && !x.token ? 'lost' : 'unknown'; }; // nobody is working on it any more
-// Runs a command that spends or changes something, and lists it in Activity. Resolves when it is in a ledger, or never will be. The
-// program goes on until it has proven what came of it. twice: what to say if it was sent already.
-const send = (item, args, sent, twice) => new Promise(done => {
+// Whatever spends or changes something goes through here, one at a time in all tabs. twice: what to say if it was sent already.
+// To the program, the same again within a minute is a second try, unless it is told `after` which ledger. So it is, if that is known. If the last
+// one was in doubt when this was asked for, this one says what that one said, and then only one of them can count.
+async function send(item, args, sent, twice) {
+  const { address, items } = load(), x = item.amount && items.find(x => ['kind', 'to', 'token', 'amount'].every(k => x[k] === item[k]));
+  const after = x && ((counts(x) || (x.state === 'failed' && x.over)) && x.ledger || x.after);
+  if (after) { item.after = after; args.push('after', String(after)); }
+  return navigator.locks.request(NAME, () => load()?.address === address ? carryOut(item, args, sent, twice) : { text: '' }); // or the wallet was removed meanwhile
+}
+// Runs the command and lists it in Activity. Resolves when it is in a ledger, or never will be. The program goes on until it has proven what came of it.
+const carryOut = (item, args, sent, twice) => new Promise(done => {
   const id = Date.now(), { secret } = load();
   const set = fields => change(w => { const x = w.items.find(x => x.id === id); if (x && x.state !== 'confirmed') Object.assign(x, fields); });
   const drop = why => { change(w => { w.items = w.items.filter(x => x.id !== id); }); done({ text: why }); };
-  let hash, ledger;
+  let hash, ledger, before, told;
   working.add(id);
   change(w => w.items.unshift({ id, ...item, at: id, state: 'sending' }));
   pq(args, keyFile(secret), said => {
@@ -316,17 +326,20 @@ const send = (item, args, sent, twice) => new Promise(done => {
     }
     if (now.ledger && !ledger) {
       ledger = now.ledger;
-      set({ ...now, state: 'sent', at: Date.now() });
+      set({ ...now, state: 'sent', ...!told && { at: Date.now() } }); // the first time only, or it would come before a newer one
+      told = true;
       done({ ok: true, text: sent, ledger });
-    } else if (now.header) set({ header: now.header });
+    } else if (now.header) set({ ...now, state: 'sent' }); // whatever a tab that was opened meanwhile took it for
     if (proven(said) === 'confirmed') became(id, 'confirmed');
   }).then(({ code, said }) => {
     working.delete(id);
+    if (again(said) && proven(said)) change(w => { const now = outcome(said), x = w.items.find(x => x.hash === now.hash); if (x) { Object.assign(x, now); before = x.id; } }); // so now it is known what came of that one
+    if (before) became(before, proven(said), code === 1);
     if (again(said) || said.startsWith('somebody else sent')) return drop(twice); // or somebody else had what this wallet signed for it
-    if (code === 1 && proven(said)) return became(id, 'failed'); // it has waited until nobody can use it
+    if (proven(said) === 'failed') return became(id, 'failed', code === 1); // 1: it has waited until nobody can use it
     if (outcome(said).header) return set({ over: /^whether it worked is not known yet$/m.test(said) });
     if (!outcome(said).hash) drop(`${unreachable} Nothing was sent.`);
-    else if (!ledger && code === 1) said.includes('included in ledger') ? became(id, 'failed') : drop('Stellar’s test network didn’t accept this, so nothing has changed. You can try again.'); // of an earlier one, this page has said that it was sent
+    else if (!ledger && code === 1) told ? became(id, 'failed') : drop('Stellar’s test network didn’t accept this, so nothing has changed. You can try again.'); // of an earlier one, this page has said that it was sent
     else { change(w => { const x = w.items.find(x => x.id === id); if (x) cut(x); }); done({ ok: true, text: 'The connection broke while sending. Activity will show whether it went through.' }); }
   });
 });
@@ -338,17 +351,18 @@ addEventListener('beforeunload', e => { if (sending || adding || making) e.preve
 // it is added.
 let backup = null, adding = false;
 $('make-key').onclick = async () => {
-  $('backup-error').textContent = '';
+  $('backup-error').textContent = ''; adding = true; show(); // or a second press puts another key in the place of the first
   const { disk, said } = await pq(['keygen', 'new', load().address], {}), key = said.match(/^key     (X\w{55})$/m)?.[1];
-  if (!key) { $('backup-error').textContent = unreachable; return; }
+  adding = false;
+  if (!key) { $('backup-error').textContent = unreachable; return show(); }
   backup = { text: new TextDecoder().decode(disk.new).trim(), key };
   show(); $('new-key').focus();
 };
-$('drop-key').onclick = () => { backup = null; show(); $('make-key').focus(); };
+$('drop-key').onclick = () => { backup = null; $('backup-error').textContent = ''; show(); $('make-key').focus(); };
 $('add-key').onclick = async () => {
   $('backup-error').textContent = '';
   adding = true; show();
-  const said = await navigator.locks.request(NAME, () => send({ kind: 'key' }, ['allow', 'key', backup.key], '', 'The keys were changed a moment ago. Please wait about a minute, then try again.'));
+  const said = await send({ kind: 'key' }, ['allow', 'key', backup.key], '', 'Another change of keys was sent a moment ago. Please wait about a minute, then try again.');
   adding = false;
   if (said.ok) backup = null;
   $('backup-error').textContent = said.ok ? '' : said.text;
@@ -373,16 +387,16 @@ const lookAgain = last => Promise.all(load().tokens.filter(t => last > t.read.le
   const now = await look(load().address, read.ledger, at);
   change(w => { const t = w.tokens.find(t => t.at === at); if (t) looked(t, now); });
 }));
-const mint = () => send({ kind: 'mint', token: 'own', amount: '10000000000' }, ['mint', 'key', '10000000000'], '', 'You made 1,000 a moment ago. To make more, wait about a minute.');
+const mint = () => send({ kind: 'mint', token: 'own', amount: '10000000000' }, ['mint', 'key', '10000000000'], '', 'This was already asked for a moment ago, so no more were made. Please check your balance and Activity before you try again.');
 const make = f => async () => {
   making = true; $('own-error').textContent = ''; show();
-  const said = await navigator.locks.request(NAME, f).catch(() => ({ text: unreachable }));
+  const said = await f().catch(() => ({ text: unreachable }));
   making = false; $('own-error').textContent = said.ok ? '' : said.text; show(); toLast();
 };
 const toLast = () => { if (document.activeElement === document.body) $('token-list').lastElementChild?.querySelector('a').focus({ preventScroll: true }); }; // what had the focus is gone, and this is new
 $('make-token').onclick = make(async () => {
-  const said = await send({ kind: 'token' }, ['token', 'key'], '', 'You made it a moment ago. Please wait about a minute, then try again.');
-  if (!said.ledger) return { text: said.text };
+  const said = await send({ kind: 'token' }, ['token', 'key'], '', 'This was already asked for a moment ago. Please wait about a minute, then try again.');
+  if (!said.ledger) return { ok: load().tokens.some(t => t.id === 'own'), text: said.text }; // another tab may have made it
   add({ ...OWN, at: load().own }, { ledger: 0, amount: '0' }); nextTokens = 0; // the archive says what else it has, if it was there before
   return mint();
 });
@@ -497,7 +511,7 @@ function draw() {
   $('new-key').textContent = backup?.text ?? '';
   $('add-key').disabled = $('drop-key').disabled = adding;
   $('add-key').textContent = adding ? 'Adding it…' : 'I’ve saved it, add it';
-  $('make-key').disabled = busy;
+  $('make-key').disabled = busy || adding;
   $('make-key').textContent = added?.state === 'confirmed' ? 'Replace it' : 'Make a backup key';
   $('backup-use').hidden = added?.state !== 'confirmed';
   $('backup-about').textContent = busy ? 'Adding it. This usually takes about 10 seconds.' : added?.state === 'confirmed' ? `Added, ${time(added.at)}.`
@@ -530,7 +544,7 @@ function draw() {
     state.className = `state ${x.state}`;
     state.textContent = {
       sending: 'Sending…', sent: 'Sent. Checking that it went through…', confirmed: `${x.told ? 'According to Stellar’s archive' : 'Confirmed'}, ${time(x.at)}`, lost: 'Interrupted. In about a minute, this will say whether it went through.',
-      unknown: `Interrupted. This page can’t tell whether it ${x.kind === 'key' ? 'was added' : 'went through'}, but the link above can.`,
+      unknown: `Interrupted. This page can’t tell whether it ${x.kind === 'key' ? 'was added' : 'went through'}. The link above may tell you.`,
       failed: !x.hash ? 'Interrupted before it was sent.' : `Didn’t go through.${x.token?.includes(':') && x.to?.[0] === 'G' ? ` An account only gets ${t.name} if it has added it before.` : !x.token && x.to?.[0] === 'G' && n > -10000000n ? ' An address that nobody has used yet needs at least 1 XLM.' : ' This browser’s key may have been replaced, and then it no longer works.'}`,
     }[x.state];
     return li;
@@ -554,7 +568,11 @@ $('remove').onclick = () => sure(true);
 $('keep').onclick = () => sure(false);
 $('really').onclick = fresh;
 
-addEventListener('storage', show); // another tab changed something
+addEventListener('storage', e => { // another tab changed something, or removed the wallet, or makes one. If that fails there, this tab goes on with it
+  if (!e.key) return restart();
+  show();
+  if (!e.oldValue) setup();
+});
 document.addEventListener('visibilitychange', refresh);
 setInterval(() => { if (Date.now() >= next) refresh(); }, 250);
 show();

@@ -95,6 +95,10 @@ def commands(d):
         whole = attacks.table((attacks.false, attacks.raw(sig)), (attacks.void, attacks.raw(public[signer]))) + tree
         payload = hashlib.sha256(n4(10) + net + number + last + n4(1) + W + tree).digest()
         check(what, given.startswith(whole) and last == n4(1007) and attacks.library().ml_verify(sig, public[signer], payload) == 1)
+        # Its number follows from the secret, the call and the window, and from the ledger of the last one if this is one more. For lists of keys not even from the call.
+        h = lambda b: hashlib.sha256(b).digest(); asks = hmac.new(bytes.fromhex(strkey(open(path(signer)).read()[:56])), b"bare permission" + (b"" if words[0] == "allow" else tree), hashlib.sha256).digest()
+        if words[-2] == "after": asks = h(asks + words[-1].to_bytes(8, "big"))
+        check(f"number of: {what}", number == h(asks + n4(1008))[:8])
         numbers[what] = number
     for ks in "a", "ab", "acb", "abcdefgh", "ba", "h": asked(f"allow {ks}", call(W, "", listed(ks)), ks[0], ks[0], "allow", path(ks[0]), *[names[k] for k in ks[1:]])
     for name, version, to_ in ("an account", 6, attacks.account(G)), ("a contract", 2, attacks.contract(C)):
@@ -116,6 +120,11 @@ def commands(d):
     asked("token", call(M, "", attacks.contract(M), attacks.raw(coins), owned, attacks.void), False, "b", "token", path("b"), path("a"))
     asked("mint", call(T, "mint", attacks.contract(W), attacks.i128(9)), "a", "b", "mint", path("b"), 9, path("a"))
     asked("send own", call(T, "transfer", attacks.contract(W), attacks.account(G), attacks.i128(10)), "a", "b", "send", path("b"), "own", key(6, G), 10, path("a"))
+    # The same once more: the same call with a number of its own, which follows from the ledger and from nothing else.
+    more = [("pay", path("a"), key(6, G), 5), ("send", path("a"), "own", key(6, G), 10), ("mint", path("a"), 9), ("pay", path("b"), key(6, G), 5, path("a"))]
+    calls = [call(xlm, "transfer", attacks.contract(W), attacks.account(G), attacks.i128(5)), call(T, "transfer", attacks.contract(W), attacks.account(G), attacks.i128(10)), call(T, "mint", attacks.contract(W), attacks.i128(9))]
+    for i, words in enumerate(more):
+        for ledger in 999, 1000, 2**32 - 1: asked(f"once more {i} {ledger}", (calls + calls[:1])[i], "a", "b" if i == 3 else "a", *words, "after", ledger)
     for what in ("token", path("a")), ("mint", path("a"), 3), ("address", path("a"), "own"): check(f"{what[0]} does not say where the token is", key(2, T) in pq(*what).stdout)
     # Rent: brought back first, then extended. For the wallet its code, itself and its XLM; for all the code there is, and the maker.
     code = lambda b: ("code", b.hex()); shared = [code(wasm), code(maker), code(coins), ("instance", M.hex())]; its = [code(wasm), ("instance", W.hex()), ("balance", xlm.hex(), W.hex())]
@@ -124,7 +133,7 @@ def commands(d):
         check(f"what {words[0]} keeps", [declared(t)[:4] for t in sent] == [([[], sorted(what)], 0, room, room), ([sorted(what), []], 0, 0, 0)])
         check(f"how long {words[0]} keeps it", len(sent) == 2 and sent[1].count(n4(25) + n4(0) + n4(30 * 17280 - 1)) == 1)
     n = [numbers.get(f"allow {k}") for k in ("a", "ab", "acb", "abcdefgh")]
-    check("two changes of keys could count at once", len(set(n)) == 1 and len(set(numbers.values())) == len(numbers) - 3)
+    check("two changes of keys could count at once", len(set(n)) == 1 and len(set(numbers.values())) == len(numbers) - 3 - 3 and all(numbers[f"once more 0 {l}"] == numbers[f"once more 3 {l}"] for l in (999, 1000, 2**32 - 1)))
     # What has to be refused, and why.
     def refused(why, *words): r = pq(*words); check(f"not refused: {' '.join(map(str, words))[:60]}", r.returncode in (1, 2) and why in r.stdout + r.stderr and "tx " not in r.stdout)
     other = lambda s: s[:-1] + ("A" if s[-1] != "A" else "B")
@@ -135,6 +144,10 @@ def commands(d):
     refused("the amount is", "send", path("a"), key(2, T), at, 5); refused("not valid", "send", path("a"), key(2, T), other(key(6, G)), 5); refused("not valid", "send", path("a"), key(2, T), "M" + "A" * 68, 5)
     for words in (names["a"],), (names["b"], names["b"]), (names["b"], names["a"]): refused("name every key once", "allow", path("a"), *words)
     for word in at, said(first, "G"), other(names["b"]), names["b"][:-1], "": refused("KEY is what", "allow", path("a"), names["c"], word)
+    for words in more:
+        for word in "", 0, "x", -1, 2**32, 2**64 + 5: refused("after LEDGER", *words, "after", word)
+        refused("it is pq", *words, "after", 5, 6)
+    for words in ("fund", path("a"), 5), ("token", path("a")), ("allow", path("a")), ("renew", path("a"), 5), ("wallet", path("a")): refused("KEY is what" if words[0] == "allow" else "it is pq", *words, "after", 5)
     refused("it is pq allow", "allow", path("a"), *[names[k] for k in "bcdefghb"]); refused("it is pq allow", "allow")
     refused("may already exist", "keygen", path("a"))
     for word in other(at), names["b"], "": refused("WALLET is", "keygen", path("x"), word); check("a file was made for a wrong address", not os.path.exists(path("x")))
@@ -258,6 +271,10 @@ MUTANTS = [ # what is broken, the file, what is there, what takes its place
     ("number follows only the window", "src/tx.c", "copy(b, by->request, 32); store32be", "zero(b, 32); store32be"),
     ("number follows the sequence number", "pq/pq.c", "permission_number(&x->by, p->max_ledger);", "(u64)p->seq;"),
     ("what is asked for is not in the number", "pq/pq.c", "    w_agreed(&w, &x->call);\n    load_key", "    load_key"),
+    ("once more has the number of the first", "pq/pq.c", "        if (after) once_more(&x.by, after);\n", ""),
+    ("once more has the same number after any ledger", "pq/pq.c", "store64be(b + 32, after);\n    sha256(by->request, b, 40);", "store64be(b + 32, 1);\n    sha256(by->request, b, 40);"),
+    ("once more forgets what is asked for", "pq/pq.c", "    copy(b, by->request, 32); store64be(b + 32, after);", "    zero(b, 32); store64be(b + 32, after);"),
+    ("once more always has a new number", "pq/pq.c", "    sha256(by->request, b, 40);", "    sha256(by->request, b, 40); sys_random(by->request, 32);"),
     ("anybody can work the number out", "pq/pq.c", 'k.seed, "bare permission"', '(const u8[32]){0}, "bare permission"'),
     ("a ledger that is missing is not asked for", "src/client.c", "broadcast(c, MSG_GET_SCP_STATE, ", "if (false) broadcast(c, MSG_GET_SCP_STATE, "),
     ("a clock that is fast is the end", "src/client.c", "if (last && now_ms() > came + LIVE_MS) return true;", ""),
@@ -364,7 +381,7 @@ def mutant(a):
     for t in "src", "pq": shutil.copytree(t, f"{d}/{t}")
     text = swap(open(f"{d}/{file}").read(), (old, new))
     open(f"{d}/{file}", "w").write(text)
-    if what.startswith("tokens"): cc(f"{d}/probe", f"{d}/pq/probe.c"); return what, [n for n, w in (("commands", lambda: commands(d)), ("host", lambda: not host(f"{d}/probe", True))) if w()][:1]
+    if what.startswith(("tokens", "once more")): cc(f"{d}/probe", f"{d}/pq/probe.c"); return what, [n for n, w in (("commands", lambda: commands(d)), ("host", lambda: not host(f"{d}/probe", True))) if w()][:1]
     if what.startswith("keys"): cc(f"{d}/probe", f"{d}/pq/probe.c"); return what, [n for n, w in (("lists", lists(f"{d}/probe")), ("commands", commands(d))) if w]
     return what, games(d)[0]
 def mutants():

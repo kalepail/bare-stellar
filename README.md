@@ -107,7 +107,9 @@ A sequence number can be used once per account. That is Stellar's own protection
 
 Kill a payment and run it again, and it signs the very same transaction. Run it on two computers at once, and one payment is made. If something else took the number first, the next one is used.
 
-**Repeating a command within 30 seconds of its last try never does it twice.** If it was already included, you are told so. After that, a repeated command is a new one.
+**Repeating a command within 30 seconds of its last try never does it twice.** If it was already included, you are told so, and in which ledger. After that, a repeated command is a new one.
+
+To pay, send or mint the same again at once, say that you know of the last one: `pq pay … after 6441422`, with the ledger it was included in. That ledger becomes part of the permission's number, so it is one more, and the 30 seconds hold for this command too. The wallet page does this by itself if the last one was in a ledger when the button was pressed. Two devices with the same key don't always know of the same last one, so what is asked for on both can be done twice.
 
 **With wallets the sequence number is not enough**, because what they sign is good without the transaction around it. Anybody who sees it can send it in one of their own. So there the permission's own number does the work: it follows from what is asked for, the window and the owner's secret, and is the same whoever sends it. The client looks for that in the ledger, not only for its own transaction. Once a payment is proven to have worked, the permission is used up and the command is done. Otherwise it waits until the permission has expired, up to 40 seconds.
 
