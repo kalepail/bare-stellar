@@ -115,7 +115,7 @@ def swaps():
     friendbot(account); friendbot(its); pq("its wallet", "wallet", by); token = re.search(r"token +(C\w+)", pq("USDC", "address", by, usdc, sends=0))[1]; had = has(its)
     ledger = re.search(r"included in ledger (\d+)", pq("a swap", "swap", by, 50 * X, 10 * X))[1]; got = holds(token, its)
     check("50 XLM went, and at least 10 USDC came", had - has(its) == 50 * X and got >= 10 * X, f"{had - has(its)} {got}")
-    r = subprocess.run([PQ, "moved", its, ledger, ledger, usdc], capture_output=True, text=True); check("proven: how much USDC came", re.findall(r"^received (\d+) stroops from C", r.stdout, re.M) == [str(got)], r.stdout + r.stderr)
+    r = subprocess.run([PQ, "moved", its, ledger, ledger, usdc], capture_output=True, text=True); check("proven: how much USDC came", re.findall(r"^received (\d+) stroops of USDC from C", r.stdout, re.M) == [str(got)], r.stdout + r.stderr)
     pq("a swap for more than there is to get", "swap", by, 50 * X, 5000 * X, works=False); pq("the same swap once more", "swap", by, 50 * X, 10 * X, "after", ledger)
     check("only those two took XLM", had - has(its) == 100 * X, str(had - has(its)))
 with concurrent.futures.ThreadPoolExecutor(12) as pool:

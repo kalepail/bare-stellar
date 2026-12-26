@@ -83,6 +83,7 @@ static bool deliver(const char *step, const char *payer, const permission *by, b
                 if (r.elsewhere) by_somebody_else(r.elsewhere);
                 ledgers += r.ledgers; accepted |= r.accepted_ms != 0;
                 if (ledgers >= (accepted || r.overtaken ? 3 * WINDOW : WINDOW / 2)) die(problem);
+                print(problem); print(", so it did nothing. Trying again\n");
                 continue;
             }
         }
@@ -127,12 +128,13 @@ static int result(const char *ledger, const char *header, const char *hash) {
     return !say(s, &r);
 }
 
-// Every transfer of XLM, or of another of Stellar's assets, to or from an address in some ledgers, the newest first, proven. The validators know the hashes of about the last
+// Every transfer of XLM, or of another of Stellar's assets, whose code is in OF then, to or from an address in some ledgers, the newest first, proven. The validators know the hashes of about the last
 // 10 ledgers. Older ones are reached from there, back from ledger to ledger. What is printed counts once its ledger is said to be complete.
+static const char *OF;
 static void print_moved(reader event, const u8 *hash, const void *what) {
     move m;
     if (!read_move(event, what, &m)) return;
-    print(m.in ? "received " : "sent "); print_u64(m.amount); print(m.in ? " stroops from " : " stroops to ");
+    print(m.in ? "received " : "sent "); print_u64(m.amount); print(" stroops"); if (OF) { print(" of "); print(OF); } print(m.in ? " from " : " to ");
     const u32 kind = load32be(m.other + 4);
     if (kind > 1) print("?"); else print_key(kind ? STRKEY_CONTRACT : STRKEY_ACCOUNT, m.other + (kind ? 8 : 12));
     print(" in transaction "); print_hex(hash, 32); print("\n");

@@ -381,6 +381,8 @@ ENTRY {
     if (str_eq(cmd, "moved")) {
         token_xlm(&what, net);
         if (argc > words && (!token_of(&what, net, &m, argv[words]) || what.kind != ASSET)) die("ASSET is CODE:ISSUER");
+        static char code[13];                                  // it ends with a zero, whatever its length
+        if (argc > words) { copy(code, what.asset + 4, what.size - 40); OF = code; }
         return moved(what.at.key, argv[2], argv[3], argv[4]);
     }
     if (str_eq(cmd, "keygen")) {
@@ -435,9 +437,10 @@ ENTRY {
         const bool asked = pay || keys || mint || swap;
         if (after) once_more(&x.by, after);
         if (!deliver(null, payer, asked ? &x.by : null, create ? tx_token : asked ? tx_ask : tx_fund, &x)) { print("nothing new was sent"); print(unproven ? "\n" : again ? ". To do it once more on purpose, add: after, and that ledger\n" : ". To do it once more on purpose, wait about a minute\n"); return unproven ? UNSURE : 1; }
-        if (mint || create) { print("\ntoken   "); print_key(STRKEY_CONTRACT, what.at.key); }
+        if (mint || create) { print("token   "); print_key(STRKEY_CONTRACT, what.at.key); print("\n"); }
     }
-    print("\nwallet  "); print_key(STRKEY_CONTRACT, m.at.key); print("\n");
+    if (address || str_eq(cmd, "keygen")) print("\n");
+    if (address || str_eq(cmd, "keygen") || str_eq(cmd, "wallet")) { print("wallet  "); print_key(STRKEY_CONTRACT, m.at.key); print("\n"); }
     return unproven ? UNSURE : 0;
 }
 #endif

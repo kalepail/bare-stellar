@@ -339,10 +339,11 @@ async function send(item, args, sent, twice) {
   const { address, items } = load(), x = item.amount && items.find(x => ['kind', 'swap', 'to', 'token', 'amount'].every(k => x[k] === item[k]));
   const after = x && ((counts(x) || (x.state === 'failed' && x.over)) && x.ledger || x.after);
   if (after) { item.after = after; args.push('after', String(after)); }
-  return navigator.locks.request(NAME, () => load()?.address === address ? carryOut(item, args, sent, twice) : { text: '' }); // or the wallet was removed meanwhile
+  // The next one waits a ledger longer than whoever asked for this one. Before that, it could miss this one, take the same number, and lose its whole window
+  return new Promise((done, fail) => navigator.locks.request(NAME, () => load()?.address === address ? new Promise(free => carryOut(item, args, sent, twice, free).then(done)) : done({ text: '' })).catch(fail)); // or the wallet was removed meanwhile
 }
 // Runs the command and lists it in Activity. Resolves when it is in a ledger, or never will be. The program goes on until it has proven what came of it.
-const carryOut = (item, args, sent, twice) => new Promise(done => {
+const carryOut = (item, args, sent, twice, free) => new Promise(done => {
   const id = Date.now(), { secret } = load();
   const set = fields => change(w => { const x = w.items.find(x => x.id === id); if (x && x.state !== 'confirmed') Object.assign(x, fields); });
   const drop = why => { change(w => { w.items = w.items.filter(x => x.id !== id); }); done({ text: why }); };
@@ -351,6 +352,7 @@ const carryOut = (item, args, sent, twice) => new Promise(done => {
   change(w => w.items.unshift({ id, ...item, at: id, state: 'sending' }));
   pq(args, keyFile(secret), said => {
     const now = outcome(said);
+    if (now.header) free();
     if (again(said)) return;
     if (now.hash !== hash) { // kept before it is sent. The program sends another one only if this one can no longer count
       ({ hash } = now); ledger = undefined;
@@ -365,7 +367,7 @@ const carryOut = (item, args, sent, twice) => new Promise(done => {
     } else if (now.header) set({ ...now, state: 'sent' }); // whatever a tab that was opened meanwhile took it for
     if (proven(said) === 'confirmed') became(id, 'confirmed');
   }).then(({ code, said }) => {
-    working.delete(id);
+    working.delete(id); free();
     if (again(said) && proven(said)) change(w => { const now = outcome(said), x = w.items.find(x => x.hash === now.hash); if (x) { Object.assign(x, now); before = x.id; } }); // so now it is known what came of that one
     if (before) became(before, proven(said), code === 1);
     if (again(said) || said.startsWith('somebody else sent')) return drop(twice); // or somebody else had what this wallet signed for it
@@ -455,7 +457,7 @@ async function swapped() {
   const { address, tokens, items } = load(), usdc = tokens.find(t => t.id === USDC), listed = (items, x) => items.some(i => i.token === USDC && i.hash === x.hash);
   let all = true;
   for (const x of items) if (usdc && x.swap && x.state === 'confirmed' && !x.told && x.ledger > usdc.read.ledger && !listed(items, x)) {
-    const { code, said } = await pq(['moved', address, String(x.ledger), String(x.ledger), USDC], {}), got = said.match(new RegExp(`^received (\\d+) stroops from ${POOL} in transaction ${x.hash}$`, 'm'));
+    const { code, said } = await pq(['moved', address, String(x.ledger), String(x.ledger), USDC], {}), got = said.match(new RegExp(`^received (\\d+) stroops of USDC from ${POOL} in transaction ${x.hash}$`, 'm'));
     if (code || !got) { all = false; continue; }
     change(w => { // another tab may have been first, or the wallet is another one now
       const i = w.items.findIndex(i => i.id === x.id && i.hash === x.hash);

@@ -157,13 +157,13 @@ check('an interrupted payment is only confirmed by a change in the ledgers it wa
 
 // With as much of a page around it as it needs. kept: the wallet, says: what the program says, one piece after the other. code: how it ends, or null
 // if the page is closed before. meanwhile: what other tabs do before it is this one's turn
-function form(kept, says = [], code = 0, meanwhile) {
+function form(kept, says = [], code = 0, meanwhile, lock = x => x) {
   const ui = {}, sent = [], ways = {}, $ = id => ui[id] ??= { value: '', options: [], hasAttribute: () => false, setAttribute() {}, removeAttribute() {}, focus() {}, parentNode: { style: { setProperty() {} } }, replaceChildren(...o) { this.options = o; this.value = ''; } };
   const page = new Function('$', 'load', 'save', 'pq', 'Option', 'addEventListener', 'navigator', `let backup, making, working = new Set(); const keyFile = () => ({}), show = () => draw(), change = f => { const w = load(); f(w); save(w); };
     ${between(APP, "const NAME", '\n// What can be sent')}\n${between(APP, 'const XLM =', '\n// ---- the program')}\n${between(APP, 'const last = (said', '\n// ---- what is kept')}
     ${between(APP, 'const total =', '\n// ---- making a wallet')}\n${between(APP, 'const unreachable', '\nasync function ask')}\n${between(APP, 'function wrong(', '\n// ---- a backup')}\n${between(APP, 'const OWN =', '\nlet making')}
     function draw() { const w = load();\n${between(APP, "  const choices = [XLM", "  $('available')")} }\n${between(APP, 'const mint =', '\nconst make =')}\nlet swapping, nextTokens;\n${between(APP, 'const add = (', '\nconst held')}\n${between(APP, 'const swap = async', '\n// What the pool')}\nreturn { draw, became, mint, swap };`)($, () => structuredClone(kept), w => { Object.assign(kept, structuredClone(w)); },
-    async (args, disk, hear) => { sent.push(args.join(' ')); ways.more = more => hear(says.join('') + more); says.forEach((_, i) => hear?.(says.slice(0, i + 1).join(''))); await new Promise(done => setTimeout(done)); return code === null ? new Promise(() => {}) : { code, said: says.join('') }; }, class { constructor(text, value) { Object.assign(this, { text, value }); } }, () => {}, { locks: { request: async (_, f) => { await meanwhile?.(); return f(); } } });
+    async (args, disk, hear) => { sent.push(args.join(' ')); ways.more = more => hear(says.join('') + more); says.forEach((_, i) => hear?.(says.slice(0, i + 1).join(''))); await new Promise(done => setTimeout(done)); return code === null ? new Promise(() => {}) : { code, said: says.join('') }; }, class { constructor(text, value) { Object.assign(this, { text, value }); } }, () => {}, { locks: { request: async (_, f) => { await meanwhile?.(); const held = Promise.resolve(f()); lock(held); return held; } } });
   page.draw();
   return { $, sent, ...page, more: x => ways.more(x), async pay(token, amount) { $('what').value = token; $('what').onchange(); $('to').value = G; $('amount').value = amount; $('amount').oninput(); }, async submit() { $('send').onsubmit({ preventDefault() {} }); await new Promise(done => setTimeout(done, 5)); return $('said').textContent; } };
 }
@@ -271,6 +271,11 @@ const works = 'succeeded, fee 5 stroops\n', fails = 'failed, fee 5 stroops\n', t
   check('and who says that it did not go through, if that is only the archive', no({ told: true }).startsWith('Didn’t go through, according to Stellar’s archive.') && no({}).startsWith('Didn’t go through.'), no({ told: true }));
   w = rich(); f = form(w, [sent('a', 7), said('a', 5), works]); await f.pay('', '5'); f.submit(); await f.submit();
   check('a second press while it is being sent does nothing, and then the form is empty', f.sent.length === 1 && !f.$('to').value && !f.$('amount').value && !f.$('go').disabled);
+  { // the lock is what the next one waits for
+    const order = [], g = form(rich(), [sent('a', 7), 'included in ledger 5\n'], null, undefined, p => p.then(() => order.push('next'))), soon = () => new Promise(done => setTimeout(done, 5));
+    g.mint().then(() => order.push('asked')); await soon(); const early = order.join();
+    g.more(said('a', 5).split('\n')[1] + '\n'); await soon();
+    check('the next command waits until the ledger after this one is there, and whoever asked for this one does not', early === 'asked' && order.join() === 'asked,next', `${early} | ${order}`); }
   let opened = 0; w = rich(); f = form(w, [sent('a', 7), 'included in ledger 5\n', { toString() { if (!opened++) w.items[0].state = 'unknown'; return said('a', 5).split('\n')[1] + '\n'; } }], 3); await f.pay(USD, '5'); await f.submit(); // a tab that is opened just then thinks that nobody works on it
   check('what can be looked up is looked up, whatever another tab took it for', w.items[0].state === 'sent' && w.items[0].header === h('f'), JSON.stringify(w.items));
   w = rich(); w.items = [{ id: 1, kind: 'sent', to: G, token: USD, amount: '-50000000', state: 'sent' }]; w.tokens = []; f = form(w); f.became(1, 'failed');
@@ -357,7 +362,7 @@ async function look(w, said, ledgers, archive = 191, silent, code = 0, meanwhile
   check('and a wallet that is a little ahead of the list is kept', (await look({ ...item(), read: { ledger: 1199, amount: '1' } }, '', ledgers, 5)).stopped === false);
   // A swap: what the pool gave is looked up in the ledger's file, once, and only until the archive's answer is newer
   const swap = more => ({ ...rich(), made: true, tokens: [{ id: USDC, at: US, name: 'USDC', read: { ledger: 190, amount: '5' } }], items: [{ id: 1, kind: 'sent', swap: true, to: POOL, amount: '-500000000', state: 'confirmed', at: 9, ledger: 195, hash: h('a'), ...more }] });
-  const gave = `received 7 stroops from ${POOL} in transaction ${h('b')}\nreceived 209761222 stroops from ${POOL} in transaction ${h('a')}\nthat is all of ledger 195\n`;
+  const gave = `received 7 stroops of USDC from ${POOL} in transaction ${h('b')}\nreceived 209761222 stroops of USDC from ${POOL} in transaction ${h('a')}\nthat is all of ledger 195\n`;
   const one = await look(swap(), gave, ledgers), two2 = await look(one.w, gave, ledgers), got = one.w.items[0];
   check('what a swap gave is listed once, and counts', one.w.items.length === 2 && got.kind === 'received' && got.token === USDC && got.amount === '209761222' && got.ledger === 195 && page.balance(one.w, one.w.tokens[0]) === 209761227n && two2.w.items.length === 2 && !two2.asked.includes('moved'), JSON.stringify(one.w.items));
   const not = await Promise.all([swap({ ledger: 190 }), swap({ state: 'sent' }), swap({ state: 'failed' }), swap({ swap: undefined }), swap({ told: true }), { ...swap(), tokens: [] }].map(async w => { const r = await look(w, gave, ledgers); return r.w.items.length === 1 && !r.asked.includes('moved'); }));
@@ -402,6 +407,7 @@ async function look(w, said, ledgers, archive = 191, silent, code = 0, meanwhile
 
 // ---- what the program says, and what people type -----------------------------------------------------------------------
 
+check('also if the program says why it tries again', same(page.outcome(sent('a', 7) + 'another transaction of this account used that sequence number, so it did nothing. Trying again\n' + sent('b', 15)), { hash: h('b'), until: 15 }));
 check('an outcome is that of the last transaction', same(page.outcome(sent('a', 7) + said('a', 5) + 'something it needs was archived, so it did nothing, fee 5 stroops. Trying again, and bringing it back\n' + sent('b', 15)), { hash: h('b'), until: 15 })
   && same(page.outcome(sent('a', 7) + said('a', 5)), { hash: h('a'), until: 7, ledger: 5, header: h('f') }) && same(page.outcome(''), {}));
 check('and only what was proven counts', page.proven(sent('a', 7) + said('a', 5)) === null && page.proven('succeeded, fee 5 stroops\n') === 'confirmed' && page.proven('x\nfailed, fee 5 stroops\n') === 'failed'
