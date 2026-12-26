@@ -21,7 +21,7 @@ MAY = { # a piece of the source line: why
     "i < COLS && good": TRIED, "r < ROWS && good": TRIED, "j < 256 && good": TRIED, "if (!good) continue": TRIED,
     "if (v <= GAMMA2": "the hints, which are in the signature. They follow from it and t0, which the standard does not count on being secret",
     "if (count == HINTS)": "the same",
-    "while (s[n])": KEYFILE, "bool ok = !bad": KEYFILE, "if (ok) copy(key": KEYFILE,
+    "while (s[n])": KEYFILE, "bool ok = !bad": KEYFILE, "if (ok) copy(out": KEYFILE,
 }
 PARTS = ["two planted leaks", "making an ML-DSA key", "12 ML-DSA signatures", "Ed25519: key and signature", "X25519", "reading a key file", "writing a key file"]
 

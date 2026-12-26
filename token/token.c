@@ -102,9 +102,7 @@ static void w_address(writer *w, const char *s, holder *out) {
     copy(a, s, 56);
     if (!strkey_decode(key, contract ? STRKEY_CONTRACT : STRKEY_ACCOUNT, a)) die("that address is not valid");
     out->is_contract = contract; copy(out->key, key, 32);
-    w_u32(w, SCV_ADDRESS); w_u32(w, mux ? (contract ? 5 : 2) : contract);
-    if (mux) w_u64(w, id); else if (!contract) w_u32(w, 0);
-    w_raw(w, key, 32);
+    w_numbered(w, out, mux ? &id : null);
 }
 
 ENTRY {

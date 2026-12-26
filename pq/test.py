@@ -5,7 +5,7 @@ contract  attacks.py: who gets in and who does not, in Stellar's own contract ho
 client    each command would send what it was told, signed for that alone, to the right wallet, and never a list of keys that would lock it
 host      what a transaction says it touches is what the host touches, and what it declares is enough
 games     seqtest.c, liars.c and tests/storetest.c: repeated commands, and validators and a store that lie, also against whole commands
-mutants   the protection against paying twice, losing the wallet and leaving keys in memory is broken in 113 ways, one at a time. Is each noticed?
+mutants   the protection against paying twice, losing the wallet and leaving keys in memory is broken in 116 ways, one at a time. Is each noticed?
 
 Needs wat2wasm, tests/hostcheck, and for one check an OpenSSL that knows ML-DSA. test.py NAME... runs only those, and several can run at once.
 """
@@ -104,9 +104,15 @@ def commands(d):
         if words[-2] == "after": asks = h(asks + words[-1].to_bytes(8, "big"))
         check(f"number of: {what}", number == h(asks + n4(1008))[:8])
         numbers[what] = number
+        return tx
     for ks in "a", "ab", "acb", "abcdefgh", "ba", "h": asked(f"allow {ks}", call(W, "", listed(ks)), ks[0], ks[0], "allow", path(ks[0]), *[names[k] for k in ks[1:]])
-    for name, version, to_ in ("an account", 6, attacks.account(G)), ("a contract", 2, attacks.contract(C)):
-        asked(f"pay {name}", call(xlm, "transfer", attacks.contract(W), to_, attacks.i128(5)), "a", "a", "pay", path("a"), key(version, G if version == 6 else C), 5)
+    # Also with a number, M... and W.... It is in the call that is signed. What the transaction touches is the same as without it.
+    for name, versions, kind, who in ("an account", (6, 12), 2, G), ("a contract", (2, 22), 5, C):
+        touches = []
+        for n in None, 0, 7, 2**64 - 1:
+            to_, at_ = ((attacks.account if who is G else attacks.contract)(who), key(versions[0], who)) if n is None else (attacks.numbered(kind, who, n), key(versions[1], who + n.to_bytes(8, "big")))
+            touches.append(declared(asked(f"pay {name}, number {n}", call(xlm, "transfer", attacks.contract(W), to_, attacks.i128(5)), "a", "a", "pay", path("a"), at_, 5) or b""))
+        check(f"what paying {name} touches", touches[0][0][1] and touches == touches[:1] * 4)
     asked("pay for somebody", call(xlm, "transfer", attacks.contract(W), attacks.account(G), attacks.i128(6)), "c", "b", "pay", path("b"), key(6, G), 6, path("c"))
     asked("fund", call(xlm, "transfer", attacks.account(account["b"]), attacks.contract(W), attacks.i128(7)), True, "b", "fund", path("b"), 7)
     wasm, maker = (hashlib.sha256(open(f"{WALLET}/{n}.wasm", "rb").read()).digest() for n in ("wallet", "maker"))
@@ -119,6 +125,7 @@ def commands(d):
     for i, code in enumerate(("A", "USDC", "ABCDE", "abcdefghij12")):
         asked(f"send {code}", call(contract_of(code), "transfer", attacks.contract(W), attacks.account(G), attacks.i128(20 + i)), "a", "a", "send", path("a"), f"{code}:{key(6, issuer)}", key(6, G), 20 + i)
         check(f"where {code} is", strkey(re.search("token +(C.{55})", pq("address", path("a"), f"{code}:{key(6, issuer)}").stdout)[1]) == contract_of(code).hex())
+    asked("send USDC with a number", call(contract_of("USDC"), "transfer", attacks.contract(W), attacks.numbered(2, G, 7), attacks.i128(21)), "a", "a", "send", path("a"), f"USDC:{key(6, issuer)}", key(12, G + n4(0) + n4(7)), 21)
     owned = attacks.vec(attacks.contract(W)); T = hashlib.sha256(n4(8) + net + n4(0) + n4(1) + M + hashlib.sha256(owned + coins).digest()).digest()
     asked("send a token of ours", call(T, "transfer", attacks.contract(W), attacks.contract(C), attacks.i128(8)), "c", "b", "send", path("b"), key(2, T), key(2, C), 8, path("c"))
     asked("token", call(M, "", attacks.contract(M), attacks.raw(coins), owned, attacks.void), False, "b", "token", path("b"), path("a"))
@@ -157,7 +164,9 @@ def commands(d):
     good = key(6, issuer)
     for word in "", "USDC", f":{good}", "USDC:", f"US-C:{good}", f"ABCDEFGHIJKLM:{good}", f"USDC:{other(good)}", f"USDC:{key(2, C)}", f"USDC:{good}:", good, other(key(2, T)): refused("TOKEN is", "send", path("a"), word, key(6, G), 5)
     for word in "", 0, -1, "1.5", "1e3", 2**63, 2**64 + 5: refused("the amount is", "send", path("a"), key(2, T), key(6, G), word); refused("the amount is", "mint", path("a"), word); refused("STROOPS and LEAST", "swap", path("a"), word, 5); refused("STROOPS and LEAST", "swap", path("a"), 5, word)
-    refused("the amount is", "send", path("a"), key(2, T), at, 5); refused("not valid", "send", path("a"), key(2, T), other(key(6, G)), 5); refused("not valid", "send", path("a"), key(2, T), "M" + "A" * 68, 5)
+    refused("the amount is", "send", path("a"), key(2, T), at, 5); refused("not valid", "send", path("a"), key(2, T), other(key(6, G)), 5)
+    refused("the amount is", "pay", path("a"), key(22, W + bytes(8)), 5)        # the wallet itself, with a number
+    for word in key(12, G + bytes(8)), key(22, C + bytes(8)): refused("not valid", "pay", path("a"), other(word), 5); refused("not valid", "pay", path("a"), word[:-1], 5)
     for words in (names["a"],), (names["b"], names["b"]), (names["b"], names["a"]): refused("name every key once", "allow", path("a"), *words)
     for word in at, said(first, "G"), other(names["b"]), names["b"][:-1], "": refused("KEY is what", "allow", path("a"), names["c"], word)
     for words in more:
@@ -242,7 +251,8 @@ def host(probe=None, quiet=False):
     calls = [attacks.words("agreed xlm.transfer W acct:9 i128:2"), attacks.words("agreed xlm.transfer W contract:9 i128:2"), keys(1), keys(7), None, None,
              *[attacks.words(f"agreed {c}") for c in ("A.transfer W acct:9 i128:2", "B.transfer W acct:9 i128:2", "A.transfer W contract:9 i128:2", "A.transfer W acct:7 i128:2")],
              ["--", "@9", "M.", w.make[1], "hex:" + hashlib.sha256(coins).hexdigest(), f"val:{made}", "void"],
-             *[attacks.words(f"agreed {c}") for c in ("T.mint W i128:9", "T.transfer W acct:9 i128:2", "T.transfer W contract:9 i128:2")]]
+             *[attacks.words(f"agreed {c}") for c in ("T.mint W i128:9", "T.transfer W acct:9 i128:2", "T.transfer W contract:9 i128:2")],
+             *[["--", "agreed", f"{t}.transfer", "W", attacks.say(attacks.numbered(kind, bytes([9]) * 32, 2**63)), "i128:2"] for t in ("xlm", "T") for kind in (2, 5)]]
     steps = ["--", "signs", f"W={PROBE} {seed}", *attacks.words("A.transfer source W i128:9"), *attacks.words("B.transfer source W i128:9"), *[x for c in calls if c for x in c]]
     calls[4:6] = attacks.words("xlm.transfer source W"), ["--", "@9 M."]     # which happened before all others
     def happened(*more):
@@ -395,6 +405,9 @@ MUTANTS = [ # what is broken, the file, what is there, what takes its place
     ("swap: the pool is only read", "pq/pq.c", "footprint_add(f, true), POOL.key", "footprint_add(f, false), POOL.key"),
     ("swap: the payer gets what comes out", "pq/pq.c", "    w_holder(w, &m->at); w_u32(w, SCV_U64);", "    w_holder(w, &m->maker); w_u32(w, SCV_U64);"),
     ("swap: no room to bring its code back", "pq/pq.c", " r->code_bytes = SWAP_BYTES;", ""),
+    ("numbers: left out", "pq/pq.c", "numbered ? &number : null", "null"),
+    ("numbers: an account is taken for a contract", "src/tx.c", "h->is_contract ? 5 : 2", "5"),
+    ("numbers: only half of it", "pq/pq.c", "number = load64be(b + 32);", "number = (u32)load64be(b + 32);"),
     ("keys: one can be there twice", "pq/pq.c", "        if (equal(ids[k], ids[k - 1], 32)) return false;\n", ""),
 ]
 def mutant(a):
@@ -403,7 +416,7 @@ def mutant(a):
     for t in "src", "pq": shutil.copytree(t, f"{d}/{t}")
     text = swap(open(f"{d}/{file}").read(), (old, new))
     open(f"{d}/{file}", "w").write(text)
-    if what.startswith(("tokens", "once more", "swap")): cc(f"{d}/probe", f"{d}/pq/probe.c"); return what, [n for n, w in (("commands", lambda: commands(d)), ("host", lambda: not host(f"{d}/probe", True))) if w()][:1]
+    if what.startswith(("tokens", "once more", "swap", "numbers")): cc(f"{d}/probe", f"{d}/pq/probe.c"); return what, [n for n, w in (("commands", lambda: commands(d)), ("host", lambda: not host(f"{d}/probe", True))) if w()][:1]
     if what.startswith("keys"): cc(f"{d}/probe", f"{d}/pq/probe.c"); return what, [n for n, w in (("lists", lists(f"{d}/probe")), ("commands", commands(d))) if w]
     return what, games(d)[0]
 def mutants():

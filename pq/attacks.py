@@ -28,6 +28,7 @@ def raw(b): return n4(13) + n4(len(b)) + pad(b)                                 
 def symbol(s): return n4(15) + n4(len(s)) + pad(s.encode())
 def contract(k): return n4(18) + n4(1) + k                                       # an address
 def account(k): return n4(18) + n4(0) + n4(0) + k
+def numbered(kind, k, n): return n4(18) + n4(kind) + n.to_bytes(8, "big") + k     # with a number: 2 for an account, 5 for a contract
 def vec(*v): return n4(16) + n4(1) + n4(len(v)) + b"".join(v)
 def table(*kv): return n4(17) + n4(1) + n4(len(kv)) + b"".join(k + v for k, v in kv)   # a map. The keys have to be in order: false, true, void, u32, ...
 def split(v):

@@ -9,7 +9,7 @@ static const char *file_of[2];                                 // two key files 
 static bool funds(transaction *t, const u8 net[32], const tx_params *p, const keypair *k, const holder *to, i64 n) {
     static wallet m; static request x; static token xlm; const holder me = account_of(p->source);
     m.owner = file_of[0]; token_xlm(&xlm, net);
-    return payment_of(&x, &xlm, &m, &me, to, n) && tx_fund(t, net, p, k, &x);
+    return payment_of(&x, &xlm, &m, &me, to, null, n) && tx_fund(t, net, p, k, &x);
 }
 static u64 state = 88172645463325252ull;
 static u32 below(u32 n) { state ^= state << 13; state ^= state >> 7; state ^= state << 17; return (u32)((state >> 20) % n); }
@@ -79,7 +79,7 @@ static reader lent(transaction *t, permission *by, u8 sender, u32 window, u32 st
     tx_params p = {.seq = ((i64)(window * WINDOW + WINDOW - 1) << 32) + 1 + step, .max_ledger = (window + 1) * WINDOW, .inclusion_fee = 100};
     copy(p.source, k.pub, 32);
     wallet_of(&m, net, file_of[0], null);
-    if (amount ? !payment_of(&x, &xlm, &m, &m.at, &to, amount) : !keys_of(&x, &m, &to.key, 1)) return (reader){0};   // 0: another key for the wallet, instead of a payment
+    if (amount ? !payment_of(&x, &xlm, &m, &m.at, &to, null, amount) : !keys_of(&x, &m, &to.key, 1)) return (reader){0};   // 0: another key for the wallet, instead of a payment
     *by = x.by;
     if (!tx_ask(t, net, &p, &k, &x)) return (reader){0};
     return r_over(tx_envelope(t), tx_size(t));
@@ -93,7 +93,7 @@ static bool lends(void) {
         static wallet m; u8 net[32] = {0};
         static request x; static token xlm; const holder from = {true, {4}}, to = {false, {5}};
         token_xlm(&xlm, net);
-        for (int i = 0; i < 2; i++) { wallet_of(&m, net, file_of[i], null); ok &= payment_of(&x, &xlm, &m, &from, &to, 5); *(i ? &by2 : &by) = x.by; }
+        for (int i = 0; i < 2; i++) { wallet_of(&m, net, file_of[i], null); ok &= payment_of(&x, &xlm, &m, &from, &to, null, 5); *(i ? &by2 : &by) = x.by; }
         ok &= !equal(by.request, by2.request, 32);
     }
     for (u32 i = 0; i < 6; i++) {

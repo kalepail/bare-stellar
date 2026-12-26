@@ -4,7 +4,7 @@
 Three new keys, a and b with a wallet each and c for a's wallet as well, and d with a wallet for other tokens: one of its own, and an asset that the stellar CLI issues. Friendbot gives them money. Each command says what came of it, and `result` has to say the same afterwards. What everybody has at the end
 is asked of Stellar's own servers, which this project does not otherwise trust or need, and has to be what `moved` can prove.
 """
-import base64, concurrent.futures, hashlib, json, os, re, shutil, subprocess, sys, time, urllib.request
+import base64, binascii, concurrent.futures, hashlib, json, os, re, shutil, subprocess, sys, time, urllib.request
 
 os.chdir(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 DIR, X, PQ = "build/pq-testnet", 10_000_000, "build/pq"
@@ -78,6 +78,12 @@ for k in A, B, C:
 check("c is for a's wallet", wallet[C] == wallet[A])
 D = f"{DIR}/d"
 t = pq("key d", "keygen", D, sends=0); account[D], wallet[D] = [re.search(rf"\b{x}[A-Z2-7]{{55}}\b", t)[0] for x in "GC"]
+def numbered(version, who, n): b = bytes([version << 3]) + raw(who) + n.to_bytes(8, "big"); return base64.b32encode(b + binascii.crc_hqx(b, 0).to_bytes(2, "little")).decode().rstrip("=")   # M... or W...
+def shows(what, contract, said, to):
+    """Whether the token's own event has the number of that address, as Stellar's servers say."""
+    ledger, tx = re.search(r"result (\d+) \w{64} (\w{64})", said).groups(); ledger = int(ledger); number = base64.b32decode(to + "===")[33:41]
+    got = http("https://soroban-testnet.stellar.org", {"jsonrpc": "2.0", "id": 1, "method": "getEvents", "params": {"startLedger": ledger, "endLedger": ledger + 1, "filters": [{"type": "contract", "contractIds": [contract]}], "pagination": {"limit": 10000}}})["result"]["events"]
+    check(what, any(e["txHash"] == tx and b"to_muxed_id\0" + n4(5) + number in base64.b64decode(e["value"]) for e in got), str(got))
 def tokens():
     cli("keys", "generate", "anybody"); friendbot(cli("keys", "address", "anybody")); friendbot(account[D])
     check("the token's code is on the network, or is now", cli("contract", "upload", "--wasm", "coins/coins.wasm", "--source", "anybody", "--network", "testnet") == hashlib.sha256(open("coins/coins.wasm", "rb").read()).hexdigest())
@@ -86,7 +92,9 @@ def tokens():
     pq("d makes 1,000 of the smallest unit", "mint", D, 1000)
     pq("d sends some to an account", "send", D, "own", account[B], 300); pq("d sends some to a contract", "send", D, own, wallet[B], 200)
     pq("d sends more than there is", "send", D, "own", account[B], 501, works=False); pq("d's own token a second time", "token", D, works=False)
-    check("everybody has their coins", [holds(own, x) for x in (wallet[D], account[B], wallet[B])] == [500, 300, 200], str([holds(own, x) for x in (wallet[D], account[B], wallet[B])]))
+    given = numbered(12, account[B], 2**63), numbered(22, wallet[B], 7)
+    for to in given: said = pq(f"d sends one to {to[0]}...", "send", D, "own", to, 1); shows(f"the token says which number: {to[0]}...", own, said, to)
+    check("everybody has their coins", [holds(own, x) for x in (wallet[D], account[B], wallet[B])] == [498, 301, 201], str([holds(own, x) for x in (wallet[D], account[B], wallet[B])]))
 def assets(code):
     by = f"{DIR}/{code}"; friendbot(re.search(r"\bG[A-Z2-7]{55}\b", pq(f"{code}: a key that pays the fees for d", "keygen", by, sends=0))[0])   # one account can only send one thing at a time, a wallet many
     cli("keys", "generate", code); issuer = cli("keys", "address", code); friendbot(issuer); asset = f"{code}:{issuer}"
@@ -125,6 +133,7 @@ with concurrent.futures.ThreadPoolExecutor(12) as pool:
     pq("and that again", "pay", A, account[B], 12 * X, "after", ledger, exit=1, again=True)
     pq("a pays a contract that does not exist yet", "pay", A, wallet[B], 3 * X)
     pq("the same contract, which has something now", "pay", A, wallet[B], 4 * X)
+    for to in numbered(12, account[B], 2**64 - 1), numbered(22, wallet[B], 0): shows(f"XLM says which number: {to[0]}...", "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC", pq(f"a pays {to[0]}...", "pay", A, to, X), to)
     pq("a pays, b sends it and pays the fee", "pay", B, account[B], 5 * X, A)
     pq("more than there is", "pay", A, account[B], 1000 * X, works=False)
     # The same payment from two senders at the same moment. Both may be told that it is not sure. It must arrive once.
@@ -135,14 +144,14 @@ with concurrent.futures.ThreadPoolExecutor(12) as pool:
     check("two senders at once: it is paid once", before - has(wallet[A]) == 6 * X, f"{before - has(wallet[A])}\n" + "\n".join(said))
     at_once((pq, "a's wallet for 30 days more", "renew", C, 30, dict(sends=2)), (pq, "b's wallet", "wallet", B, {}),
             (pq, "a pays, and had declared too little at first", "pay", A, account[B], 10 * X, dict(little=1)))
-    pq("b pays from what it was sent before it existed", "pay", B, account[A], 13 * X)
+    pq("b pays from what it was sent before it existed", "pay", B, account[A], 14 * X)
     pq("a names c as well", "allow", A, name[C])
     check("and right after it another list, which is not sent", "only one of these counts at a time" in pq("another list", "allow", A, exit=1, again=True))
     at_once((pq, "c pays", "pay", C, account[B], 7 * X, {}), (pq, "a still pays", "pay", A, account[B], 8 * X, {}))
     pq("c takes a off", "allow", C)
     at_once((pq, "a pays, which does not count any more", "pay", A, account[B], X, dict(works=False)), (pq, "c still pays", "pay", C, account[B], 9 * X, {}))
     pq("a names itself again", "allow", A, works=False)
-    check("a's wallet has what is left", has(wallet[A]) == (100 - 2 - 12 - 12 - 3 - 4 - 5 - 6 - 7 - 8 - 9 - 10) * X, str(has(wallet[A])))
+    check("a's wallet has what is left", has(wallet[A]) == (100 - 1 - 1 - 2 - 12 - 12 - 3 - 4 - 5 - 6 - 7 - 8 - 9 - 10) * X, str(has(wallet[A])))
     check("b's wallet has nothing left", has(wallet[B]) == 0, str(has(wallet[B])))
     for o in others: o.result()
     rows = list(pool.map(prove, todo))

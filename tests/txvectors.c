@@ -54,6 +54,19 @@ ENTRY {
     strkey_encode(s, STRKEY_SEED, k.seed); check(str_eq(s, "SAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQC5MY") && strkey_decode(want, STRKEY_SEED, s) && equal(want, k.seed, 32), "S address, both ways");
     strkey_encode(s, STRKEY_CONTRACT, id); check(str_eq(s, "CBAVHITTMECVUA5QGXD67IBTT623OAG5TAQX5MTJOOFUZM3XJFNYA72N"), "C address");
     s[20] ^= 1; check(!strkey_decode(want, STRKEY_CONTRACT, s), "a mistyped address is refused");
+    // SEP-23's examples of addresses with a number: 0, and 2^63. Then wrong ones like its own: the bit to spare is 1, one and two letters too many, the low 3 bits of the first byte are not 0, a wrong sum.
+    #define KEY "7QYNF7SOWQ3GLR2BGMZEHXAVIRZA4KVWLTJJFC7MGXUA74P7UJ"
+    static const struct { u8 version; u64 number; const char *text; } NUMBERED[] = {
+        {STRKEY_MUXED_ACCOUNT, 0, "MA" KEY "UAAAAAAAAAAAACJUQ"}, {STRKEY_MUXED_ACCOUNT, 1ull << 63, "MA" KEY "VAAAAAAAAAAAAAJLK"},
+        {STRKEY_MUXED_CONTRACT, 0, "WA" KEY "UAAAAAAAAAAAAAWWC"}, {STRKEY_MUXED_CONTRACT, 1ull << 63, "WA" KEY "VAAAAAAAAAAAACWJY"}};
+    static const char *const WRONG[] = {"MA" KEY "UAAAAAAAAAAAACJUR", "MA" KEY "VAAAAAAAAAAAAAJLKA", "MA" KEY "VAAAAAAAAAAAAAAV75I", "M4" KEY "UAAAAAAAAAAAABIFE", "MA" KEY "UAAAAAAAAAAAACJUO",
+        "WA" KEY "UAAAAAAAAAAAAAWWD", "WA" KEY "UAAAAAAAAAAAAAWWCA", "WA" KEY "UAAAAAAAAAAAAAAIOUI", "W4" KEY "UAAAAAAAAAAAADXHW", "WA" KEY "UAAAAAAAAAAAAAWWA"};
+    u8 b[40]; bool good = strkey_decode(want, STRKEY_ACCOUNT, "GA" KEY "VSGZ");
+    for (usize i = 0; i < countof(NUMBERED); i++) good &= strkey_read(b, 40, NUMBERED[i].version, NUMBERED[i].text) && equal(b, want, 32) && load64be(b + 32) == NUMBERED[i].number && !strkey_read(b, 40, NUMBERED[(i + 2) % 4].version, NUMBERED[i].text) && !strkey_decode(b, NUMBERED[i].version, NUMBERED[i].text);
+    check(good, "M and W addresses");
+    good = true;
+    for (usize i = 0; i < countof(WRONG); i++) good &= !strkey_read(b, 40, WRONG[i][0] == 'W' ? STRKEY_MUXED_CONTRACT : STRKEY_MUXED_ACCOUNT, WRONG[i]);
+    check(good, "wrong M and W addresses are refused");
     __builtin_memset(salt, 3, 32);
     p.seq++;
     footprint_begin(&f); w_instance_key(footprint_add(&f, false), id); w_code_key(footprint_add(&f, false), wasm_hash);

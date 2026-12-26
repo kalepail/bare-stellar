@@ -128,11 +128,11 @@ static bool ask(request *x, const u8 *contract, const char *function, u32 argc, 
     copy(x->by.wallet, x->m->at.key, 32); x->by.one = one;
     return !w.bad;
 }
-static bool payment_of(request *x, const token *what, const wallet *m, const holder *from, const holder *to, i64 amount) {
+static bool payment_of(request *x, const token *what, const wallet *m, const holder *from, const holder *to, const u64 *number, i64 amount) { // number: see w_numbered
     if (amount <= 0 || (from->is_contract == to->is_contract && equal(from->key, to->key, 32))) return false;
     *x = (request){.m = m, .what = *what, .from = *from, .to = *to};
     x->args = (writer){.p = x->b, .cap = sizeof x->b};
-    w_holder(&x->args, from); w_holder(&x->args, to); w_u32(&x->args, SCV_I128); w_u64(&x->args, 0); w_u64(&x->args, (u64)amount);
+    w_holder(&x->args, from); w_numbered(&x->args, to, number); w_u32(&x->args, SCV_I128); w_u64(&x->args, 0); w_u64(&x->args, (u64)amount);
     return ask(x, x->what.at.key, "transfer", 3, false);
 }
 // More of the wallet's own token, for the wallet, which has to agree because it is the owner.
@@ -412,10 +412,16 @@ ENTRY {
         deliver("bringing it back", payer, null, tx_keep, &keep); keep.days = (u32)n; deliver("extending it", payer, null, tx_keep, &keep);
     } else {
         const bool send = str_eq(cmd, "send"), pay = send || str_eq(cmd, "pay"), keys = str_eq(cmd, "allow"), mint = str_eq(cmd, "mint"), swap = str_eq(cmd, "swap"), create = str_eq(cmd, "token");
-        holder to = m.at;
+        holder to = m.at; u64 number; bool numbered = false;
         u8 others[MANY - 1][32];
         if (mint || create) token_own(&what, net, &m); else if (!send) token_xlm(&what, net); else if (!token_of(&what, net, &m, argv[3])) die(NO_TOKEN);
-        if (pay) { const char *s = argv[words - 2]; to.is_contract = s[0] == 'C'; if (!strkey_decode(to.key, to.is_contract ? STRKEY_CONTRACT : STRKEY_ACCOUNT, s)) die("that address is not valid"); }
+        if (pay) {
+            const char *s = argv[words - 2]; u8 b[40] = {0};
+            numbered = s[0] == 'M' || s[0] == 'W'; to.is_contract = s[0] == 'C' || s[0] == 'W';
+            const u8 kind = numbered ? to.is_contract ? STRKEY_MUXED_CONTRACT : STRKEY_MUXED_ACCOUNT : to.is_contract ? STRKEY_CONTRACT : STRKEY_ACCOUNT;
+            if (!strkey_read(b, numbered ? 40 : 32, kind, s)) die("that address is not valid");
+            copy(to.key, b, 32); number = load64be(b + 32);
+        }
         if (swap) {
             static token usdc; u64 least;
             if (!token_of(&usdc, net, &m, USDC) || !parse_u64(&n, argv[3]) || !parse_u64(&least, argv[4]) || n >> 63 || least >> 63 || !swap_of(&x, &what, &usdc, &m, (i64)n, (i64)least)) die("STROOPS and LEAST are whole numbers above 0");
@@ -424,7 +430,7 @@ ENTRY {
         else if (keys) {
             for (int a = 3; a < argc; a++) if (!strkey_decode(others[a - 3], STRKEY_HASH, argv[a])) die("KEY is what `pq address` says about another key file, X and 55 more characters");
             if (!keys_of(&x, &m, others, (u32)argc - 3)) die("name every key once, and not the one in KEYFILE, which stays");
-        } else if (!parse_u64(&n, argv[words - 1]) || n >> 63 || !(mint ? mint_of(&x, &what, &m, (i64)n) : payment_of(&x, &what, &m, pay ? &m.at : &me, &to, (i64)n)))
+        } else if (!parse_u64(&n, argv[words - 1]) || n >> 63 || !(mint ? mint_of(&x, &what, &m, (i64)n) : payment_of(&x, &what, &m, pay ? &m.at : &me, &to, numbered ? &number : null, (i64)n)))
             die("the amount is a whole number above 0, and the wallet cannot pay itself");
         const bool asked = pay || keys || mint || swap;
         if (after) once_more(&x.by, after);

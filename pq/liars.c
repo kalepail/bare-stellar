@@ -234,7 +234,7 @@ static const char *build(tx_params *p) {
     holder to = {false, {0}};
     copy(to.key, theirs, 32);
     if (S.thief) {
-        wallet_of(&m, netid, FILE, null); payment_of(&x, &xlm, &m, &m.at, &to, 5);
+        wallet_of(&m, netid, FILE, null); payment_of(&x, &xlm, &m, &m.at, &to, null, 5);
         by = x.by;
         p->by = &by;
     }
@@ -377,7 +377,7 @@ static void whole(void) {
     const holder me = account_of(k.pub); holder to = {false, {0}}; copy(to.key, theirs, 32);
     wipe(&k, sizeof k);
     const bool fund = S.thief == NO_WALLET, again = (S.store == LITTLE || S.store == GONE || S.store == BOTH) && S.thief != LATER && !S.then_different;
-    if (!payment_of(&x, &xlm, &m, fund ? &me : &m.at, fund ? &m.at : &to, 5)) { check(false, "could not ask"); return; }
+    if (!payment_of(&x, &xlm, &m, fund ? &me : &m.at, fund ? &m.at : &to, null, 5)) { check(false, "could not ask"); return; }
     ON = &NET;
     const bool worked = S.store == WORKED || S.store == LATE || again, good = worked || (S.set == INCLUDE && S.thief <= NOBODY && !S.then_different && S.store == NO_STORE) || (S.store == LIAR);
     const bool more = S.store == WORKED && S.thief == NOBODY && !S.dropped;

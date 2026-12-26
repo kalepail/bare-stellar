@@ -168,12 +168,13 @@ function form(kept, says = [], code = 0, meanwhile) {
   return { $, sent, ...page, more: x => ways.more(x), async pay(token, amount) { $('what').value = token; $('what').onchange(); $('to').value = G; $('amount').value = amount; $('amount').oninput(); }, async submit() { $('send').onsubmit({ preventDefault() {} }); await new Promise(done => setTimeout(done, 5)); return $('said').textContent; } };
 }
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const M = 'MAIH3ULLFQ4DGSECF2AR555KZ4KNDGEKN4AFI4SU2M7B43MGK3QJYAAAAAAAAAAAA7DG2', WMAX = 'WB72QEI3MTD4MGWTDHYWMEMN55SGTQVX2QGDAVW7PRZRWJFGNAVXH7777777777774PE6'; // G with the number 7, and C with the highest
 const G = 'GAIH3ULLFQ4DGSECF2AR555KZ4KNDGEKN4AFI4SU2M7B43MGK3QJZNSR', C = 'CB72QEI3MTD4MGWTDHYWMEMN55SGTQVX2QGDAVW7PRZRWJFGNAVXGIC7', USD = `USD:${THEM}`;
 const [, POOL] = APP.match(/^const POOL = '(C\w{55})'/m), [, USDC] = APP.match(/^const USDC = '(\S+)'/m);
 check('the page and the program know the same pool and the same USDC', [`// ${POOL}\n`, `"${USDC}"`].every(x => readFileSync(new URL('../pq/pq.c', import.meta.url), 'utf8').includes(x)));
 const h = c => c.repeat(64), sent = (n, until) => `sending ${h(n)}, good until ledger ${until}\n`, said = (n, at) => `included in ledger ${at}\nto check it later: pq result ${at} ${h('f')} ${h(n)}\n`;
 const rich = () => ({ address: US, secret: '', items: [], read: { ledger: 100, amount: '1000000000' }, tokens: [{ id: USD, at: C, label: 'USD', name: 'USD', read: { ledger: 100, amount: '200000000' } }, { id: 'own', at: C, label: 'Your token', name: 'coins', read: { ledger: 100, amount: '10000000000' } }] });
-const OTHER = 'CB7QVK4ON4MXGVIHHUUZAYGWXHE72BE56L5EWS75OCBX5PYEVC5GNORB';
+const OTHER = 'CB7QVK4ON4MXGVIHHUUZAYGWXHE72BE56L5EWS75OCBX5PYEVC5GNORB', OTHER0 = 'WB7QVK4ON4MXGVIHHUUZAYGWXHE72BE56L5EWS75OCBX5PYEVC5GMAAAAAAAAAAAAAXKQ'; // and with the number 0
 const works = 'succeeded, fee 5 stroops\n', fails = 'failed, fee 5 stroops\n', theirs = 'somebody else sent what was signed here, in ledger 6. It counts once, but it may be theirs that did\n', before = `the same was already ${said('a', 5)}`, archived = 'something it needs was archived, so it did nothing, fee 5 stroops. Trying again, and bringing it back\n';
 {
   let w = rich(), f = form(w, [sent('a', 7), said('a', 5), works]);
@@ -191,11 +192,15 @@ const works = 'succeeded, fee 5 stroops\n', fails = 'failed, fee 5 stroops\n', t
   w = rich(); f = form(w, [before, archived, sent('b', 15), said('b', 12), works]); await f.pay('own', '5');
   check('but if the first one did nothing and the program sends another, that one counts', (await f.submit()).startsWith('Sent 5 coins') && w.items[0]?.state === 'confirmed' && w.items[0].hash === h('b') && w.items[0].ledger === 12, JSON.stringify(w.items));
   const lost = async to => { const f = form({ ...rich(), own: `C${'B'.repeat(55)}`, address: OTHER }); await f.pay('', '5'); f.$('to').value = to; await f.submit(); return !f.sent.length && /What is sent there is lost/.test(f.$('to-error').textContent); };
-  check('nor to a token itself, whatever is sent', await lost(C) && await lost(page.tokenOf(rich()).at));
+  check('nor to a token itself, whatever is sent', await lost(C) && await lost(WMAX) && await lost(page.tokenOf(rich()).at));
   const typed = to => { f = form(rich()); f.$('amount').value = '5'; f.$('to').value = to; f.$('to').oninput(); return [f.$('to-error').textContent, f.$('go').textContent.replace('\u00a0', ' ')]; };
-  const wrong = G.replace('Q', 'R'), M = `M${'A'.repeat(68)}`, key = 'SACQLR34F634EPEVCDRMFQ7QLW6USJXIBV2VV6JNG3Q5LA66ILUPSXRZ';
-  check('a wrong address is noticed when it is pasted, but not while one is typed', /isn’t a complete address/.test(typed(wrong)[0]) && /M… addresses/.test(typed(M)[0]) && /secret key/.test(typed(key)[0]) && !typed(G.slice(0, 55))[0] && !typed(` ${G}\n`)[0]);
-  check('and the button names only somebody who can be paid', typed(G)[1] === 'Send 5 XLM to GAIH…ZNSR' && [wrong, M, key, '', G.slice(0, 55)].every(to => typed(to)[1] === 'Send 5 XLM'));
+  const wrong = G.replace('Q', 'R'), key = 'SACQLR34F634EPEVCDRMFQ7QLW6USJXIBV2VV6JNG3Q5LA66ILUPSXRZ';
+  check('a wrong address is noticed when it is pasted, but not while one is typed', /isn’t a complete address/.test(typed(wrong)[0]) && /isn’t a complete address/.test(typed(`${M.slice(0, -1)}A`)[0]) && !typed(M)[0] && !typed(OTHER0)[0] && /What is sent there is lost/.test(typed(WMAX)[0]) && !typed(M.slice(0, 68))[0] && !typed(WMAX.slice(0, 56))[0] && /secret key/.test(typed(key)[0]) && !typed(G.slice(0, 55))[0] && !typed(` ${G}\n`)[0]);
+  check('and the button names only somebody who can be paid', typed(G)[1] === 'Send 5 XLM to GAIH…ZNSR' && typed(M)[1] === `Send 5 XLM to MAIH…${M.slice(-4)}` && [wrong, `${M.slice(0, -1)}A`, key, '', G.slice(0, 55)].every(to => typed(to)[1] === 'Send 5 XLM'));
+  w = rich(); f = form(w, [sent('a', 15) + said('a', 12)]); await f.pay(USD, '5'); f.$('to').value = M; await f.submit();
+  check('an address with a number is given to the program whole, and kept so', same(f.sent, [`send key ${USD} ${M} 50000000`]) && w.items[0].to === M, f.sent.join('; '));
+  f = form({ ...rich(), address: C }); await f.pay('', '5'); f.$('to').value = WMAX; await f.submit();
+  check('and one that is this wallet with a number is still this wallet', !f.sent.length && /this wallet’s own/.test(f.$('to-error').textContent));
   w = rich(); w.tokens[1].read.amount = '-5'; f = form(w); await f.pay('own', '7'); await f.submit();
   check('and nothing is sent from less than nothing', !f.sent.length);
   // The same again. If the page knows what came of the last one, it says that this is one more. If not, it says what it said before, so only one can count
@@ -365,9 +370,15 @@ check('an outcome is that of the last transaction', same(page.outcome(sent('a', 
   && same(page.outcome(sent('a', 7) + said('a', 5)), { hash: h('a'), until: 7, ledger: 5, header: h('f') }) && same(page.outcome(''), {}));
 check('and only what was proven counts', page.proven(sent('a', 7) + said('a', 5)) === null && page.proven('succeeded, fee 5 stroops\n') === 'confirmed' && page.proven('x\nfailed, fee 5 stroops\n') === 'failed'
   && page.proven('it needed more than it had asked for, so it did nothing, fee 5 stroops. Trying again with twice as much\n') === null);
+{ // cut short. The program does not show a number, so for an address with one only the same transaction will do
+  const found = (to, hash) => { const w = { items: [{ kind: 'sent', to, amount: '-5', state: 'sending', until: 111, hash: h('b') }], read: { ledger: 100, amount: '100' }, tokens: [] }; page.cut(w.items[0]);
+    page.take(w, `sent 5 stroops to ${G} in transaction ${hash}\nthat is all of ledger 105\n`, 105); page.read(w, 120); return w.items.map(x => `${x.state} ${x.to}`).sort(); };
+  check('a payment that was cut short is found again, but no other is taken for it', same([found(G, h('a')), found(THEM, h('a')), found(M, h('b')), found(M, h('a'))],
+    [[`confirmed ${G}`], [`confirmed ${G}`, `failed ${THEM}`], [`confirmed ${M}`], [`confirmed ${G}`, `unknown ${M}`]]), JSON.stringify([found(M, h('b')), found(M, h('a'))]));
+}
 let typos = 0, tried = 0;
-for (const a of [G, C]) for (let i = 0; i < 56; i++) for (const c of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567') if (a[i] !== c) { tried++; typos += page.kindOf(a.slice(0, i) + c + a.slice(i + 1)) !== null; }
-check(`addresses: both kinds are known, and every wrong letter is noticed`, page.kindOf(G) === 'G' && page.kindOf(C) === 'C' && page.kindOf('') === null && page.kindOf(G.slice(1)) === null && !typos, `${typos} of ${tried}`);
+for (const a of [G, C, M, WMAX]) for (let i = 0; i < a.length; i++) for (const c of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567') if (a[i] !== c) { tried++; typos += page.kindOf(a.slice(0, i) + c + a.slice(i + 1)) !== null; }
+check(`addresses: all kinds are known, and every wrong letter is noticed`, page.kindOf(G) === 'G' && page.kindOf(C) === 'C' && page.kindOf(M) === 'M' && page.kindOf(WMAX) === 'W' && page.kindOf(M.slice(0, 56)) === null && page.kindOf('') === null && page.kindOf(G.slice(1)) === null && !typos, `${typos} of ${tried}`);
 check('amounts: what is typed is what is sent', [['1', 10000000n], ['0.5', 5000000n], ['.5', 5000000n], ['5.', 50000000n], ['2,50', 25000000n], ['0.0000001', 1n], ['123456789012', 1234567890120000000n], [' 7 ', 70000000n],
   ['', null], ['.', null], ['1,000', null], ['1.00000001', null], ['1e5', null], ['-1', null], ['1 000', null], ['0x10', null], ['1234567890123', null]].every(([s, n]) => page.unitsOf(s) === n));
 let back = true;

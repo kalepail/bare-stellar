@@ -52,7 +52,7 @@ const proven = said => /^succeeded,/m.test(said) ? 'confirmed' : /^failed,/m.tes
 // items: { id, kind, to, from, token, amount, at, state, hash, until, ledger, header, line, told }, newest first. token: its id. amount is in
 // the smallest unit, less than 0 if sent. line: which proven transfer it is. told: not proven here, it follows from the archive's answer.
 // over: see became. after: see send. swap: it was paid to Soroswap for USDC.
-// Only what was paid in XLM can be found in the ledgers later. If anything else was cut short, its state is unknown
+// Only what was paid in XLM can be found in the ledgers later, and only if the address had no number, because the program does not show it. If anything else was cut short, its state is unknown
 // This is a demo that only goes forward. Whatever does not fit this page, this contract or this network is thrown away.
 const load = () => JSON.parse(localStorage.getItem(NAME));
 const restart = () => { sending = ''; adding = making = swapping = false; location.reload(); };
@@ -111,15 +111,17 @@ function settle(w, now) {
 
 // ---- addresses and amounts -----------------------------------------------------------------------
 
-// 'G', 'C' or 'S' if s is a whole one without a typing mistake.
+// 'G', 'C' or 'S' if s is a whole one without a typing mistake. 'M' and 'W' are 'G' and 'C' with a number, which says who is meant if many share that address.
 function kindOf(s) {
-  if (!/^[A-Z2-7]{56}$/.test(s)) return null;
+  if (!/^([GCS][A-Z2-7]{55}|[MW][A-Z2-7]{68})$/.test(s)) return null;
   const bits = [...s].map(c => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(c).toString(2).padStart(5, '0')).join('');
-  const b = bits.match(/.{8}/g).map(x => parseInt(x, 2));
+  const b = bits.match(/.{8}/g).map(x => parseInt(x, 2)), n = b.length - 2;
   let sum = 0;
-  for (const x of b.slice(0, 33)) { sum ^= x << 8; for (let i = 8; i--;) sum = (sum << 1 ^ (sum & 0x8000 ? 0x1021 : 0)) & 0xffff; }
-  return sum === (b[33] | b[34] << 8) ? { 48: 'G', 16: 'C', 144: 'S' }[b[0]] ?? null : null;
+  for (const x of b.slice(0, n)) { sum ^= x << 8; for (let i = 8; i--;) sum = (sum << 1 ^ (sum & 0x8000 ? 0x1021 : 0)) & 0xffff; }
+  return sum === (b[n] | b[n + 1] << 8) && !(b[0] & 7) && !+bits.slice(8 * b.length) ? s[0] : null;
 }
+// Whether two addresses are the same but for a number. These letters have all of the key but its last 4 bits, and neither the kind nor the number. Nobody can make a key that is so much like another.
+const samePlace = (a, b) => a.slice(1, 52) === b.slice(1, 52);
 // An amount as people write it, in the smallest unit.
 function unitsOf(s) {
   const m = s.trim().replace(/^(\d*),(\d{1,2}|\d{4,7})$/, '$1.$2').match(/^(\d*)\.?(\d*)$/);
@@ -242,8 +244,7 @@ function checkTo() {
   const to = $('to').value.replace(/\s/g, ''), kind = kindOf(to);
   $('to').value = to;
   return !to ? 'Enter the address to send to.' : kind === 'S' ? 'That is a secret key, not an address. Don’t share it with anybody.'
-    : /^M[A-Z2-7]{68}$/.test(to) ? 'This wallet can’t send to M… addresses. Ask for one that starts with G or C.'
-    : !kind ? 'That isn’t a complete address. Check for missing or wrong characters.' : to === load().address ? 'That is this wallet’s own address.' : [XLM.at, load().own, ...load().tokens.map(t => t.at)].includes(to) ? 'That is a token, and not somebody who has some. What is sent there is lost.' : '';
+    : !kind ? 'That isn’t a complete address. Check for missing or wrong characters.' : samePlace(to, load().address) ? 'That is this wallet’s own address.' : [XLM.at, load().own, ...load().tokens.map(t => t.at)].some(at => at && samePlace(to, at)) ? 'That is a token, and not somebody who has some. What is sent there is lost.' : '';
 }
 const chosen = () => tokenOf(load(), $('what').value || undefined);
 const most = t => { const n = balance(load(), t); return n < 0n ? 0n : n >> 63n ? 2n ** 63n - 1n : n; }; // in one payment
@@ -258,7 +259,7 @@ $('to').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('amoun
 $('to').onblur = () => { if ($('to').value && !checkTo()) wrong('to', ''); };
 $('amount').oninput = () => { if ($('amount').hasAttribute('aria-invalid')) wrong('amount', ''); label(); };
 $('to').oninput = () => { // said at once if a whole address was pasted, and not while somebody still types
-  const why = $('to').value.replace(/\s/g, '').length < 56 ? '' : checkTo();
+  const to = $('to').value.replace(/\s/g, ''), why = to.length < (/^[MW]/.test(to) ? 69 : 56) ? '' : checkTo();
   if (why || $('to').hasAttribute('aria-invalid')) wrong('to', why);
   label();
 };
@@ -299,7 +300,7 @@ function became(id, state, over = true) {
   if (x.swap && state === 'failed') $('swap-said').textContent = 'The swap didn’t go through, so you still have the XLM.';
   else if (x.kind === 'sent' && state === 'failed') $('said').textContent = `${sum(-BigInt(x.amount), x.token ? unit(x.token) : XLM)} to ${short(x.to)} didn’t go through.`; // another one may have been sent since
 }
-const cut = x => { x.state = x.kind === 'sent' && !x.token ? 'lost' : 'unknown'; }; // nobody is working on it any more
+const cut = x => { x.state = x.kind === 'sent' && !x.token && !/^[MW]/.test(x.to) ? 'lost' : 'unknown'; }; // nobody is working on it any more
 // Whatever spends or changes something goes through here, one at a time in all tabs. twice: what to say if it was sent already.
 // To the program, the same again within a minute is a second try, unless it is told `after` which ledger. So it is, if that is known. If the last
 // one was in doubt when this was asked for, this one says what that one said, and then only one of them can count.
@@ -575,7 +576,7 @@ function draw() {
     state.textContent = {
       sending: 'Sending…', sent: 'Sent. Checking that it went through…', confirmed: `${time(x.at)}, ${x.told ? 'according to Stellar’s archive' : 'confirmed'}`, lost: 'Interrupted. In about a minute, this will say whether it went through.',
       unknown: `Interrupted. This page can’t tell whether it ${x.kind === 'key' ? 'was added' : 'went through'}. The link above may tell you.`,
-      failed: !x.hash ? 'Interrupted before it was sent.' : `Didn’t go through.${x.swap ? ` ${sum(SWAP, XLM)} may be worth less than ${sum(LEAST, unit(USDC))} on Soroswap now, or this browser’s key may have been replaced.` : x.token?.includes(':') && x.to?.[0] === 'G' ? ` An account only gets ${t.name} if it has added it before.` : !x.token && x.to?.[0] === 'G' && n > -10000000n ? ' An address that nobody has used yet needs at least 1 XLM.' : ' This browser’s key may have been replaced, and then it no longer works.'}`,
+      failed: !x.hash ? 'Interrupted before it was sent.' : `Didn’t go through.${x.swap ? ` ${sum(SWAP, XLM)} may be worth less than ${sum(LEAST, unit(USDC))} on Soroswap now, or this browser’s key may have been replaced.` : x.token?.includes(':') && /^[GM]/.test(x.to) ? ` An account only gets ${t.name} if it has added it before.` : !x.token && /^[GM]/.test(x.to) && n > -10000000n ? ' An address that nobody has used yet needs at least 1 XLM.' : ' This browser’s key may have been replaced, and then it no longer works.'}`,
     }[x.state];
     return li;
   }));

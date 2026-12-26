@@ -87,6 +87,11 @@ static void w_code_key(writer *w, const u8 wasm_hash[32]) { w_u32(w, KEY_CONTRAC
 static void w_contract(writer *w, const u8 id[32]) { w_u32(w, 1); w_raw(w, id, 32); }
 typedef struct { bool is_contract; u8 key[32]; } holder;
 static void w_holder(writer *w, const holder *h) { w_u32(w, SCV_ADDRESS); w_u32(w, h->is_contract); if (!h->is_contract) w_u32(w, 0); w_raw(w, h->key, 32); }
+// The same with a number, which says who is meant if many share that address. Without one it is null. Only who gets a payment can have one, no balance does.
+static void w_numbered(writer *w, const holder *h, const u64 *number) {
+    if (!number) { w_holder(w, h); return; }
+    w_u32(w, SCV_ADDRESS); w_u32(w, h->is_contract ? 5 : 2); w_u64(w, *number); w_raw(w, h->key, 32);
+}
 static void w_instance_key(writer *w, const u8 id[32]) {
     w_u32(w, KEY_CONTRACT_DATA); w_contract(w, id);
     w_u32(w, SCV_INSTANCE_KEY); w_u32(w, PERSISTENT);

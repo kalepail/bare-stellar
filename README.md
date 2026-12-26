@@ -11,7 +11,7 @@ build/pq keygen  keys/me                               # says the account that p
 curl "https://friendbot.stellar.org/?addr=G..."        # give that account testnet money
 build/pq wallet  keys/me                               # create it
 build/pq fund    keys/me 50000000                      # put XLM in, in stroops
-build/pq pay     keys/me G... 1000000                  # pay any account or contract from the wallet
+build/pq pay     keys/me G... 1000000                  # pay from the wallet, to a G..., C..., M... or W... address
 build/pq renew   keys/me 30                            # the wallet, its code and its XLM, for 30 more days, or bring them back
 
 build/pq send    keys/me USDC:G... C... 5000000        # another asset, by its code and issuer, in its smallest unit

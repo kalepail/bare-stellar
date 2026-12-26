@@ -39,15 +39,17 @@ ENTRY {
     for (int i = 0; i < 2; i++) { char text[128] = "TEST:"; usize n = 5; if (i) { copy(text, "TESTTOKEN:", 10); n = 10; } strkey_encode(text + n, STRKEY_ACCOUNT, payer.pub); if (!token_of(&asset[i], net, &m, text)) return 1; }
     for (int k = 0; k < MANY; k++) __builtin_memset(ids[k], k + 1, 32);
     enum { PAY, KEYS, FUND, WALLET, TOKENS, MINT };
-    const struct { int what; const token *of; const holder *to; } all[] = {
+    static const u64 NUMBER = 1ull << 63;
+    const struct { int what; const token *of; const holder *to; const u64 *number; } all[] = {
         {PAY, &xlm, &to[0]}, {PAY, &xlm, &to[1]}, {KEYS, null, null}, {KEYS, &xlm, null}, {FUND, &xlm, &m.at}, {WALLET, null, null},
         {PAY, &asset[0], &to[0]}, {PAY, &asset[1], &to[0]}, {PAY, &asset[0], &to[1]}, {PAY, &asset[0], &me},
-        {TOKENS, null, null}, {MINT, &own, null}, {PAY, &own, &to[0]}, {PAY, &own, &to[1]}};
+        {TOKENS, null, null}, {MINT, &own, null}, {PAY, &own, &to[0]}, {PAY, &own, &to[1]},
+        {PAY, &xlm, &to[0], &NUMBER}, {PAY, &xlm, &to[1], &NUMBER}, {PAY, &own, &to[0], &NUMBER}, {PAY, &own, &to[1], &NUMBER}};
     for (usize j = 0; j < 2 * countof(all); j++) {
         const usize i = j % countof(all); const int what = all[i].what;
         p.restore = j >= countof(all);
         if (what == TOKENS) x = (request){.m = &m, .what = own};
-        else if (what == KEYS ? !keys_of(&x, &m, ids, all[i].of ? MANY - 1 : 1) : what == MINT ? !mint_of(&x, &own, &m, 5) : what != WALLET && !payment_of(&x, all[i].of, &m, what == FUND ? &me : &m.at, all[i].to, 5)) return 1;
+        else if (what == KEYS ? !keys_of(&x, &m, ids, all[i].of ? MANY - 1 : 1) : what == MINT ? !mint_of(&x, &own, &m, 5) : what != WALLET && !payment_of(&x, all[i].of, &m, what == FUND ? &me : &m.at, all[i].to, all[i].number, 5)) return 1;
         if (!(what == WALLET ? tx_make(&t, net, &p, &payer, &m) : (what == TOKENS ? tx_token : what == FUND ? tx_fund : tx_ask)(&t, net, &p, &payer, &x))) return 1;
         print_hex(tx_envelope(&t), tx_size(&t)); print("\n");
     }
