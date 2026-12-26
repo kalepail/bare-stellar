@@ -182,6 +182,33 @@ def commands(d):
     for more, works in ("", 1), ("\n", 1), (f"\n{at}", 1), (f"\r\n{at}\r\n", 1), (f"\n{at[:-1]}", 0), (f"\n{other(at)}\n", 0), (f"\n{secret}\n", 0), ("\nx", 0), (f"\n{at}\n" + "x" * 80, 0):
         open(path("x"), "w").write(secret + more); r = pq("address", path("x")); own = own or said(r, "C")
         check(f"key file {more[:20]!r}", r.returncode == (not works) and (not works or said(r, "C") == (at if at in more else own)) and own != at)
+    if d != f"{DIR}/now": return wrong                                        # the rest is not about the changes that mutants() makes
+    # new_key flushes file and directory (including "." when there is no slash), and dies if either fails.
+    r = out("./pq/pq", "keygen", "bare", cwd=to); check("keygen without slash", r.returncode == 0 and os.path.exists(f"{to}/bare"))
+    sys_src = open(f"{to}/src/sys.c").read()
+    if "sys_sync(" not in sys_src or "sys_sync_dir(" not in sys_src: check("new_key flushes file and directory", False)
+    else:
+        for fail_at in 0, 1, 2:
+            sdir = f"{to}/sync{fail_at}"; os.makedirs(f"{sdir}/sub", exist_ok=True)
+            for t in "src", "pq": shutil.copytree(f"{to}/{t}", f"{sdir}/{t}")
+            patched = re.sub(r"static bool sys_sync\(int fd\) \{[^}]+\}", lambda _: f'static int sync_n; static bool sys_sync(int fd) {{ (void)fd; sys_write(1, "SYNC\\n", 5); return ++sync_n != {fail_at}; }}', open(f"{sdir}/src/sys.c").read(), count=1)
+            open(f"{sdir}/src/sys.c", "w").write(patched); cc(f"{sdir}/pq/pq", f"{sdir}/pq/pq.c")
+            for rel in "bare", "sub/k":
+                if os.path.exists(f"{sdir}/{rel}"): os.remove(f"{sdir}/{rel}")
+                r = out("./pq/pq", "keygen", rel, cwd=sdir)
+                check(f"keygen sync fail={fail_at} {rel}", (r.returncode == 0 and r.stdout.count("SYNC\n") == 2) if fail_at == 0 else (r.returncode != 0 and "wallet  " not in r.stdout))
+    # reset.py refuses the committed maker account and writes a new one into MADE_THE_MAKER (comment and bytes), producing new wallet addresses.
+    reset, defs = {}, re.search(r"^def change\(.*?(?=^FOLDER)", open("pq/reset.py").read(), re.S | re.M)[0] # the rest of that file runs at once
+    if "def set_maker(" not in defs: check("reset.py rotates MADE_THE_MAKER", False)
+    else:
+        exec("import base64, re, sys\n" + defs, reset); set_maker = reset["set_maker"]
+        old_c = open("pq/pq.c").read(); old_acct = re.search(r"MADE_THE_MAKER = \{false, \{ // the account that created it, (G[A-Z2-7]{55})", old_c)[1]
+        new_acct = said(first, "G"); rdir = f"{to}/reset"; shutil.copytree(f"{to}/src", f"{rdir}/src"); shutil.copytree(f"{to}/pq", f"{rdir}/pq")
+        try: set_maker(old_acct, old_c, f"{rdir}/pq/pq.c"); rejected = False
+        except SystemExit: rejected = True
+        set_maker(new_acct, old_c, f"{rdir}/pq/pq.c"); set_maker(new_acct, old_c, f"{rdir}/pq/pq.c")
+        cc(f"{rdir}/pq/pq", f"{rdir}/pq/pq.c"); new_c = open(f"{rdir}/pq/pq.c").read()
+        check("reset.py rotates MADE_THE_MAKER", rejected and new_acct in new_c and old_acct not in new_c and said(out(f"{rdir}/pq/pq", "address", path("a")), "C") != at)
     return wrong
 def client():
     dice = random.Random(int(os.environ.get("SEED", 1)))

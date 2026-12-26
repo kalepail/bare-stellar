@@ -80,9 +80,9 @@ The tweet is the contract in Brotli and Base2048, 107 characters. After `(cd sit
 
 A backup key is a second key that the wallet obeys, as with `pq allow`. The page shows it once, does not store it, and always leaves the wallet with two keys at most: the one in the browser and the newest backup. So whoever opens the wallet with the backup and makes a new one has turned the lost key off.
 
-It is a demo and only goes forward. A wallet kept in a browser is dropped without a word, and the page starts from the beginning, when the contract is a new one, testnet was cleared, or the page cannot read what it kept.
+The page never deletes a key by itself. When wallets have new addresses, testnet was cleared, or the page cannot read what it kept, it stops and says why, leaving Copy and Remove to the owner.
 
-After a testnet reset, one command sets everything up again: [spec/19](spec/19-after-a-testnet-reset.md).
+After a testnet reset, a new key and one command set everything up again: [spec/19](spec/19-after-a-testnet-reset.md).
 
 ## The token
 

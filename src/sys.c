@@ -25,6 +25,7 @@ static i64 sys_send(int fd, const void *p, usize n) { return write(fd, p, n); } 
 static int sys_open_read(const char *path) { return open(path, SYS_RDONLY); }
 static int sys_create_private(const char *path) { return open(path, O_CREATE_NEW, 0600); } // fails if it exists
 static void sys_close(int fd) { close(fd); }
+static bool sys_sync(int fd) { return fcntl(fd, 51) == 0; } // F_FULLFSYNC
 static int sys_poll(sys_pollfd *p, u32 n, int ms) { return poll(p, n, ms); }
 static bool sys_random(void *p, usize n) { return getentropy(p, n) == 0; } // n <= 256
 static void sys_clock(int id, sys_timespec *t) { clock_gettime(id ? 6 : 0, t); }
@@ -46,7 +47,7 @@ static void sys_address(u8 a[16], const u8 ip[4], u16 port) {
 #elif defined(__linux__)
 
 #if defined(__aarch64__)
-enum { NR_openat = 56, NR_close = 57, NR_read = 63, NR_write = 64, NR_ppoll = 73, NR_exit_group = 94, NR_clock_gettime = 113,
+enum { NR_openat = 56, NR_close = 57, NR_read = 63, NR_write = 64, NR_ppoll = 73, NR_fsync = 82, NR_exit_group = 94, NR_clock_gettime = 113,
        NR_socket = 198, NR_connect = 203, NR_getsockopt = 209, NR_sendto = 206, NR_getrandom = 278, NR_fcntl = 25 };
 static i64 syscall6(i64 n, i64 a, i64 b, i64 c, i64 d, i64 e, i64 f) {
     register i64 x8 __asm__("x8") = n, x0 __asm__("x0") = a, x1 __asm__("x1") = b, x2 __asm__("x2") = c;
@@ -56,7 +57,7 @@ static i64 syscall6(i64 n, i64 a, i64 b, i64 c, i64 d, i64 e, i64 f) {
 }
 __asm__(".globl _start\n_start:\n mov x29, #0\n mov x0, sp\n and sp, x0, #-16\n bl start_c\n");
 #elif defined(__x86_64__)
-enum { NR_openat = 257, NR_close = 3, NR_read = 0, NR_write = 1, NR_ppoll = 271, NR_exit_group = 231, NR_clock_gettime = 228,
+enum { NR_openat = 257, NR_close = 3, NR_read = 0, NR_write = 1, NR_ppoll = 271, NR_fsync = 74, NR_exit_group = 231, NR_clock_gettime = 228,
        NR_socket = 41, NR_connect = 42, NR_getsockopt = 55, NR_sendto = 44, NR_getrandom = 318, NR_fcntl = 72 };
 static i64 syscall6(i64 n, i64 a, i64 b, i64 c, i64 d, i64 e, i64 f) {
     register i64 r10 __asm__("r10") = d, r8 __asm__("r8") = e, r9 __asm__("r9") = f;
@@ -74,6 +75,7 @@ static i64 sys_send(int fd, const void *p, usize n) { return syscall6(NR_sendto,
 static int sys_open_read(const char *path) { return (int)syscall6(NR_openat, -100, (i64)path, 0, 0, 0, 0); }
 static int sys_create_private(const char *path) { return (int)syscall6(NR_openat, -100, (i64)path, 1 | 0100 | 0200, 0600, 0, 0); }
 static void sys_close(int fd) { syscall6(NR_close, fd, 0, 0, 0, 0, 0); }
+static bool sys_sync(int fd) { return syscall6(NR_fsync, fd, 0, 0, 0, 0, 0) == 0; }
 static int sys_poll(sys_pollfd *p, u32 n, int ms) {
     sys_timespec t = {ms / 1000, (i64)(ms % 1000) * 1000000};
     return (int)syscall6(NR_ppoll, (i64)p, n, ms < 0 ? 0 : (i64)&t, 0, 0, 0);
@@ -125,6 +127,7 @@ static i64 sys_send(int fd, const void *p, usize n) { return page_write(fd, p, n
 static bool sys_random(void *p, usize n) { page_random(p, n); return true; }
 static void sys_clock(int id, sys_timespec *t) { i64 ms = (i64)page_clock(id); *t = (sys_timespec){ms / 1000, ms % 1000 * 1000000}; }
 static void sys_nonblock(int fd, bool on) { (void)fd; (void)on; }
+static bool sys_sync(int fd) { (void)fd; return true; }
 static void sys_address(u8 a[16], const u8 ip[4], u16 port) { zero(a, 16); a[2] = (u8)(port >> 8); a[3] = (u8)port; copy(a + 4, ip, 4); }
 u128 __multi3(u128 a, u128 b) { // wasm cannot multiply to 128 bits, so the compiler asks for this
     u64 x = (u64)a, y = (u64)b, x0 = (u32)x, x1 = x >> 32, y0 = (u32)y, y1 = y >> 32;
@@ -136,6 +139,25 @@ u128 __multi3(u128 a, u128 b) { // wasm cannot multiply to 128 bits, so the comp
 #endif
 
 // ---- built only from the calls above -----------------------------------------------------------
+
+static bool sys_sync_dir(const char *path) { // flushes the directory that holds path
+#ifdef __wasm__
+    (void)path; return true;
+#else
+    const char *slash = null;
+    for (const char *p = path; *p; p++) if (*p == '/') slash = p;
+    char dir[4096];
+    const usize n = !slash || slash == path ? 1 : (usize)(slash - path);
+    if (n >= sizeof dir) return false;
+    if (!slash) dir[0] = '.'; else copy(dir, path, n);
+    dir[n] = 0;
+    int fd = sys_open_read(dir);
+    if (fd < 0) return false;
+    bool ok = sys_sync(fd);
+    sys_close(fd);
+    return ok;
+#endif
+}
 
 static u64 now_seconds(void) { sys_timespec t = {0}; sys_clock(0, &t); return (u64)t.sec; }           // wall clock
 static u64 now_ms(void) { sys_timespec t = {0}; sys_clock(1, &t); return (u64)t.sec * 1000 + (u64)t.nsec / 1000000; } // monotonic

@@ -15,7 +15,7 @@ const below = n => { seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff; 
 // ---- the page's own functions, cut out of it -------------------------------------------------------------------------
 
 const APP = read('wallet/public/app.js');
-const pageOf = app => new Function(`${between(app, 'const LEDGER_MS', '\n// What can be sent')}\n${between(app, 'const XLM =', '\n// ---- the program')}\n${between(app, 'const last = (said', '\n// What became')}\n${between(app, '// What became', '\n// ---- what is kept')}
+const pageOf = app => new Function(`const FAUCET = '${APP.match(/FAUCET = '(\w+)'/)[1]}';\n${between(app, 'const LEDGER_MS', '\n// What can be sent')}\n${between(app, 'const XLM =', '\n// ---- the program')}\n${between(app, 'const last = (said', '\n// What became')}\n${between(app, '// What became', '\n// ---- what is kept')}
 ${between(app, 'const total =', '\n// ---- making a wallet')}\nlet W; const load = () => W, save = w => { W = w; }, stop = () => {}, $ = () => ({});\n${between(app, '// What came of an item', '\n// Whatever spends')}
 return { outcome, proven, balance, tokenOf, looked, take, read, settle, kindOf, unitsOf, plain, number, sum, cut, became: (w, ...what) => { W = w; became(...what); } };`)();
 const page = pageOf(APP);
@@ -122,7 +122,7 @@ check('3,000 wallets: whenever the page is up to date it shows what the wallet h
 for (const [what, old, now] of [
   ['a payment that failed counts', "x.state === 'sent' || x.state === 'confirmed'", 'true'],
   ['one that is confirmed does not', "x.state === 'sent' || x.state === 'confirmed'", "x.state === 'sent'"],
-  ['what was read counts again', '(x.ledger ?? Infinity) > read.ledger', 'true'],
+  ['what was read counts again', 'x.ledger > read.ledger', 'true'],
   ['another token counts as XLM', 'w.items.filter(x => !x.token && counts(x)', 'w.items.filter(x => counts(x)'],
   ['XLM counts as another token', 'x.token === id && counts(x)', 'counts(x)'],
   ['what the archive says of a token counts twice', "t.read = { ledger: now.ledger, amount: now.amount ?? t.read.amount };", "t.read = { ledger: t.read.ledger, amount: now.amount ?? t.read.amount };"],
@@ -179,7 +179,7 @@ const works = 'succeeded, fee 5 stroops\n', fails = 'failed, fee 5 stroops\n', t
 {
   let w = rich(), f = form(w, [sent('a', 7), said('a', 5), works]);
   await f.pay(USD, '2.5'); const button = f.$('go').textContent.replace('\u00a0', ' '), text = await f.submit();
-  check('what is chosen and typed is what is sent, and the button says so', button === 'Send 2.5 USD to GAIH…ZNSR' && f.sent[0] === `send key ${USD} ${G} 25000000` && w.items[0].token === USD && w.items[0].amount === '-25000000' && w.items[0].state === 'confirmed' && text === 'Sent 2.5 USD to GAIH…ZNSR.', JSON.stringify([button, f.sent, w.items, text]));
+  check('what is chosen and typed is what is sent, and the button says so', button === 'Send 2.5 USD to GAIH3ULL…K3QJZNSR' && f.sent[0] === `send key ${USD} ${G} 25000000` && w.items[0].token === USD && w.items[0].amount === '-25000000' && w.items[0].state === 'confirmed' && text === 'Sent 2.5 USD to GAIH3ULL…K3QJZNSR.', JSON.stringify([button, f.sent, w.items, text]));
   w = rich(); f = form(w, [sent('a', 7), said('a', 5), works]);
   await f.pay('', '5'); await f.submit();
   check('and without a token it is XLM', f.sent[0] === `pay key ${G} 50000000` && w.items[0].token === undefined);
@@ -196,7 +196,7 @@ const works = 'succeeded, fee 5 stroops\n', fails = 'failed, fee 5 stroops\n', t
   const typed = to => { f = form(rich()); f.$('amount').value = '5'; f.$('to').value = to; f.$('to').oninput(); return [f.$('to-error').textContent, f.$('go').textContent.replace('\u00a0', ' ')]; };
   const wrong = G.replace('Q', 'R'), key = 'SACQLR34F634EPEVCDRMFQ7QLW6USJXIBV2VV6JNG3Q5LA66ILUPSXRZ';
   check('a wrong address is noticed when it is pasted, but not while one is typed', /isn’t a complete address/.test(typed(wrong)[0]) && /isn’t a complete address/.test(typed(`${M.slice(0, -1)}A`)[0]) && !typed(M)[0] && !typed(OTHER0)[0] && /What is sent there is lost/.test(typed(WMAX)[0]) && !typed(M.slice(0, 68))[0] && !typed(WMAX.slice(0, 56))[0] && /secret key/.test(typed(key)[0]) && !typed(G.slice(0, 55))[0] && !typed(` ${G}\n`)[0]);
-  check('and the button names only somebody who can be paid', typed(G)[1] === 'Send 5 XLM to GAIH…ZNSR' && typed(M)[1] === `Send 5 XLM to MAIH…${M.slice(-4)}` && [wrong, `${M.slice(0, -1)}A`, key, '', G.slice(0, 55)].every(to => typed(to)[1] === 'Send 5 XLM'));
+  check('and the button names only somebody who can be paid', typed(G)[1] === 'Send 5 XLM to GAIH3ULL…K3QJZNSR' && typed(M)[1] === `Send 5 XLM to MAIH3ULL…${M.slice(-8)}` && [wrong, `${M.slice(0, -1)}A`, key, '', G.slice(0, 55)].every(to => typed(to)[1] === 'Send 5 XLM'));
   w = rich(); f = form(w, [sent('a', 15) + said('a', 12)]); await f.pay(USD, '5'); f.$('to').value = M; await f.submit();
   check('an address with a number is given to the program whole, and kept so', same(f.sent, [`send key ${USD} ${M} 50000000`]) && w.items[0].to === M, f.sent.join('; '));
   f = form({ ...rich(), address: C }); await f.pay('', '5'); f.$('to').value = WMAX; await f.submit();
@@ -254,13 +254,13 @@ const works = 'succeeded, fee 5 stroops\n', fails = 'failed, fee 5 stroops\n', t
   w = rich(); f = form(w, [sent('a', 7), said('a', 5), works]); await f.pay('', '5'); const going2 = f.submit(); f.$('what').value = USD; await going2;
   check('also if it is only another token', f.$('to').value === G && f.$('amount').value === '5');
   w = rich(); f = form(w, [before], 1); await f.pay('', '5'); const going3 = f.submit(); f.$('amount').value = '44'; const refused = await going3;
-  check('and then a refusal says which one it is about', refused.startsWith('5 XLM to GAIH…ZNSR: Exactly this'), refused);
-  for (const [says, code, text] of [[[sent('a', 7), theirs], 3, '5 XLM to GAIH…ZNSR: Exactly this'], [[sent('a', 7)], 3, '5 XLM to GAIH…ZNSR: The connection broke'], [[sent('a', 7), said('a', 5), works], 0, 'Sent 5 XLM to GAIH…ZNSR.']]) {
+  check('and then a refusal says which one it is about', refused.startsWith('5 XLM to GAIH3ULL…K3QJZNSR: Exactly this'), refused);
+  for (const [says, code, text] of [[[sent('a', 7), theirs], 3, '5 XLM to GAIH3ULL…K3QJZNSR: Exactly this'], [[sent('a', 7)], 3, '5 XLM to GAIH3ULL…K3QJZNSR: The connection broke'], [[sent('a', 7), said('a', 5), works], 0, 'Sent 5 XLM to GAIH3ULL…K3QJZNSR.']]) {
     w = rich(); f = form(w, says, code); await f.pay('', '5'); const going4 = f.submit(); f.$('amount').value = '44'; const told = await going4;
     check('and so does whatever else is said then', told.startsWith(text) && f.$('amount').value === '44', told);
   }
   w = rich(); f = form(w, [before], 1); await f.pay('', '5'); const refused1 = await f.submit();
-  check('it always does, as the form can be changed later too', refused1.startsWith('5 XLM to GAIH…ZNSR: Exactly this'), refused1);
+  check('it always does, as the form can be changed later too', refused1.startsWith('5 XLM to GAIH3ULL…K3QJZNSR: Exactly this'), refused1);
   w = rich(); f = form(w, [], 0, () => { w.address = OTHER; }); await f.pay('', '5'); const nothing = await f.submit();
   check('if another tab has made another wallet meanwhile, it says nothing', nothing === '' && !f.sent.length, nothing);
   // Activity's time is when the wallet began with it. When it was confirmed is not always known, so it doesn't claim to say that
@@ -286,7 +286,7 @@ const works = 'succeeded, fee 5 stroops\n', fails = 'failed, fee 5 stroops\n', t
   w = rich(); w.items = [{ id: 1, kind: 'sent', to: G, amount: '-5000000', state: 'sent' }, { id: 2, kind: 'sent', to: G, token: USD, amount: '-50000000', state: 'sent' }]; f = form(w);
   f.became(1, 'failed'); const first1 = f.$('said').textContent; f.became(2, 'failed');
   w = rich(); w.items = [{ id: 1, kind: 'sent', to: G, amount: '-5', state: 'sent' }]; const g = form(w); g.$('said').textContent = 'Sent'; g.became(1, 'confirmed');
-  check('if a payment fails, it says which one, and nothing if it did not', g.$('said').textContent === 'Sent' && first1 === '0.5 XLM to GAIH…ZNSR didn’t go through.' && f.$('said').textContent === '5 USD to GAIH…ZNSR didn’t go through.', first1);
+  check('if a payment fails, it says which one, and nothing if it did not', g.$('said').textContent === 'Sent' && first1 === '0.5 XLM to GAIH3ULL…K3QJZNSR didn’t go through.' && f.$('said').textContent === '5 USD to GAIH3ULL…K3QJZNSR didn’t go through.', first1);
   // A swap is a payment to the pool
   const press = async (amount, ...way) => { w = rich(); w.read.amount = amount; f = form(w, ...way); await f.swap(); await new Promise(done => setTimeout(done, 5)); return [f.sent, w.items.map(x => [x.to, x.amount, x.state]), f.$('swap-said').textContent]; };
   const swapped = await press('500000000', [sent('a', 7), said('a', 5), 'succeeded, fee 5 stroops\n']);
@@ -305,7 +305,7 @@ const works = 'succeeded, fee 5 stroops\n', fails = 'failed, fee 5 stroops\n', t
   check('if somebody else did, or the page was closed before, it says that it does not know', await state(USD, [...first, archived, theirs], 3, 'failed') === 'unknown' && await state(USD, [...first, fails, theirs], 3, 'failed') === 'unknown' && await state('', [...first, fails, theirs], 3, 'failed') === 'lost'
     && await state(USD, [...first, archived], null, 'failed') === 'unknown' && await state('', [...first, fails], null, 'failed') === 'lost');
   w = rich(); f = form(w, [...first, archived, sent('b', 15)], 1); await f.pay('own', '5'); await f.submit();
-  check('if the first one did nothing and the next never got into a ledger, it says so', w.items[0]?.state === 'failed' && f.$('said').textContent === '5 coins to GAIH…ZNSR didn’t go through.', `${w.items[0]?.state} ${f.$('said').textContent}`);
+  check('if the first one did nothing and the next never got into a ledger, it says so', w.items[0]?.state === 'failed' && f.$('said').textContent === '5 coins to GAIH3ULL…K3QJZNSR didn’t go through.', `${w.items[0]?.state} ${f.$('said').textContent}`);
   w = rich(); f = form(w, [theirs], 3); await f.pay('own', '5');
   check('if somebody else has just sent what was signed for the same payment, that is not a broken connection', /wasn’t sent again/.test(await f.submit()) && !w.items.length, f.$('said').textContent);
   for (const [token, doubt] of [['own', 'unknown'], ['', 'lost']]) {
@@ -332,6 +332,46 @@ const works = 'succeeded, fee 5 stroops\n', fails = 'failed, fee 5 stroops\n', t
   check('and it asks only for what is missing, for the same wallet', same(s.asked, ['P']) && w.made && w.address === 'A' && same(w.items.map(x => x.kind), ['made', 'faucet']), JSON.stringify([s.asked, w.items]));
   w = start(); s = setUp(w, [yes, yes, yes, had], ['', sent('a', 7) + said('a', 6)]); await s.setup(); const failed1 = s.ui['setup-error'].textContent; s.asked.length = 0; await s.setup();
   check("if the wallet couldn't be made, the faucet is asked again, as the network may have been cleared, and what it gives is listed once", failed1 === 'unreachable' && same(s.asked, ['P', 'A']) && w.made && same(w.items.map(x => x.kind), ['made', 'faucet']), JSON.stringify([s.asked, w.items]));
+  // The faucet's answer is no proof: pending until proven by a ledger or told by the archive, with whatever real amount it gave, once
+  const fitem = w.items.find(x => x.kind === 'faucet'), shown = new Function('x', 'n', `${between(APP, 'function time(', '\n// ----')}\nconst state = {};\n${between(APP, 'state.textContent = {', '\n    return li;')}\nreturn state.textContent;`);
+  const pend = () => ({ items: [structuredClone(fitem)], read: { ledger: 100, amount: '0' }, tokens: [] });
+  const w0 = pend(); page.read(w0, 150); page.settle(w0, { ledger: 260, at: 1, changed: null, amount: null });
+  const w1 = pend(), FAUCET = APP.match(/FAUCET = '(\w+)'/)[1], proof5k = `received 7 stroops from ${THEM} in transaction ${h('c')}\nthat is all of ledger 106\nreceived 50000000000 stroops from ${FAUCET} in transaction ${h('a')}\nthat is all of ledger 105\n`;
+  page.take(w1, proof5k, 106); page.take(w1, proof5k, 106); page.read(w1, 106); page.settle(w1, { ledger: 260, at: 2, changed: 106, amount: '50000000007' });
+  page.take(w1, `received 100 stroops from ${THEM} in transaction ${h('b')}\nthat is all of ledger 261\n`, 261);
+  const w2 = pend(); page.settle(w2, { ledger: 260, at: 2, changed: 105, amount: '50000000000' }); page.settle(w2, { ledger: 324, at: 3, changed: 300, amount: '50000000100' });
+  const pendingState = fitem.state !== 'confirmed' && fitem.state !== 'sending' && !(fitem.state === 'sent' && !fitem.header);
+  check("the faucet's answer is pending and counts only once proven or told, with the real amount",
+    pendingState && !!shown(fitem, 0n) && page.balance(pend()) === 0n && page.balance(w0) === 0n && w0.items[0].state !== 'confirmed'
+    && page.balance(w1) === 50000000107n && w1.items.filter(x => x.kind === 'faucet').length === 1 && w1.items.find(x => x.kind === 'faucet').amount === '50000000000' && w1.items.find(x => x.kind === 'faucet').state === 'confirmed' && !w1.items.find(x => x.kind === 'faucet').told
+    && page.balance(w2) === 50000000100n && w2.items.filter(x => x.kind === 'faucet').length === 1 && w2.items.find(x => x.kind === 'faucet').amount === '50000000000' && w2.items.find(x => x.kind === 'faucet').told === true && w2.items.some(x => x.kind === 'received' && x.amount === '100'),
+    JSON.stringify([fitem, shown(fitem, 0n), String(page.balance(pend())), String(page.balance(w0)), String(page.balance(w1)), w1.items, String(page.balance(w2)), w2.items]));
+}
+
+// ---- restoring a wallet ------------------------------------------------------------------------------------------------
+
+{
+  // key: secret, at: optional wallet address, keys: /keys response (array, null, or 'error'), balance: /balance response, recent: in /ledgers
+  const S = 'SACQLR34F634EPEVCDRMFQ7QLW6USJXIBV2VV6JNG3Q5LA66ILUPSXRZ', X = 'X' + 'A'.repeat(52) + 'AAA';
+  const XHEX = '00'.repeat(32);
+  const tryOpen = async ({ at = '', keys = [XHEX], amount = '100', recent = false } = {}) => {
+    const ui = {}, asked = []; let opened = null, gifted = 0;
+    const $ = id => ui[id] ??= { value: at ? `${S}\n${at}` : S, hasAttribute: () => false, setAttribute() {}, removeAttribute() {}, focus() {}, onclick() {} };
+    const stub = { $, keyFile: () => ({}), pq: async () => ({ code: 0, said: `account ${G}\nkey     ${X}\ntoken   ${OTHER}\nwallet  ${at || C}\n` }),
+      ask: async path => { asked.push(path); if (path.startsWith('/keys/')) { if (keys === 'error') throw new Error('500'); return { keys }; } if (path === '/ledgers') return recent ? { 101: [(at || C).slice(0, 8)] } : { 101: [] }; return { ledger: 100, amount }; },
+      gift: async () => { gifted++; }, begin: w => { opened = w; }, refresh() {}, keep() {}, knownOwn: async () => {}, scrollTo() {} };
+    new Function(...Object.keys(stub), `const XLM = { at: 'XLM' };\n${between(APP, 'function kindOf', '\nfunction time')}\n${between(APP, 'const unreachable', '\nasync function ask')}\n${between(APP, 'const look =', "\n$('create').onclick")}\n${between(APP, "$('restore').onsubmit", '\n// ---- sending')}\n${between(APP, 'function wrong(', '\nfunction checkTo')}`)(...Object.values(stub));
+    await $('restore').onsubmit({ preventDefault() {} });
+    return { opened, gifted, err: ui['secret-error'].textContent, asked };
+  };
+  const [okBackup, badBackup, nullBackup, nullFirst, badFirst, okFirst, errKeys, noXlm] = await Promise.all([
+    tryOpen({ at: C, keys: [XHEX] }), tryOpen({ at: C, keys: ['11'.repeat(32)] }), tryOpen({ at: C, keys: null }),
+    tryOpen({ keys: null, amount: null, recent: true }), tryOpen({ keys: ['11'.repeat(32)] }), tryOpen({ keys: [XHEX] }), tryOpen({ at: C, keys: 'error' }), tryOpen({ at: C, amount: null }),
+  ]);
+  check('a key that the wallet does not obey does not open it, nor ask the faucet, and errors say unreachable',
+    !!okBackup.opened && okBackup.gifted === 1 && !badBackup.opened && !badBackup.gifted && /6/.test(badBackup.err) && !nullBackup.opened && !nullBackup.gifted && /6/.test(nullBackup.err)
+    && !!nullFirst.opened && !nullFirst.gifted && !badFirst.opened && /6/.test(badFirst.err) && !!okFirst.opened && !errKeys.opened && !errKeys.gifted && /Can’t reach/.test(errKeys.err) && noXlm.opened?.read.amount === '0',
+    JSON.stringify([okBackup, badBackup, nullBackup, nullFirst, badFirst, okFirst, errKeys].map(r => [!!r.opened, r.gifted, r.err])));
 }
 
 // ---- one look at what happened ----------------------------------------------------------------------------------------
@@ -390,14 +430,37 @@ async function look(w, said, ledgers, archive = 191, silent, code = 0, meanwhile
 
 {
   // kept: what the browser has, draws: whether the page can show it, code and said: what `pq address` answers when the page is opened
-  const start = async (kept, draws, code, said) => { const ui = {}, all = {}; let gone = false;
-    const stub = { localStorage: { length: kept ? 1 : 0 }, load: () => kept, fresh: () => { gone = true; }, draw: () => { if (!draws) throw new Error('no'); }, document: { documentElement: {} }, keyFile: () => ({}), pq: async () => ({ code, said }),
+  const start = async (kept, draws, code, said) => { const ui = {}, all = {}; let gone = false, w = structuredClone(kept);
+    const stub = { localStorage: { length: kept ? 1 : 0 }, load: () => structuredClone(w), change: f => { if (w) f(w); }, fresh: () => { gone = true; }, draw: () => { if (!draws) throw new Error('no'); }, document: { documentElement: {} }, keyFile: () => ({}), pq: async () => ({ code, said }),
       $: id => ui[id] ??= { contains: x => all[id] === x, append: x => { all[id] = x; } } };
-    await new Function(...Object.keys(stub), `let doubt = null;\n${between(APP, 'function show()', '\nfunction draw()')}\nreturn (async () => { show();\n${between(APP, 'const kept = load()', '\n// A payment that no tab')} })();`)(...Object.values(stub));
-    return { gone, asks: ui.doubt?.hidden === false && all.doubt === ui['this-key'] }; };
-  const w = { secret: 'S', address: 'CA', own: 'CO' }, is = async (...what) => { const r = await start(...what); return `${r.gone ? 'gone' : 'kept'}${r.asks ? ', asks' : ''}`; };
-  const all = await Promise.all([is(w, true, 0, 'CA CO'), is(w, false, 0, 'CA CO'), is(w, true, 1, 'error'), is(w, true, -1, ''), is(w, true, 0, 'CB CO'), is(w, false, 0, 'CB CO')]);
-  check('a wallet that cannot be shown keeps its key and asks, a program that fails says nothing about it, and one of another contract is thrown away', same(all, ['kept', 'kept, asks', 'kept', 'kept', 'gone', 'gone, asks']), all.join(' | '));
+    await new Function(...Object.keys(stub), `let doubt = null;\nconst stop = (...why) => { doubt = why; show(); };\n${between(APP, 'function show()', '\nfunction draw()')}\nreturn (async () => { show();\n${between(APP, 'const kept = load()', '\n// A payment that no tab')} })();`)(...Object.values(stub));
+    return { gone, asks: ui.doubt?.hidden === false && all.doubt === ui['this-key'], w }; };
+  const say = (own, addr) => `account ${G}\nkey     X${'A'.repeat(55)}\ntoken   ${own}\nwallet  ${addr}\n`;
+  const mk = () => ({ secret: 'S', address: C, own: OTHER, away: true, read: { ledger: 10, amount: '5' },
+    tokens: [{ id: 'own', at: OTHER, read: { ledger: 10, amount: '9' } }, { id: USD, at: US, read: { ledger: 10, amount: '7' } }],
+    items: [{ id: 1, kind: 'mint', token: 'own', amount: '100', ledger: 11, state: 'confirmed' }, { id: 2, kind: 'token', state: 'confirmed' }, { id: 3, kind: 'sent', to: G, amount: '-1', ledger: 11, state: 'confirmed' }] });
+  const [same1, badDraw, fail1, fail2, ownOnly, addrDiff] = await Promise.all([
+    start(mk(), true, 0, say(OTHER, C)), start(mk(), false, 0, say(OTHER, C)), start(mk(), true, 1, 'error'), start(mk(), true, -1, ''),
+    start(mk(), true, 0, say(US, C)), start(mk(), true, 0, say(OTHER, US)),
+  ]);
+  check('the page never deletes a key by itself: only own differing updates own and clears old token items, address differing stops and leaves Copy/Remove',
+    [same1, badDraw, fail1, fail2, ownOnly, addrDiff].every(r => !r.gone)
+    && !same1.asks && badDraw.asks && !fail1.asks && !fail2.asks && !ownOnly.asks && addrDiff.asks
+    && ownOnly.w.own === US && !ownOnly.w.away && same(ownOnly.w.tokens.map(t => t.id), [USD]) && same(ownOnly.w.items.map(x => x.id), [3])
+    && page.balance(ownOnly.w, { id: 'own', read: { ledger: 0, amount: '0' } }) === 0n,
+    JSON.stringify([same1.gone, ownOnly, addrDiff.gone, addrDiff.asks]));
+  // Backup copy wording: alone does not hide $('others') nor claim only one key exists
+  const ui = {}, $ = id => ui[id] ??= { replaceChildren() {} };
+  const body = between(APP, "  const added = w.items.find(x => x.kind === 'key')", "\n  $('own').hidden");
+  new Function('$', 'w', 'backup', 'adding', 'chip', body)($, { items: [{ kind: 'made' }] }, null, false, () => {});
+  check('a browser that made a wallet does not hide the backup warning or claim only one key exists',
+    !ui.others?.hidden && !/only one key/i.test(ui['backup-about'].textContent), JSON.stringify([ui.others?.hidden, ui['backup-about'].textContent]));
+  // brief() shows 8 + 8, and _headers sets Cross-Origin-Opener-Policy: same-origin under /*
+  const btn = { replaceChildren(...parts) { this.parts = parts; } };
+  new Function('document', `${between(APP, 'const brief =', '\n// An address')}\nreturn brief;`)({ createElement: () => ({}) })(btn, G);
+  const topHeaders = read('wallet/public/_headers').split(/\n(?=\/)/)[0];
+  check('chips show 8 + 8 and _headers sets Cross-Origin-Opener-Policy: same-origin',
+    btn.parts[0] === G.slice(0, 8) && btn.parts[2] === G.slice(-8) && /^\s+Cross-Origin-Opener-Policy:\s*same-origin$/m.test(topHeaders), JSON.stringify([btn.parts, topHeaders]));
 }
 {
   const w = { items: [{ kind: 'sent', to: THEM, amount: '-5', state: 'lost', until: 111 }], read: { ledger: 100, amount: '100' }, tokens: [] }, proven = structuredClone(w);
@@ -440,21 +503,22 @@ const value = (key, ledger, n) => row(Buffer.concat([words(0, ledger, 6, 0), key
 const gone = key => row(Buffer.concat([words(1, 6, 0), key])), about = row(words(0xffffffff, 30, 0));
 const other = ledger => value(Buffer.concat([MONEY.subarray(0, -5), Buffer.of(MONEY.at(-5) ^ 1 + below(255)), MONEY.subarray(-4)]), ledger, 77);
 // levels: what is in each of the 22 pairs of files, from the newest, as [live, archived] lists of rows
-async function answer(address, since, levels, { broken, limit = 1000, damaged, token = XLM, cache, path = `balance/${token}/${address}/${since}` } = {}) {
+async function answer(address, since, levels, { broken, limit = 1000, damaged, token = XLM, cache, path = `balance/${token}/${address}/${since}`, ip = '' } = {}) {
   const files = {}, none = '0'.repeat(64), list = [];
   const add = rows => { if (!rows?.length) return none; const b = Buffer.concat([about, ...rows]), name = createHash('sha256').update(b).digest('hex'); files[name] = gzipSync(damaged ? Buffer.concat([b, words(0)]) : b); return name; };
   for (let i = 0; i < 22; i++) list.push((levels[i] ?? []).map(add));
   const pairs = side => Array.from({ length: 11 }, (_, i) => ({ curr: list[2 * i][side] ?? none, snap: list[2 * i + 1][side] ?? none }));
   let read = 0, asked = 0;
+  const limited = [];
   globalThis.caches = { default: { match: async k => cache?.get(k)?.clone(), put: async (k, r) => { cache?.set(k, r); } } };
   globalThis.fetch = async url => {
     if (broken?.(url)) return new Response('<html>busy</html>', { status: 503 });
     if (url.endsWith('stellar-history.json')) return Response.json({ currentLedger: 6500031, currentBuckets: pairs(0), hotArchiveBuckets: pairs(1) }, { headers: { 'Last-Modified': 'Thu, 24 Dec 2026 12:00:00 GMT' } });
     read++; return new Response(files[url.match(/bucket-(\w+)/)[1]]);
   };
-  const ok = { limit: async () => ({ success: ++asked <= limit }) };
-  const r = await worker.fetch(new Request(`https://x.test/${path}`), { LIMIT: ok, LARGE: ok }, { waitUntil: p => p });
-  return { status: r.status, read, ...r.ok && await r.json() };
+  const ok = which => ({ limit: async ({ key }) => { limited.push([which, key]); return { success: ++asked <= limit }; } });
+  const r = await worker.fetch(new Request(`https://x.test/${path}`, { headers: ip ? { 'CF-Connecting-IP': ip } : {} }), { LIMIT: ok('LIMIT'), LARGE: ok('LARGE') }, { waitUntil: p => p });
+  return { status: r.status, read, limited, ...r.ok && await r.json() };
 }
 const L = 6500000, refuses = f => f.then(() => false, () => true);
 check('the Worker: the newest value counts, not an older one', (await answer(C, 0, { 1: [[other(L), value(MONEY, L, 5)]], 12: [[value(MONEY, L - 90000, 9)]] })).amount === '5');
@@ -482,6 +546,37 @@ const is = async rows => (await answer(C, 0, { 1: [rows] }, { path: `token/${T}`
 check('a token is ours if it has our code, and nothing else is', await is([instance(CODE)]) === true && await is([instance('00'.repeat(32))]) === false && await is([]) === false && await is([value(MONEY, L, 5)]) === false
   && await is([row(Buffer.concat([words(0, L, 6, 0), ITSELF, words(19, 1, 0, 0)]))]) === false);
 check('and that is the code of coins/coins.wasm, and of the program', createHash('sha256').update(readFileSync('coins/coins.wasm')).digest('hex') === CODE && Buffer.from(read('pq/pq.c').match(/TOKEN\[32\] = \{.*?\n(.*?)\}/s)[1].split(',').map(Number)).toString('hex') === CODE);
+// /keys/ADDRESS: the keys in a wallet's instance, bounded and not using old 48-byte cache entries
+const WCODE = createHash('sha256').update(readFileSync('wallet/public/contracts/209.wasm')).digest('hex');
+const WINSTANCE = (ks, { code = WCODE, count = ks.length, val = words(13, 0), head = words(1, 1, 1, 17, 1) } = {}) =>
+  row(Buffer.concat([words(0, L, 6, 0), ITSELF, words(19, 0), Buffer.from(code, 'hex'), head, u32(count), ...ks.map(k => Buffer.concat([words(13, 32), Buffer.from(k, 'hex'), val])), words(0)]));
+const k1 = '11'.repeat(32), k2 = '22'.repeat(32), many = Array.from({ length: 20 }, (_, i) => i.toString(16).padStart(2, '0').repeat(32)), tooMany = Array.from({ length: 200 }, (_, i) => i.toString(16).padStart(4, '0').repeat(16));
+const askKeys = (rows, more = {}) => answer(C, 0, { 1: [rows] }, { path: `keys/${T}`, ...more });
+check('/keys returns the wallet keys for valid instances, null otherwise, throws if longer than kept, and checks address and limits',
+  same((await askKeys([WINSTANCE([k1, k2])])).keys, [k1, k2]) && same((await askKeys([WINSTANCE(many)])).keys, many)
+  && (await askKeys([])).keys === null && (await askKeys([WINSTANCE([k1], { code: CODE })])).keys === null
+  && (await askKeys([WINSTANCE([k1], { val: words(13, 1, 0) })])).keys === null && (await askKeys([WINSTANCE([k1], { count: 2 })])).keys === null
+  && await refuses(askKeys([WINSTANCE(tooMany)]))
+  && (await answer(C, 0, {}, { path: `keys/${G}` })).status === 400 && (await answer(C, 0, {}, { path: 'keys' })).status === 404
+  && (await answer(C, 0, {}, { path: `keys/${T}`, limit: 0 })).status === 429
+  && WORKER.match(/WALLET_CODE = '(\w{64})'/)?.[1] === WCODE && createHash('sha256').update(Buffer.from(read('pq/pq.c').match(/PQ\[209\] = \{([^}]+)\}/s)[1].split(',').filter(s => s.trim()).map(Number))).digest('hex') === WCODE);
+{ // old /found/<pair>/<key> cache entries were cut at 48 bytes and must not be reused
+  const stale = new Map(), body = Buffer.concat([about, WINSTANCE([k1])]), bhash = createHash('sha256').update(body).digest('hex');
+  const oldKey = `https://x.test/found/${bhash},${'0'.repeat(64)}/${ITSELF.toString('hex')}`;
+  stale.set(oldKey, Response.json({ oldest: L, changed: L, value: '00'.repeat(48) }));
+  const freshKeys = await answer(C, 0, { 13: [[WINSTANCE([k1])]] }, { path: `keys/${T}`, cache: stale });
+  check('old 48-byte cache entries are not used for /keys', same(freshKeys.keys, [k1]) && freshKeys.read === 1, JSON.stringify([freshKeys, [...stale.keys()]]));
+}
+{ // IPv6 /64 limiter on both LIMIT and LARGE, and full IPv4
+  const keyOf = async ip => (await answer(C, 0, { 12: [[value(MONEY, L - 90000, 9)]] }, { ip })).limited;
+  const same64 = await Promise.all(['2001:db8:0:1::1', '2001:db8:0:1:abcd::2', '2001:db8:0:1:2:3:4:5', '2001:db8::1:0:0:0:3'].map(keyOf));
+  const [other64, lead, z1, z2, v4a, v4b] = await Promise.all(['2001:db8:0:2::1', '2001::1:2:3:4:5', '::1', '::2', '192.0.2.1', '192.0.2.2'].map(keyOf));
+  const both = l => l.some(([w]) => w === 'LIMIT') && l.some(([w]) => w === 'LARGE') && new Set(l.map(([, k]) => k)).size === 1 ? l[0][1] : null;
+  check('both limiters use the /64 of IPv6, and the whole IPv4 address',
+    same64.every(l => both(l) === '2001:db8:0:1') && both(other64) === '2001:db8:0:2' && both(lead) === '2001:0:0:1'
+    && both(z1) === both(z2) && both(z1) !== both(lead) && both(v4a) === '192.0.2.1' && both(v4b) === '192.0.2.2',
+    JSON.stringify([same64.map(both), both(other64), both(lead), both(z1), both(v4a)]));
+}
 // The list of ledgers. A page that was told of none would think that the network is a new one, and forget its wallet
 let files = 0;
 const list = async (file, times = 1) => { globalThis.fetch = async (url, how) => ++files && url.includes('list-type') ? new Response('<Key>x/FF--6500000.xdr.zst</Key><Key>x/FE--6500001.xdr.zst</Key>') : file(url, how); const { default: worker } = await import('data:text/javascript,' + encodeURIComponent(WORKER + `// ${Math.random()}`)); const once = async () => (await worker.fetch(new Request('https://x.test/ledgers'), {}, { waitUntil: p => p })).json(); while (--times) await once().catch(() => {}); return once(); };

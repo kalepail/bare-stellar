@@ -168,9 +168,9 @@ static void new_key(keypair *k, const char *path, const char *more) {
     if (fd < 0) die("cannot create that file (it may already exist)");
     strkey_encode(s, STRKEY_SEED, seed); s[56] = '\n';
     if (more) { copy(s + 57, more, 56); s[113] = '\n'; }
-    bool written = put_all(fd, s, n);
+    bool written = put_all(fd, s, n) && sys_sync(fd);
     sys_close(fd);
-    if (!written || read_file(path, saved, sizeof saved) != (i64)n || !equal(saved, s, n)) die("the key could not be saved, so do not use that file");
+    if (!written || !sys_sync_dir(path) || read_file(path, saved, sizeof saved) != (i64)n || !equal(saved, s, n)) die("the key could not be saved, so do not use that file");
     keypair_from_seed(k, seed);
     wipe(s, sizeof s); wipe(seed, sizeof seed); wipe(saved, sizeof saved);
 }

@@ -11,7 +11,7 @@ const running = new Map(), log = []; // log: what each command said, by its numb
 const working = new Set(); // items whose own command is still proving what came of them
 let program;
 const pulse = () => $('watch').classList.toggle('busy', running.size > 0);
-const brief = (b, s) => { const dots = document.createElement('span'); dots.textContent = '…'; b.replaceChildren(s.slice(0, 5), dots, s.slice(-5)); };
+const brief = (b, s) => { const dots = document.createElement('span'); dots.textContent = '…'; b.replaceChildren(s.slice(0, 8), dots, s.slice(-8)); };
 // An address, a key or a hash: short, and a press copies all of it
 const chip = s => { const b = document.createElement('button'); b.type = 'button'; brief(b, s); b.title = `Copy ${s}`; b.dataset.id = s; return b; };
 const copies = failed => async e => {
@@ -81,7 +81,7 @@ const proven = said => /^succeeded,/m.test(said) ? 'confirmed' : /^failed,/m.tes
 // the smallest unit, less than 0 if sent. line: which proven transfer it is. told: not proven here, it follows from the archive's answer.
 // over: see became. after: see send. swap: it was paid to Soroswap for USDC.
 // Only what was paid in XLM can be found in the ledgers later, and only if the address had no number, because the program does not show it. If anything else was cut short, its state is unknown
-// This is a demo that only goes forward: a wallet of another contract than this page's is thrown away. For any other reason, the key is only removed by whoever it belongs to.
+// The key is only removed by whoever it belongs to.
 const load = () => JSON.parse(localStorage.getItem(NAME));
 const restart = () => { sending = ''; adding = making = swapping = false; location.reload(); };
 const fresh = () => { localStorage.clear(); restart(); };
@@ -92,7 +92,7 @@ const change = f => { const w = load(); if (w) { f(w); save(w); } };
 const begin = w => { if (!load()) save(w); }; // meanwhile another one can have been made, here or in another tab, and nobody has its key yet
 const total = items => items.reduce((sum, x) => sum + BigInt(x.amount ?? 0), 0n);
 const counts = x => x.state === 'sent' || x.state === 'confirmed';
-const balance = (w, { id, read } = w) => BigInt(read.amount) + total(w.items.filter(x => x.token === id && counts(x) && (x.ledger ?? Infinity) > read.ledger));
+const balance = (w, { id, read } = w) => BigInt(read.amount) + total(w.items.filter(x => x.token === id && counts(x) && x.ledger > read.ledger));
 const looked = (t, now) => { if (now.ledger > t.read.ledger) t.read = { ledger: now.ledger, amount: now.amount ?? t.read.amount }; }; // the archive's answer
 const fits = (x, ledger) => ledger > x.until - WINDOW && ledger <= x.until; // a payment is only good for these ledgers
 const tokenOf = (w, id) => w.tokens.find(t => t.id === id) ?? { ...XLM, read: w.read };
@@ -107,8 +107,9 @@ function take(w, said, last) {
     for (const [i, [, kind, n, who, hash]] of lines.entries()) {
       const line = `${end[1]} ${i}`, amount = kind === 'sent' ? `-${n}` : n, ledger = +end[1], same = w.items.filter(x => !x.line && x.amount === amount);
       if (w.items.some(x => x.line === line)) continue;
-      const known = same.find(x => x.hash === hash) ?? same.find(x => x.kind === 'faucet' || (x.to === who && x.state === 'lost' && fits(x, ledger))); // a command that is still at work will say itself which one is its own
-      if (known) Object.assign(known, { line, hash, ledger, state: 'confirmed' });
+      const known = same.find(x => x.hash === hash) ?? same.find(x => x.to === who && x.state === 'lost' && fits(x, ledger))
+        ?? (kind === 'received' && who === FAUCET ? w.items.find(x => x.kind === 'faucet' && !x.ledger) : null); // a command that is still at work will say itself which one is its own
+      if (known) Object.assign(known, { line, hash, ledger, amount, state: 'confirmed' });
       else w.items.push({ id: line, line, kind, [kind === 'sent' ? 'to' : 'from']: who, amount, hash, ledger, state: 'confirmed', at: Date.now() - (last - ledger) * LEDGER_MS });
     }
     lines = [];
@@ -126,8 +127,6 @@ function read(w, ledger) {
 // browser's payments don't explain came from, or went, elsewhere.
 function settle(w, now) {
   if (now.ledger <= w.read.ledger) return;
-  const gift = w.items.find(x => x.kind === 'faucet');
-  if (gift && now.amount !== null) gift.ledger ??= now.ledger; // the first money there was
   const had = w.read.amount;
   const more = () => BigInt(now.amount ?? had) - BigInt(w.read.amount), lost = w.items.filter(x => x.state === 'lost' && x.until - WINDOW < now.ledger); // those that can be in it
   read(w, now.ledger);
@@ -135,7 +134,11 @@ function settle(w, now) {
   // Another one may be part of the difference, or as much came in as it sent. But not if nothing has changed since before it was sent.
   for (const x of lost) if (!x.told && now.changed > x.until - WINDOW) x.state = 'unknown';
   for (const x of lost) if (x.state === 'failed') x.told = true;
-  if (more()) w.items.unshift({ id: now.at, kind: more() > 0n ? 'received' : 'elsewhere', amount: String(more()), at: now.at, state: 'confirmed', ledger: now.ledger, told: true });
+  if (more()) {
+    const gift = more() > 0n && w.items.find(x => x.kind === 'faucet' && !x.ledger);
+    if (gift) Object.assign(gift, { amount: String(more()), state: 'confirmed', ledger: now.ledger, told: true });
+    else w.items.unshift({ id: now.at, kind: more() > 0n ? 'received' : 'elsewhere', amount: String(more()), at: now.at, state: 'confirmed', ledger: now.ledger, told: true });
+  }
   w.read.amount = String(now.amount ?? had);
   w.asked = now.ledger;
 }
@@ -153,6 +156,7 @@ function kindOf(s) {
 }
 // Whether two addresses are the same but for a number. These letters have all of the key but its last 4 bits, and neither the kind nor the number. Nobody can make a key that is so much like another.
 const samePlace = (a, b) => a.slice(1, 52) === b.slice(1, 52);
+const hexOf = s => [...s].map(c => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(c).toString(2).padStart(5, '0')).join('').slice(8, 264).match(/.{4}/g).map(b => parseInt(b, 2).toString(16)).join('');
 // An amount as people write it, in the smallest unit.
 function unitsOf(s) {
   const m = s.trim().replace(/^(\d*),(\d{1,2}|\d{4,7})$/, '$1.$2').match(/^(\d*)\.?(\d*)$/);
@@ -161,7 +165,7 @@ function unitsOf(s) {
 const plain = n => { const s = String(n).padStart(8, '0'); return `${s.slice(0, -7)}.${s.slice(-7)}`.replace(/\.?0+$/, ''); };
 const number = n => plain(n < 0n ? 0n : n).replace(/^\d+/, d => BigInt(d).toLocaleString('en-US'));
 const sum = (n, t) => `${number(n)} ${n === 10000000n && t.name === 'coins' ? 'coin' : t.name}`;
-const short = a => `${a.slice(0, 4)}…${a.slice(-4)}`;
+const short = a => `${a.slice(0, 8)}…${a.slice(-8)}`;
 function time(at) {
   const d = new Date(at), today = d.toDateString() === new Date().toDateString();
   return d.toLocaleString([], { ...!today && { month: 'short', day: 'numeric' }, hour: 'numeric', minute: '2-digit' });
@@ -186,13 +190,13 @@ const newest = async () => {
 };
 const touches = (names, address) => names.includes(address.slice(0, 8));
 async function open(secret, disk = keyFile(secret)) {
-  const [, payer, own, address] = (await pq(['address', 'key', 'own'], disk)).said.match(/^account (G\w{55})\nkey     X\w{55}\ntoken   (C\w{55})\nwallet  (C\w{55})$/m);
-  return { secret, payer, own, address, items: [], tokens: [], funded: {} };
+  const [, payer, name, own, address] = (await pq(['address', 'key', 'own'], disk)).said.match(/^account (G\w{55})\nkey     (X\w{55})\ntoken   (C\w{55})\nwallet  (C\w{55})$/m);
+  return { w: { secret, payer, own, address, items: [], tokens: [], funded: {} }, name };
 }
 $('create').onclick = async () => {
   $('create').disabled = $('have').disabled = true; $('create-error').textContent = '';
   try {
-    const { disk } = await pq(['keygen', 'key'], {}), w = await open(new TextDecoder().decode(disk.key).trim());
+    const { disk } = await pq(['keygen', 'key'], {}), { w } = await open(new TextDecoder().decode(disk.key).trim());
     begin({ ...w, read: { ledger: Math.max(...(await newest()).keys()), amount: '0' } }); // nobody can have paid a new key yet
     setup();
   } catch { $('create-error').textContent = unreachable; show(); }
@@ -210,7 +214,7 @@ async function fund(who) {
   await gift(load()[who]);
   change(w => {
     w.funded[who] = true;
-    if (who === 'address' && !w.items.length) w.items.unshift({ id: 1, kind: 'faucet', amount: '100000000000', at: Date.now(), state: 'confirmed' });
+    if (who === 'address' && !w.items.length) w.items.unshift({ id: 1, kind: 'faucet', at: Date.now(), state: 'pending' });
   });
 }
 const setup = () => navigator.locks.request(NAME, async () => { // one browser tab at a time
@@ -256,9 +260,10 @@ $('restore').onsubmit = async e => {
   wrong('secret', '');
   $('open').disabled = $('back').disabled = true; $('open').textContent = 'Looking for your wallet…';
   try {
-    const w = await open(at ? `${key}\n${at}` : key), read = await look(w.address, 0);
-    if (read.amount === null && [...(await newest()).values()].some(names => touches(names, w.address))) read.amount = '0'; // it is newer than that
+    const { w, name } = await open(at ? `${key}\n${at}` : key), [read, { keys }] = await Promise.all([look(w.address, 0), ask(`/keys/${w.address}`)]);
+    if (read.amount === null && (keys || [...(await newest()).values()].some(names => touches(names, w.address)))) read.amount = '0'; // it never had any, or it is newer than that
     if (read.amount === null) wrong('secret', 'There’s no wallet for this key. If it’s a backup key, please paste all of it. Otherwise, you can create a new wallet.');
+    else if (keys ? !keys.includes(hexOf(name)) : at) wrong('secret', 'This wallet doesn’t obey this key. If it was added in the last few minutes, try again in about 6.');
     else { if (at) await gift(w.payer); begin({ ...w, read, made: true }); refresh(); keep(); knownOwn().catch(() => {}); $('secret').value = ''; $('back').onclick(); scrollTo(0, 0); }
   } catch { wrong('secret', unreachable); }
   $('open').disabled = $('back').disabled = false; $('open').textContent = 'Open wallet';
@@ -584,8 +589,7 @@ function draw() {
   $('address').textContent = w.address;
   $('contract').href = `${EXPLORER}contract/${w.address}`;
   const added = w.items.find(x => x.kind === 'key'), busy = added?.state === 'sending' || added?.state === 'sent';
-  const alone = !added && w.items.some(x => x.kind === 'made'); // this browser made the wallet, so no other key counts yet
-  $('others').hidden = alone;
+  const alone = !added && w.items.some(x => x.kind === 'made'); // this browser made the wallet and has not added a backup
   $('backup-idle').hidden = !!backup; $('backup-new').hidden = !backup;
   if ($('new-key').backup !== backup) { // it stays as it is while nothing about it changes, so that a button in it does too
     const [secret, address] = backup?.text.split(/\s+/) ?? [];
@@ -599,7 +603,7 @@ function draw() {
   $('backup-use').hidden = added?.state !== 'confirmed';
   $('backup-about').textContent = busy ? 'Adding it. This usually takes about 10 seconds.' : added?.state === 'confirmed' ? 'Added.'
     : added?.state === 'unknown' ? 'This page can’t tell whether the last one was added, so please make another.' : added ? 'The last one wasn’t added. You can make another.'
-    : alone ? 'This wallet has only one key. If you lose it, you lose the money. A backup key opens the wallet too.'
+    : alone ? 'No backup key was added here. Without one, losing this key loses the money. A backup key opens the wallet too.'
     : 'If you make one, only that key and the one in this browser will open the wallet. Any other key stops working.';
   $('own').hidden = w.tokens.some(t => t.id === 'own');
   $('own-away').hidden = !w.away; $('own-about').hidden = !!w.away;
@@ -634,7 +638,7 @@ function draw() {
     if (n) li.querySelector('.what span').textContent = (n > 0n ? '+' : '−') + sum(size, t);
     state.className = `state ${x.state}`;
     state.textContent = {
-      sending: 'Sending…', sent: 'Sent. Checking that it went through…', confirmed: `${time(x.at)}, ${x.told ? 'according to Stellar’s archive' : 'confirmed'}`, lost: 'Interrupted. In about a minute, this will say whether it went through.',
+      sending: 'Sending…', pending: 'Checking that it went through…', sent: 'Sent. Checking that it went through…', confirmed: `${time(x.at)}, ${x.told ? 'according to Stellar’s archive' : 'confirmed'}`, lost: 'Interrupted. In about a minute, this will say whether it went through.',
       unknown: `Interrupted. This page can’t tell whether it ${x.kind === 'key' ? 'was added' : 'went through'}. The link above may tell you.`,
       failed: !x.hash ? 'Interrupted before it was sent.' : `Didn’t go through${x.told ? ', according to Stellar’s archive' : ''}.${x.swap ? ` ${sum(SWAP, XLM)} may be worth less than ${sum(LEAST, unit(USDC))} on Soroswap now, or this browser’s key may have been replaced.` : x.token?.includes(':') && /^[GM]/.test(x.to) ? ` An account only gets ${t.name} if it has added it before.` : !x.token && /^[GM]/.test(x.to) && n > -10000000n ? ' An address that nobody has used yet needs at least 1 XLM.' : ' This browser’s key may have been replaced, and then it no longer works.'}`,
     }[x.state];
@@ -679,17 +683,24 @@ document.addEventListener('visibilitychange', refresh);
 setInterval(() => { if (Date.now() >= next) refresh(); }, 250);
 show();
 navigator.storage?.persist?.();
-// The wallet's address and its token's follow from the key and the contracts. If the program finds others today, a contract is a new one. (A
-// backup key brings the wallet's address along, so there only the token's can tell.)
+// The wallet's address and its token's follow from the key and the contracts. If only the token's changed, drop the old one from the view;
+// if the wallet's changed, stop and let the owner copy or remove the key.
 const kept = load();
 if (kept) {
   const { code, said } = await pq(['address', 'key', 'own'], keyFile(kept.secret));
-  if (!code && !(said.includes(kept.address) && said.includes(kept.own))) fresh(); // if the program failed, that says nothing about the wallet
+  const [, own, address] = !code && said.match(/^token   (C\w{55})\nwallet  (C\w{55})$/m) || [];
+  if (address && address !== kept.address) stop('This key now has another wallet.', 'Wallets have new addresses, usually because Stellar has cleared its test network. Copy the secret key if you still need it, then remove this wallet to start over.');
+  else if (own && own !== kept.own) change(w => {
+    if (w.address !== kept.address) return;
+    w.own = own; delete w.away;
+    w.tokens = w.tokens.filter(t => t.id !== 'own');
+    w.items = w.items.filter(x => x.token !== 'own' && x.kind !== 'token');
+  });
 }
 // A payment that no tab is working on any more was cut short. Without a hash it was never sent.
 navigator.locks.request(NAME, { ifAvailable: true }, lock => {
   if (lock) change(w => {
     for (const x of w.items) if (x.state === 'sending' || (x.state === 'sent' && !x.header)) { if (x.hash) cut(x); else x.state = 'failed'; }
   });
-}).then(() => { if (load()) return load().made ? keep() : setup(); });
+}).then(() => { if (!doubt && load()) return load().made ? keep() : setup(); });
 refresh();

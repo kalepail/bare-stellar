@@ -161,7 +161,7 @@ summary { cursor: pointer; }
 #watch .hint { margin-top: 2px; }
 #watch .link { position: absolute; right: 16px; top: 16px; font-size: 14px; line-height: 22px; font-weight: 600; }
 #log > div + div { margin-top: 20px; }
-:is(#log, #new-key) button { position: relative; min-height: 0; min-width: 12ch; padding: 0; border-bottom: 1px solid #9a9a9a; border-radius: 0; font: inherit; line-height: 17px; user-select: text; }
+:is(#log, #new-key) button { position: relative; min-height: 0; min-width: 18ch; padding: 0; border-bottom: 1px solid #9a9a9a; border-radius: 0; font: inherit; line-height: 17px; user-select: text; }
 :is(#log, #new-key) button span { padding: 0 .5ch; }
 /* On the right, over the next three letters: two sheets of paper */
 :is(#log, #new-key) button::before, :is(#log, #new-key) button span::before, :is(#log, #new-key) button span::after { position: absolute; }
@@ -226,7 +226,7 @@ th[scope=row] { font-size: 20px; font-weight: 800; width: 56px; }
 .both h3 { margin-bottom: 4px; }
 .page li { text-wrap: pretty; }
 
-@media (max-width: 345px) { textarea { height: 96px; } } /* an address takes three lines there */
+@media (max-width: 345px) { textarea { height: 96px; } select { font-size: 14px; } } /* an address takes three lines there */
 @media (min-width: 900px) {
   body { padding-top: 32px; }
   .name { font-size: 22px; }

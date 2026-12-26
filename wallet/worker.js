@@ -4,6 +4,7 @@
 //   /balance/TOKEN/ADDRESS/SINCE   how much of a token a contract has, if that changed after that ledger, from the state files in Stellar's
 //                                  public archive. XLM is a token too
 //   /token/TOKEN             whether that is a token made of the contract in coins/, from the same files
+//   /keys/ADDRESS            the keys that a wallet obeys, from the same files
 import { connect } from 'cloudflare:sockets';
 import { zstdDecompressSync } from 'node:zlib';
 
@@ -12,23 +13,31 @@ const STORE = 'https://aws-public-blockchain.s3.us-east-2.amazonaws.com/', LEDGE
 const ARCHIVE = 'https://history.stellar.org/prd/core-testnet/core_testnet_001/';
 const FIRST = 6424283; // the ledger with the first wallet of this kind, so nothing has to be looked for before it. The token in coins/ is newer
 const TOKEN_CODE = '545a9a46ba7d1ea747452b2a86b80c79e1c7e66e2d0ee4f723c66023eebd0f9f'; // coins/coins.wasm
+const WALLET_CODE = '9dd9a13e9a5cd50e6c9eb3a20cf7ed0e7a81d77b721c87ec2d2946f967f0da0a'; // pq/pq.wat (209 bytes)
+const KEEP = 4096; // bytes of an entry's value kept by search: enough for 84 wallet keys
 
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url), [, what, ...rest] = url.pathname.split('/');
-    if (rest.length !== { peer: 1, ledgers: 0, balance: 3, token: 1 }[what]) return new Response('Not found', { status: 404 });
+    if (rest.length !== { peer: 1, ledgers: 0, balance: 3, token: 1, keys: 1 }[what]) return new Response('Not found', { status: 404 });
     if (what === 'ledgers') return Response.json(await ledgers(url.origin, ctx)); // not limited: it costs next to nothing, and many people can share an address
-    const key = request.headers.get('CF-Connecting-IP') ?? '', busy = () => new Response('Too many requests', { status: 429 });
+    const key = net(request.headers.get('CF-Connecting-IP') ?? ''), busy = () => new Response('Too many requests', { status: 429 });
     if (!(await env.LIMIT.limit({ key })).success) return busy();
     if (what === 'peer') return peer(request, url, rest[0]);
     const contract = a => /^C[A-Z2-7]{55}$/.test(a), may = async () => (await env.LARGE.limit({ key })).success, [token, address, since] = rest;
     if (!contract(token) || (what === 'balance' && !(contract(address) && /^\d{1,10}$/.test(since)))) return new Response('Bad request', { status: 400 });
-    const found = await (what === 'token' ? lookup(instanceKey(token), FIRST, url, ctx, may) : lookup(balanceKey(token, address), Math.max(since, FIRST), url, ctx, may));
+    const found = await (what === 'balance' ? lookup(balanceKey(token, address), Math.max(since, FIRST), url, ctx, may) : lookup(instanceKey(token), FIRST, url, ctx, may));
     if (!found) return busy();
     const { value, ...about } = found;
-    return Response.json(what === 'token' ? { ours: value?.startsWith(OUR_CODE) ?? false } : { ...about, amount: value ? amount(value) : null });
+    return Response.json(what === 'token' ? { ours: value?.startsWith(OUR_CODE) ?? false } : what === 'keys' ? { keys: value ? keysOf(value) : null } : { ...about, amount: value ? amount(value) : null });
   },
 };
+
+// One IPv6 customer has a /64 or more, so that much counts as one visitor. Cloudflare writes an address in its shortest form.
+function net(ip) {
+  const [a, b] = ip.split('::').map(x => x.split(':'));
+  return ip.includes(':') ? (b ? [...a, ...Array(8 - a.length - b.length).fill('0'), ...b] : a).slice(0, 4).join(':') : ip;
+}
 
 function peer(request, url, host) {
   if (request.headers.get('Upgrade') !== 'websocket') return new Response('Expected a WebSocket', { status: 426 });
@@ -93,7 +102,7 @@ async function lookup(key, since, url, ctx, may) {
   // can be written in more than one way.
   const kept = async pair => {
     if (pair.every(empty)) return both(pair);
-    const name = `${url.origin}/found/${pair}/${[...key].map(byte).join('')}`, known = await (await caches.default.match(name))?.json();
+    const name = `${url.origin}/found/${KEEP}/${pair}/${[...key].map(byte).join('')}`, known = await (await caches.default.match(name))?.json();
     if (known) return known;
     if (!await may()) return null;
     const f = await both(pair);
@@ -118,6 +127,7 @@ async function lookup(key, since, url, ctx, may) {
 const BASE32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567', hex = s => Uint8Array.from(s.match(/../g) ?? [], b => parseInt(b, 16)), WORD = '0000001000000001000000020000000f0000000742616c616e636500';
 const XLM_OF = hex('00000001d7928b72c2703ccfeaf7eb9ff4ef4d504a55a8b979fc9b450ea2c842b4d1ce61' + WORD + '0000001200000001');
 const OUR_CODE = '0000001300000000' + TOKEN_CODE;          // how such an instance begins
+const WALLET_KEYS = '0000001300000000' + WALLET_CODE + '0000000100000001000000010000001100000001'; // wallet instance, storage(void -> map)
 function contractId(address) {
   let bits = '';
   for (const c of address) bits += BASE32.indexOf(c).toString(2).padStart(5, '0');
@@ -144,7 +154,7 @@ async function search(hash, key) {
       if (type === 0 || type === 2) {
         const changed = v.getUint32(r + 4);
         oldest = Math.min(oldest, changed);
-        if (v.getUint32(r + 8) === 6 && is(r + 16, end)) found = { changed, value: [...b.subarray(r + 16 + key.length, Math.min(end, r + 16 + key.length + 48))].map(byte).join('') };
+        if (v.getUint32(r + 8) === 6 && is(r + 16, end)) found = { changed, value: [...b.subarray(r + 16 + key.length, Math.min(end, r + 16 + key.length + KEEP))].map(byte).join('') };
       }
       at = end;
     }
@@ -169,4 +179,16 @@ function amount(value) { // 128 bits, by themselves or in that map
   const n = value.startsWith(MAP) ? value.slice(MAP.length) : value;
   if (!/^0000000a[0-9a-f]{32}/.test(n)) throw new Error('A balance has a form this page does not know');
   return String(BigInt.asIntN(128, BigInt(`0x${n.slice(8, 40)}`)));
+}
+function keysOf(value) { // the wallet's map of 32-byte key hashes -> empty bytes
+  if (!value.startsWith(WALLET_KEYS) || value.length < WALLET_KEYS.length + 8) return null;
+  const count = parseInt(value.slice(WALLET_KEYS.length, WALLET_KEYS.length + 8), 16), need = WALLET_KEYS.length + 8 + count * 96;
+  if (need > value.length) { if (value.length === 2 * KEEP) throw new Error('Too many keys'); return null; }
+  const out = [];
+  for (let i = 0, at = WALLET_KEYS.length + 8; i < count; i++, at += 96) {
+    const m = value.slice(at, at + 96).match(/^0000000d00000020([0-9a-f]{64})0000000d00000000$/);
+    if (!m) return null;
+    out.push(m[1]);
+  }
+  return out;
 }

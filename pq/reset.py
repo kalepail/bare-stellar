@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Everything after Stellar has cleared its test network. If it has not, this pays for what all wallets share for another 180 days, the most there is.
 
-pq/reset.py KEYFILE [deploy]    KEYFILE is the key of the account that made the maker, see pq/pq.c. With deploy, the wallet's page goes live at the end.
+pq/reset.py KEYFILE [deploy]    After a reset, KEYFILE is a new account (build/pq keygen), which becomes MADE_THE_MAKER in pq/pq.c; otherwise any account. With deploy, the wallet's page goes live at the end.
 Needs what pq/testnet.py and wallet/build.sh need. About ten minutes after a reset, and a few seconds otherwise. spec/19 says what it does and why.
 """
 import base64, datetime, os, re, subprocess, sys, time, urllib.request
@@ -17,6 +17,11 @@ def change(file, pattern, new):
     text, n = re.subn(pattern, new, open(file).read())
     assert n == 1, f"{file} does not have {pattern} once"
     open(file, "w").write(text)
+def set_maker(account, committed, file="pq/pq.c"):
+    pub = base64.b32decode(account)[1:33]
+    key = lambda s: bytes(int(x) for x in re.search(r"MADE_THE_MAKER = \{false, \{[^\n]*\n\s*([\d, ]+)\}\};", s)[1].split(","))
+    if pub == key(committed): sys.exit("KEYFILE is the old maker's account. Run build/pq keygen first so old permissions can't work again.")
+    change(file, r"(MADE_THE_MAKER = \{false, \{ // the account that created it, )G[A-Z2-7]{55}(\. It has no power over it\n\s*)[\d, ]+(?=\}\};)", rf"\g<1>{account}\g<2>{', '.join(map(str, pub))}")
 
 FOLDER = r"(?<=ledgers/testnet/)20\d\d-\d\d-\d\d(?=/)"
 newest, ours = max(re.findall(FOLDER, get(STORE + "?list-type=2&prefix=v1.1/stellar/ledgers/testnet/&delimiter=/"))), re.search(FOLDER, open("wallet/worker.js").read())[0]   # the page's is changed last, so if anything goes wrong before, run this again
@@ -29,6 +34,7 @@ else:
     listed = dict(re.findall(r'PUBLIC_KEY="(\w+)"\s+ADDRESS="([\w.-]+)"', get(LIST)))
     here = {host: bytes(int(x, 16) for x in re.findall(r"0x(\w\w)", key)) for host, key in re.findall(r'\{"(core-testnet\d\.stellar\.org)", \{(.*?)\}\}', open("src/consensus.c").read(), re.S)}
     if {host: base64.b32decode(k)[1:33] for k, host in listed.items()} != here: sys.exit(f"The validators are not those in src/consensus.c any more. Compare them with {LIST}")
+    set_maker(account, said("git", "show", "HEAD:pq/pq.c"))
     change("src/consensus.c", FOLDER, newest)
     run("./build.sh")
     for _ in range(6):
