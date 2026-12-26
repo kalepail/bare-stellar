@@ -108,6 +108,11 @@
         <div class="row"><button type="button" class="line" id="make-token">Make my token</button></div>
       </div>
       <p class="error" id="own-error" role="alert"></p>
+      <div id="get-usdc">
+        <p>You can swap test XLM for Circle’s test USDC on <a href="https://soroswap.finance">Soroswap</a>, an exchange made of smart contracts. How much you get depends on its price. If it would be less than 10, nothing is swapped.</p>
+        <div class="row"><button type="button" class="line" id="swap"></button></div>
+        <p class="hint" id="swap-said" role="status"></p>
+      </div>
     </div>
     <form id="add" novalidate>
       <label for="token">Add a token</label>

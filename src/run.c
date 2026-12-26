@@ -127,7 +127,7 @@ static int result(const char *ledger, const char *header, const char *hash) {
     return !say(s, &r);
 }
 
-// Every transfer of XLM to or from an address in some ledgers, the newest first, proven. The validators know the hashes of about the last
+// Every transfer of XLM, or of another of Stellar's assets, to or from an address in some ledgers, the newest first, proven. The validators know the hashes of about the last
 // 10 ledgers. Older ones are reached from there, back from ledger to ledger. What is printed counts once its ledger is said to be complete.
 static void print_moved(reader event, const u8 *hash, const void *what) {
     move m;
@@ -138,11 +138,11 @@ static void print_moved(reader event, const u8 *hash, const void *what) {
     print(" in transaction "); print_hex(hash, 32); print("\n");
 }
 enum { REACH = 8 };
-static int moved(const char *address, const char *first, const char *last) {
-    mover m; reader did; receipt r = {0}; holder who; u8 net[32]; u64 from, to;
+static int moved(const u8 token[32], const char *address, const char *first, const char *last) {
+    mover m; reader did; receipt r = {0}; holder who; u64 from, to;
     who.is_contract = address[0] == 'C';
     if (!strkey_decode(who.key, who.is_contract ? STRKEY_CONTRACT : STRKEY_ACCOUNT, address) || !parse_u64(&from, first) || !parse_u64(&to, last) || to >> 32 || from > to) die("expected an address and two ledgers");
-    network_id(net, ON->passphrase); mover_of(&m, net, &who);
+    mover_of(&m, token, &who);
     if (!client_open(&LINE, ON) || !client_sync(&LINE, now_ms() + 15000)) die("no validator would talk to us");
     r.ledger = to + REACH < LINE.seen.latest ? LINE.seen.latest - REACH : to;
     if (r.ledger - from > 200) die("that is too long ago");

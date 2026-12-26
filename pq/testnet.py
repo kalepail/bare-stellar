@@ -99,8 +99,19 @@ def assets(code):
     pq(f"{code}: d sends some to a contract that has none", "send", by, asset, wallet[B], 7, D); pq(f"{code}: again", "send", by, asset, wallet[B], 8, D)
     pq(f"{code}: d sends some back to the issuer", "send", by, asset, issuer, 9, D); pq(f"{code}: an account that did not ask for it", "send", by, asset, account[B], 1, D, works=False)
     check(f"{code}: everybody has theirs", [holds(at, x) for x in (wallet[D], wallet[B])] == [26, 15], str([holds(at, x) for x in (wallet[D], wallet[B])]))
-with concurrent.futures.ThreadPoolExecutor(11) as pool:
-    others = [pool.submit(tokens), pool.submit(assets, "BARE"), pool.submit(assets, "BARESTELLAR")]
+def swaps():
+    """XLM for USDC on Soroswap. After Stellar has cleared its network, Soroswap has to put itself there again first, see spec/19."""
+    at = [raw(x) for x in re.findall(r"// (C[A-Z2-7]{55})$", open("pq/pq.c").read(), re.M)]
+    if len(at) != 2 or not all(entry(x, n4(20)) for x in at): return print("LEFT OUT: a swap, because Soroswap is not on this network where pq.c says", flush=True)
+    by, usdc = f"{DIR}/swap", re.search(r'USDC\[\] = "(.*?)"', open("pq/pq.c").read())[1]; t = pq("key for swaps", "keygen", by, sends=0); account, its = [re.search(rf"\b{x}[A-Z2-7]{{55}}\b", t)[0] for x in "GC"]
+    friendbot(account); friendbot(its); pq("its wallet", "wallet", by); token = re.search(r"token +(C\w+)", pq("USDC", "address", by, usdc, sends=0))[1]; had = has(its)
+    ledger = re.search(r"included in ledger (\d+)", pq("a swap", "swap", by, 50 * X, 10 * X))[1]; got = holds(token, its)
+    check("50 XLM went, and at least 10 USDC came", had - has(its) == 50 * X and got >= 10 * X, f"{had - has(its)} {got}")
+    r = subprocess.run([PQ, "moved", its, ledger, ledger, usdc], capture_output=True, text=True); check("proven: how much USDC came", re.findall(r"^received (\d+) stroops from C", r.stdout, re.M) == [str(got)], r.stdout + r.stderr)
+    pq("a swap for more than there is to get", "swap", by, 50 * X, 5000 * X, works=False); pq("the same swap once more", "swap", by, 50 * X, 10 * X, "after", ledger)
+    check("only those two took XLM", had - has(its) == 100 * X, str(had - has(its)))
+with concurrent.futures.ThreadPoolExecutor(12) as pool:
+    others = [pool.submit(swaps), pool.submit(tokens), pool.submit(assets, "BARE"), pool.submit(assets, "BARESTELLAR")]
     def at_once(*jobs): return [f.result() for f in [pool.submit(*j[:-1], **j[-1]) for j in jobs]]
     at_once(*[(friendbot, account[k], {}) for k in (A, B, C)])
     pq("money for a, before the wallet exists", "fund", A, 100 * X)

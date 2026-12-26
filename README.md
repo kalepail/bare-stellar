@@ -15,6 +15,7 @@ build/pq pay     keys/me G... 1000000                  # pay any account or cont
 build/pq renew   keys/me 30                            # the wallet, its code and its XLM, for 30 more days, or bring them back
 
 build/pq send    keys/me USDC:G... C... 5000000        # another asset, by its code and issuer, in its smallest unit
+build/pq swap    keys/me 500000000 100000000           # 50 XLM for test USDC, at least 10 of it, on Soroswap
 build/pq token   keys/me                               # a token of the wallet's own, once: OpenZeppelin's, in coins/
 build/pq mint    keys/me 10000000000                   # make 1,000 of it
 build/pq send    keys/me own G... 2500000000           # and send 250. Somebody else's token goes by its address
@@ -43,6 +44,8 @@ It obeys ML-DSA-65 keys (FIPS 204), one or several, and stores nothing but the S
 
 It answers through `__check_auth`, the standard way for a contract to hold funds like an account. So it can hold and send any token and be asked from deep inside other contracts. This client sends XLM, every other asset of Stellar's, and tokens made of the contract in `coins/`. Nobody is asked what a payment will touch, so the client has to know how a token keeps its balances. It knows these.
 
+`swap` asks another contract to do something for the wallet: [Soroswap](https://soroswap.finance), which exchanges XLM for Circle's test USDC. The wallet signs one call, which names the one payment that Soroswap may take, so it can take no more. If that would give less than was asked for, nothing happens but the fee. It is only for getting some test USDC: one exchange, one way.
+
 **Everything rests on ML-DSA.** It is young. If it is ever broken, so is this wallet, and there is nothing behind it. [What would be left then](spec/14-quantum.md#is-ml-dsa-alone-enough).
 
 **Ed25519 is still there where Stellar insists on it:** the account that pays the fees, the connection, and the votes of validators. None of them can move what is in the wallet. What else is safe, what is not, and what only Stellar can change: [spec/14](spec/14-quantum.md). How the wallet came to be 209 bytes: [spec/17](spec/17-pq.md).
@@ -51,7 +54,7 @@ A contract has to be paid for in advance, and using it does not extend that. A n
 
 ## In a browser
 
-[wallet.stellar.buzz](https://wallet.stellar.buzz) makes a `pq` wallet on testnet, pays from it, makes a token for it and gives it a backup key. It runs the same program as `build/pq`, compiled to WebAssembly: 66 KB, 33 KB to download. The key stays in the browser, which does all of the signing and talks to the validators itself. The page also pays for the wallet: for 180 days soon after it was made, and again when it is opened and less than half of that is left.
+[wallet.stellar.buzz](https://wallet.stellar.buzz) makes a `pq` wallet on testnet, pays from it, swaps XLM for test USDC, makes a token for it and gives it a backup key. It runs the same program as `build/pq`, compiled to WebAssembly: 67 KB, 33 KB to download. The key stays in the browser, which does all of the signing and talks to the validators itself. The page also pays for the wallet: for 180 days soon after it was made, and again when it is opened and less than half of that is left.
 
 | `wallet/` | |
 |---|---|
@@ -65,7 +68,7 @@ A payment says Sent after 2 to 12 seconds, as ledgers close every 5, and is usua
 
 To notice incoming money the browser would have to download every ledger, 50 KB every 5 seconds. So `worker.js` does that once for everybody and publishes which wallets each of the last 100 ledgers touched. That list is only a hint where to look, and it is the same for all, so the site does not learn who asks. If it left your wallet out, the money would not show up until the archive is asked again. It cannot invent any.
 
-The balance to start from, when a wallet is opened from its key or was left alone for more than 8 minutes, comes from the archive's state files, also if Stellar has archived the XLM. `worker.js` checks those files against their hashes, the browser does not, and the site learns which wallet it is. So the page says that such an amount is according to the archive, and never that it is confirmed. Balances of other tokens always come from there, and are up to 6 minutes old. The page adds what it has sent itself since then. Stellar has no small proof of one balance: checking it means up to 2.4 GB. `worker.js` unpacks files with what Cloudflare's Workers have built in, which is faster than our own code would be.
+The balance to start from, when a wallet is opened from its key or was left alone for more than 8 minutes, comes from the archive's state files, also if Stellar has archived the XLM. `worker.js` checks those files against their hashes, the browser does not, and the site learns which wallet it is. So the page says that such an amount is according to the archive, and never that it is confirmed. Balances of other tokens always come from there, and are up to 6 minutes old. The page adds what it has sent itself since then, and what it got for a swap, which it proves with `pq moved`. Stellar has no small proof of one balance: checking it means up to 2.4 GB. `worker.js` unpacks files with what Cloudflare's Workers have built in, which is faster than our own code would be.
 
 ```
 wallet/build.sh                                        # needs LLVM with lld, binaryen and wabt
@@ -109,7 +112,7 @@ Kill a payment and run it again, and it signs the very same transaction. Run it 
 
 **Repeating a command within 30 seconds of its last try never does it twice.** If it was already included, you are told so, and in which ledger. After that, a repeated command is a new one.
 
-To pay, send or mint the same again at once, say that you know of the last one: `pq pay … after 6441422`, with the ledger it was included in. That ledger becomes part of the permission's number, so it is one more, and the 30 seconds hold for this command too. The wallet page does this by itself if the last one was in a ledger when the button was pressed. Two devices with the same key don't always know of the same last one, so what is asked for on both can be done twice.
+To pay, send, swap or mint the same again at once, say that you know of the last one: `pq pay … after 6441422`, with the ledger it was included in. That ledger becomes part of the permission's number, so it is one more, and the 30 seconds hold for this command too. The wallet page does this by itself if the last one was in a ledger when the button was pressed. Two devices with the same key don't always know of the same last one, so what is asked for on both can be done twice.
 
 **With wallets the sequence number is not enough**, because what they sign is good without the transaction around it. Anybody who sees it can send it in one of their own. So there the permission's own number does the work: it follows from what is asked for, the window and the owner's secret, and is the same whoever sends it. The client looks for that in the ledger, not only for its own transaction. Once a payment is proven to have worked, the permission is used up and the command is done. Otherwise it waits until the permission has expired, up to 40 seconds.
 
@@ -157,7 +160,7 @@ The tests use Node, Rust and Python as independent judges. The product does not.
 - **Only tokens it knows:** Stellar's own assets, and tokens made of the contract in `coins/`. Any other contract may keep its balances in its own way, and finding out takes a simulation, which this project does without.
 - **`pq` does not say what a wallet has.** `pq moved` proves what came and went in the ledgers of the last minutes, but not what was there before. See [spec/06](spec/06-ledger-state-from-archives.md).
 - **Not audited.** `tests/timing.py` finds no timing leak in signing, in what clang makes for a 64-bit ARM. It says what it does not cover.
-- Validators' addresses and keys, and the store's folder, are fixed in `src/consensus.c`. A testnet reset changes the folder: [spec/19](spec/19-after-a-testnet-reset.md) says what to do.
+- Validators' addresses and keys, and the store's folder, are fixed in `src/consensus.c`, and Soroswap's addresses in `pq/pq.c`. A testnet reset changes the folder and Soroswap: [spec/19](spec/19-after-a-testnet-reset.md) says what to do.
 
 ## License
 

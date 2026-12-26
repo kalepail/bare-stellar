@@ -24,6 +24,14 @@ KEYFILE holds the key of the account that made the maker, `GBU3VYB3TDQXFQZGB5YGI
 
 Then open the page, create a wallet and pay. Browsers that kept an old wallet start over by themselves. The token's page has nothing to change. Commit the changed files.
 
+## Soroswap
+
+`pq swap` and the page's button for test USDC need Soroswap's contracts, which are gone after a reset too. Its team puts them back at other addresses, last time five days later. Until then the button takes a small fee and does nothing else, and `pq/testnet.py` leaves the swap out and says so. When [their list](https://github.com/soroswap/core/blob/main/public/testnet.contracts.json) has the new ones:
+
+1. Put the router's address and the two hashes, of the router and the pair, into `ROUTER`, `ROUTER_CODE` and `POOL_CODE` in `pq/pq.c`, and into `SOROSWAP` in `pq/test.py`. If the code has another size, change `SWAP_BYTES`.
+2. Ask the factory in that list for the pool, with `get_pair` and the addresses of XLM and USDC, which stay the same. It goes into `POOL` in `pq/pq.c` and in `wallet/public/app.js`, and into `SOROSWAP`. There has to be some USDC in it, and at least 10 for 50 XLM.
+3. Run `./build.sh`, `pq/test.py client`, `pq/testnet.py`, `wallet/build.sh` and `tests/page.mjs`, and deploy the page.
+
 ## Without a reset
 
 What all wallets share is paid for until ledger 9,550,367, about 23 June 2027. After that it is archived. Nothing is lost, and the next payment or new wallet brings back what it needs, but that one costs more. The same command pays for another 180 days and changes nothing else but this date, here and in the README. So does `build/pq maker KEYFILE 180`, from any account.

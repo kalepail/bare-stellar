@@ -162,13 +162,15 @@ function form(kept, says = [], code = 0, meanwhile) {
   const page = new Function('$', 'load', 'save', 'pq', 'Option', 'addEventListener', 'navigator', `let backup, making, working = new Set(); const keyFile = () => ({}), show = () => draw(), change = f => { const w = load(); f(w); save(w); };
     ${between(APP, "const NAME", '\n// What can be sent')}\n${between(APP, 'const XLM =', '\n// ---- the program')}\n${between(APP, 'const last = (said', '\n// ---- what is kept')}
     ${between(APP, 'const total =', '\n// ---- making a wallet')}\n${between(APP, 'const unreachable', '\nasync function ask')}\n${between(APP, 'function wrong(', '\n// ---- a backup')}\n${between(APP, 'const OWN =', '\nlet making')}
-    function draw() { const w = load();\n${between(APP, "  const choices = [XLM", "  $('available')")} }\n${between(APP, 'const mint =', '\nconst make =')}\nreturn { draw, became, mint };`)($, () => structuredClone(kept), w => { Object.assign(kept, structuredClone(w)); },
+    function draw() { const w = load();\n${between(APP, "  const choices = [XLM", "  $('available')")} }\n${between(APP, 'const mint =', '\nconst make =')}\nlet swapping, nextTokens;\n${between(APP, 'const add = (', '\nconst held')}\n${between(APP, "$('swap').onclick", '\n// What the pool')}\nreturn { draw, became, mint };`)($, () => structuredClone(kept), w => { Object.assign(kept, structuredClone(w)); },
     async (args, disk, hear) => { sent.push(args.join(' ')); ways.more = more => hear(says.join('') + more); says.forEach((_, i) => hear?.(says.slice(0, i + 1).join(''))); await new Promise(done => setTimeout(done)); return code === null ? new Promise(() => {}) : { code, said: says.join('') }; }, class { constructor(text, value) { Object.assign(this, { text, value }); } }, () => {}, { locks: { request: async (_, f) => { await meanwhile?.(); return f(); } } });
   page.draw();
   return { $, sent, ...page, more: x => ways.more(x), async pay(token, amount) { $('what').value = token; $('what').onchange(); $('to').value = G; $('amount').value = amount; $('amount').oninput(); }, async submit() { $('send').onsubmit({ preventDefault() {} }); await new Promise(done => setTimeout(done, 5)); return $('said').textContent; } };
 }
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const G = 'GAIH3ULLFQ4DGSECF2AR555KZ4KNDGEKN4AFI4SU2M7B43MGK3QJZNSR', C = 'CB72QEI3MTD4MGWTDHYWMEMN55SGTQVX2QGDAVW7PRZRWJFGNAVXGIC7', USD = `USD:${THEM}`;
+const [, POOL] = APP.match(/^const POOL = '(C\w{55})'/m), [, USDC] = APP.match(/^const USDC = '(\S+)'/m);
+check('the page and the program know the same pool and the same USDC', [`// ${POOL}\n`, `"${USDC}"`].every(x => readFileSync(new URL('../pq/pq.c', import.meta.url), 'utf8').includes(x)));
 const h = c => c.repeat(64), sent = (n, until) => `sending ${h(n)}, good until ledger ${until}\n`, said = (n, at) => `included in ledger ${at}\nto check it later: pq result ${at} ${h('f')} ${h(n)}\n`;
 const rich = () => ({ address: US, secret: '', items: [], read: { ledger: 100, amount: '1000000000' }, tokens: [{ id: USD, at: C, label: 'USD', name: 'USD', read: { ledger: 100, amount: '200000000' } }, { id: 'own', at: C, label: 'Your token', name: 'coins', read: { ledger: 100, amount: '10000000000' } }] });
 const OTHER = 'CB7QVK4ON4MXGVIHHUUZAYGWXHE72BE56L5EWS75OCBX5PYEVC5GNORB';
@@ -273,6 +275,14 @@ const works = 'succeeded, fee 5 stroops\n', fails = 'failed, fee 5 stroops\n', t
   f.became(1, 'failed'); const first1 = f.$('said').textContent; f.became(2, 'failed');
   w = rich(); w.items = [{ id: 1, kind: 'sent', to: G, amount: '-5', state: 'sent' }]; const g = form(w); g.$('said').textContent = 'Sent'; g.became(1, 'confirmed');
   check('if a payment fails, it says which one, and nothing if it did not', g.$('said').textContent === 'Sent' && first1 === '0.5 XLM to GAIH…ZNSR didn’t go through.' && f.$('said').textContent === '5 USD to GAIH…ZNSR didn’t go through.', first1);
+  // A swap is a payment to the pool
+  const press = async (amount, ...way) => { w = rich(); w.read.amount = amount; f = form(w, ...way); await f.$('swap').onclick(); await new Promise(done => setTimeout(done, 5)); return [f.sent, w.items.map(x => [x.to, x.amount, x.state]), f.$('swap-said').textContent]; };
+  const swapped = await press('500000000', [sent('a', 7), said('a', 5), 'succeeded, fee 5 stroops\n']);
+  check('a swap asks for at least 10 USDC for 50 XLM, and is listed as what was paid', same(swapped.slice(0, 2), [['swap key 500000000 100000000'], [[POOL, '-500000000', 'confirmed']]]) && swapped[2].startsWith('Sent.'), JSON.stringify(swapped));
+  check('USDC is on the list then', w.tokens.at(-1).id === USDC && w.tokens.length === 3);
+  await press('500000000', [sent('a', 7), said('a', 5), 'failed, fee 5 stroops\n'], 1);
+  check('one that fails is said to have failed next to its button, and not under the form', w.items[0].state === 'failed' && f.$('swap-said').textContent.startsWith('The swap didn’t') && !f.$('said').textContent, JSON.stringify([w.items, f.$('swap-said').textContent, f.$('said').textContent]));
+  const poor = await press('499999999'); check('and not without 50 XLM', !poor[0].length && !poor[1].length && poor[2] === 'You need 50 XLM for this.', JSON.stringify(poor));
   // The wallet's own token. Making it fails if there is one already, and then there is nothing to say about it. Making more fails if there is none
   const own = (kind, amount) => { const w = rich(); w.items = [{ id: 1, kind, state: 'sent', ...kind === 'mint' && { token: 'own', amount: '1000' } }]; w.tokens[1].read.amount = amount; form(w).became(1, 'failed'); return `${w.items.length} ${w.tokens.length}`; };
   check('a token that was there already stays, and one that never was does not', own('token', '0') === '0 2' && own('mint', '0') === '1 1' && own('mint', '7') === '1 2');
@@ -315,11 +325,11 @@ const works = 'succeeded, fee 5 stroops\n', fails = 'failed, fee 5 stroops\n', t
 // ---- one look at what happened ----------------------------------------------------------------------------------------
 
 // w: the wallet, said: what the program says, ledgers: the newest there are, or null if the site gives no answer, archive: its newest. What it asks for, and what is left
-async function look(w, said, ledgers, archive = 191, silent) { // silent: the token that gets no answer
+async function look(w, said, ledgers, archive = 191, silent, code = 0, meanwhile) { // silent: the token that gets no answer. code: how the program ends. meanwhile: what another tab does while it runs
   const asked = [], stub = { load: () => structuredClone(w), save: x => { w = x; }, change: f => f(w), fresh: () => { w = null; }, document: {}, working: new Set(), show() {}, $: () => ({}),
-    pq: async args => { asked.push(args[0]); return { code: 0, said }; }, ask: async path => { asked.push(path); if (silent && path.includes(silent)) throw new Error(); if (path !== '/ledgers') return { ledger: archive, at: 0, changed: null, amount: null }; if (!ledgers) throw new Error(); return Object.fromEntries(ledgers.map(n => [n, []])); } };
+    pq: async args => { asked.push(args[0]); meanwhile?.(w); return { code, said }; }, ask: async path => { asked.push(path); if (silent && path.includes(silent)) throw new Error(); if (path !== '/ledgers') return { ledger: archive, at: 0, changed: null, amount: null }; if (!ledgers) throw new Error(); return Object.fromEntries(ledgers.map(n => [n, []])); } };
   const { refresh, unit } = new Function(...Object.keys(stub), `let backup, making; const XLM = {}, unreachable = '';\n${between(APP, 'const NAME', '\n// What can be sent')}\n${between(APP, 'const last = (said', '\n// ---- what is kept')}\n${between(APP, 'const total =', '\n// ---- addresses')}
-    ${between(APP, '// What came of an item', '// Whatever spends')}\n${between(APP, 'const look =', '\nasync function open')}\n${between(APP, 'const OWN =', '\nlet making')}\n${between(APP, 'const add = (', '\nconst mint =')}\n${between(APP, 'const taken =', '\n// ---- what is on')}\nreturn { refresh, unit };`)(...Object.values(stub));
+    ${between(APP, '// What came of an item', '// Whatever spends')}\n${between(APP, 'const look =', '\nasync function open')}\n${between(APP, 'const OWN =', '\nlet making')}\n${between(APP, 'const add = (', '\nconst mint =')}\n${between(APP, 'async function swapped', "\n$('token').oninput")}\n${between(APP, 'const taken =', '\n// ---- what is on')}\nreturn { refresh, unit };`)(...Object.values(stub));
   await refresh(); await new Promise(done => setTimeout(done));
   return { w, asked, unit };
 }
@@ -336,6 +346,15 @@ async function look(w, said, ledgers, archive = 191, silent) { // silent: the to
   const some = (await look({ ...two, made: true }, '', ledgers, 191, `/${US}/${US}`)).w.tokens;
   check('if one token gets no answer, the others still do', some[0].read.ledger < 191 && some.slice(1).every(t => t.read.ledger === 191), some.map(t => t.read.ledger).join());
   check('and a wallet that is a little ahead of the list is kept', (await look({ ...item(), read: { ledger: 1199, amount: '1' } }, '', ledgers, 5)).w !== null);
+  // A swap: what the pool gave is looked up in the ledger's file, once, and only until the archive's answer is newer
+  const swap = more => ({ ...rich(), made: true, tokens: [{ id: USDC, at: US, name: 'USDC', read: { ledger: 190, amount: '5' } }], items: [{ id: 1, kind: 'sent', swap: true, to: POOL, amount: '-500000000', state: 'confirmed', at: 9, ledger: 195, hash: h('a'), ...more }] });
+  const gave = `received 7 stroops from ${POOL} in transaction ${h('b')}\nreceived 209761222 stroops from ${POOL} in transaction ${h('a')}\nthat is all of ledger 195\n`;
+  const one = await look(swap(), gave, ledgers), two2 = await look(one.w, gave, ledgers), got = one.w.items[0];
+  check('what a swap gave is listed once, and counts', one.w.items.length === 2 && got.kind === 'received' && got.token === USDC && got.amount === '209761222' && got.ledger === 195 && page.balance(one.w, one.w.tokens[0]) === 209761227n && two2.w.items.length === 2 && !two2.asked.includes('moved'), JSON.stringify(one.w.items));
+  const not = await Promise.all([swap({ ledger: 190 }), swap({ state: 'sent' }), swap({ state: 'failed' }), swap({ swap: undefined }), swap({ told: true }), { ...swap(), tokens: [] }].map(async w => { const r = await look(w, gave, ledgers); return r.w.items.length === 1 && !r.asked.includes('moved'); }));
+  check('and not if the archive has it already, it did not happen, it was no swap, or USDC is off the list', not.every(Boolean), String(not));
+  check('if the ledger is not there yet, or not all of it, nothing is made up', (await look(swap(), '', ledgers)).w.items.length === 1 && (await look(swap(), gave, ledgers, 191, undefined, 1)).w.items.length === 1);
+  check('two tabs that look at once list it once, and a wallet that was made meanwhile does not get it', (await look(swap(), gave, ledgers, 191, undefined, 0, w => w.items.unshift({ ...got }))).w.items.length === 2 && (await look(swap(), gave, ledgers, 191, undefined, 0, w => { w.items = []; })).w.items.length === 0);
   const { unit } = await look({ ...rich(), made: true }, '', ledgers);
   check('an asset is called by its code, and any other token coins', same(unit(USD), { name: 'USD' }) && same(unit(C), { name: 'coins' }));
 }

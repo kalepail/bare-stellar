@@ -5,7 +5,7 @@ contract  attacks.py: who gets in and who does not, in Stellar's own contract ho
 client    each command would send what it was told, signed for that alone, to the right wallet, and never a list of keys that would lock it
 host      what a transaction says it touches is what the host touches, and what it declares is enough
 games     seqtest.c, liars.c and tests/storetest.c: repeated commands, and validators and a store that lie, also against whole commands
-mutants   the protection against paying twice, losing the wallet and leaving keys in memory is broken in 104 ways, one at a time. Is each noticed?
+mutants   the protection against paying twice, losing the wallet and leaving keys in memory is broken in 113 ways, one at a time. Is each noticed?
 
 Needs wat2wasm, tests/hostcheck, and for one check an OpenSSL that knows ML-DSA. test.py NAME... runs only those, and several can run at once.
 """
@@ -58,12 +58,16 @@ def sender(d, to):
 static bool deliver(const char *step, const char *payer, const permission *by, builder build, const void *what) {
     tx_params p = {.seq = 1, .max_ledger = 1008, .inclusion_fee = 100, .by = by}; u8 net[32]; keypair k;
     load_key(&k, payer); copy(p.source, k.pub, 32); network_id(net, ON->passphrase);
-    if (!build(&TX, net, &p, &k, what)) die("could not build it");
-    print("tx "); print_hex(tx_envelope(&TX), tx_size(&TX)); print("\\n");
+    for (; ; p.restore = true) {
+        if (!build(&TX, net, &p, &k, what)) die("could not build it");
+        print(p.restore ? "back " : "tx "); print_hex(tx_envelope(&TX), tx_size(&TX)); print("\\n");
+        if (p.restore) break;                                  // back: the same if something was archived
+    }
     return true;
 }''')
     cc(f"{to}/pq/pq", f"{to}/pq/pq.c")
     return lambda *a: out(f"{to}/pq/pq", *map(str, a))
+SOROSWAP = [(base64.b32decode(at)[1:33], bytes.fromhex(code)) for at, code in (("CCJUD55AG6W5HAI5LRVNKAE5WDP5XGZBUDS5WNTIVDU7O264UZZE7BRD", "4b95bbf9caec2c6e00c786f53c5f392c2fcdb8435ac0a862ab5e0645eb65824c"), ("CCBX3NZTCQLQFSPG7HBOKL4P2RVPOPVFHDNRTOSCCJWBTPL2GHEH7RQS", "8447525edd62f72ffaf52136358034657ea0511a8fec1cd0ebde649f86cca464"))]   # the router, the pool
 def commands(d):
     """What is wrong with what the commands would send, compared with what is worked out here. And with key files, whole and damaged."""
     to = f"{d}/sender"; pq, wrong = sender(d, to), []
@@ -84,14 +88,14 @@ def commands(d):
     call = lambda who, name, *args: n4(1) + who + n4(len(name)) + attacks.pad(name.encode()) + n4(len(args)) + b"".join(args)
     listed = lambda ks: attacks.table(*[(attacks.raw(h), attacks.raw(b"")) for h in sorted(ids[k] for k in ks)])
     numbers = {}
-    def asked(what, call, signer, payer, *words):
-        """One transaction, from payer, with this call and nothing else, and for this call alone the signature of this key, good until the window ends. Without a key: whether the payer agrees to it."""
+    def asked(what, call, signer, payer, *words, inside=None):
+        """One transaction, from payer, with this call and nothing else, and for this call alone the signature of this key, good until the window ends. Without a key: whether the payer agrees to it. inside: the one call in it that is agreed to as well."""
         r = pq(*words); sent = re.findall(r"^tx (\w+)$", r.stdout, re.M); tx = bytes.fromhex(sent[0]) if len(sent) == 1 else b""
         begins = n4(0) + call + (n4(0) if signer is False else n4(1) + n4(0) + n4(0) + call + n4(0) if signer is True else n4(1) + n4(2) + n4(1) + W)      # call a contract, and permission: none, by the payer, or of the second kind by the wallet
         if r.returncode or tx.count(begins) != 1 or tx[8:40] != account[payer]: return check(what, False)
         if signer in (True, False): return
         i = tx.index(begins) + len(begins); number, last, given = tx[i:i + 8], tx[i + 8:i + 12], tx[i + 12:]
-        sig, tree = given[28:28 + 3309], n4(0) + call + n4(0)
+        sig, tree = given[28:28 + 3309], n4(0) + call + (n4(1) + n4(0) + inside if inside else b"") + n4(0)
         whole = attacks.table((attacks.false, attacks.raw(sig)), (attacks.void, attacks.raw(public[signer]))) + tree
         payload = hashlib.sha256(n4(10) + net + number + last + n4(1) + W + tree).digest()
         check(what, given.startswith(whole) and last == n4(1007) and attacks.library().ml_verify(sig, public[signer], payload) == 1)
@@ -120,6 +124,18 @@ def commands(d):
     asked("token", call(M, "", attacks.contract(M), attacks.raw(coins), owned, attacks.void), False, "b", "token", path("b"), path("a"))
     asked("mint", call(T, "mint", attacks.contract(W), attacks.i128(9)), "a", "b", "mint", path("b"), 9, path("a"))
     asked("send own", call(T, "transfer", attacks.contract(W), attacks.account(G), attacks.i128(10)), "a", "b", "send", path("b"), "own", key(6, G), 10, path("a"))
+    # A swap: the router is asked, and may take that much XLM out of the wallet and no more. What it touches is what Stellar's servers said when they were asked, see swaps() in testnet.py.
+    (router, router_code), (pool, pool_code) = SOROSWAP; usdc = "USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+    U = bytes.fromhex(strkey(re.search("token +(C.{55})", pq("address", path("a"), usdc).stdout)[1])); u64 = lambda n: n4(5) + n.to_bytes(8, "big")
+    exchange = lambda n, least: call(router, "swap_exact_tokens_for_tokens", attacks.i128(n), attacks.i128(least), attacks.vec(attacks.contract(xlm), attacks.contract(U)), attacks.contract(W), u64(2**64 - 1))
+    paid = lambda n: call(xlm, "transfer", attacks.contract(W), attacks.contract(pool), attacks.i128(n))
+    asked("swap", exchange(500, 100), "a", "a", "swap", path("a"), 500, 100, inside=paid(500)); asked("swap for somebody", exchange(501, 2**63 - 1), "c", "b", "swap", path("b"), 501, 2**63 - 1, path("c"), inside=paid(501))
+    asked("swap once more", exchange(500, 100), "a", "a", "swap", path("a"), 500, 100, "after", 999, inside=paid(500))
+    tx, back = [bytes.fromhex(t) for t in re.findall(r"^(?:tx|back) (\w+)$", pq("swap", path("a"), 500, 100).stdout, re.M)]; (says, work, wrote, read, _), more = declared(tx), declared(back); every, room = sorted(says[0] + says[1]), 34199 + 27692
+    check("what a swap brings back", more[0] == [[], every] and sorted(more[4] or []) == [k for k in every if k[0] not in ("account", "nonce")] and more[1:4] == (work + 250 * room, wrote + 4096 + room, read + 4096 + room) and more[2] <= 132096 and u32(back, 40) - u32(tx, 40) == 3 * 10**7 + 500 * room)
+    check("the page has another address for USDC", key(2, U) in open("wallet/public/app.js").read())
+    check("what a swap touches", says == [sorted([("instance", x.hex()) for x in (xlm, U, router, W)] + [("code", x.hex()) for x in (wasm, router_code, pool_code)] + [("account", strkey(usdc[5:]))]),
+        sorted([("balance", t.hex(), who.hex()) for t in (xlm, U) for who in (W, pool)] + [("instance", pool.hex()), ("nonce", W.hex())])])
     # The same once more: the same call with a number of its own, which follows from the ledger and from nothing else.
     more = [("pay", path("a"), key(6, G), 5), ("send", path("a"), "own", key(6, G), 10), ("mint", path("a"), 9), ("pay", path("b"), key(6, G), 5, path("a"))]
     calls = [call(xlm, "transfer", attacks.contract(W), attacks.account(G), attacks.i128(5)), call(T, "transfer", attacks.contract(W), attacks.account(G), attacks.i128(10)), call(T, "mint", attacks.contract(W), attacks.i128(9))]
@@ -140,7 +156,7 @@ def commands(d):
     refused("exists already", "wallet", path("b"))
     good = key(6, issuer)
     for word in "", "USDC", f":{good}", "USDC:", f"US-C:{good}", f"ABCDEFGHIJKLM:{good}", f"USDC:{other(good)}", f"USDC:{key(2, C)}", f"USDC:{good}:", good, other(key(2, T)): refused("TOKEN is", "send", path("a"), word, key(6, G), 5)
-    for word in "", 0, -1, "1.5", "1e3", 2**63, 2**64 + 5: refused("the amount is", "send", path("a"), key(2, T), key(6, G), word); refused("the amount is", "mint", path("a"), word)
+    for word in "", 0, -1, "1.5", "1e3", 2**63, 2**64 + 5: refused("the amount is", "send", path("a"), key(2, T), key(6, G), word); refused("the amount is", "mint", path("a"), word); refused("STROOPS and LEAST", "swap", path("a"), word, 5); refused("STROOPS and LEAST", "swap", path("a"), 5, word)
     refused("the amount is", "send", path("a"), key(2, T), at, 5); refused("not valid", "send", path("a"), key(2, T), other(key(6, G)), 5); refused("not valid", "send", path("a"), key(2, T), "M" + "A" * 68, 5)
     for words in (names["a"],), (names["b"], names["b"]), (names["b"], names["a"]): refused("name every key once", "allow", path("a"), *words)
     for word in at, said(first, "G"), other(names["b"]), names["b"][:-1], "": refused("KEY is what", "allow", path("a"), names["c"], word)
@@ -149,6 +165,7 @@ def commands(d):
         refused("it is pq", *words, "after", 5, 6)
     for words in ("fund", path("a"), 5), ("token", path("a")), ("allow", path("a")), ("renew", path("a"), 5), ("wallet", path("a")): refused("KEY is what" if words[0] == "allow" else "it is pq", *words, "after", 5)
     refused("it is pq allow", "allow", path("a"), *[names[k] for k in "bcdefghb"]); refused("it is pq allow", "allow")
+    for word in "own", at, "USDC", "": refused("ASSET is", "moved", at, 1, 1, word)
     refused("may already exist", "keygen", path("a"))
     for word in other(at), names["b"], "": refused("WALLET is", "keygen", path("x"), word); check("a file was made for a wrong address", not os.path.exists(path("x")))
     # A key file with one line is the first key of its own wallet. What follows has to be the address of another, whole.
@@ -197,11 +214,11 @@ def declared(tx):
             if tx[start:start + 7] != b"\0\0\0\1\0\0\0" or tx[start + 7] > 1: continue
             at, sets, archived = start + 8, [], None
             if tx[start + 7]:                                                 # a list of entries that may be archived
-                if u32(tx, at) > 10: raise ValueError
+                if u32(tx, at) > 16: raise ValueError
                 archived = [u32(tx, at + 4 + 4 * i) for i in range(u32(tx, at))]; at += 4 + 4 * u32(tx, at)
             for _ in range(2):
                 n, at, keys = u32(tx, at), at + 4, []
-                if n > 10: raise ValueError
+                if n > 16: raise ValueError
                 for _ in range(n): k, at = key(tx, at); keys.append(k)
                 sets.append(sorted(keys))
             if archived is not None: archived = [keys[i] for i in archived]  # of those it writes, in that order
@@ -306,10 +323,10 @@ MUTANTS = [ # what is broken, the file, what is there, what takes its place
     ("the results can be any", "src/store.c", "r.bad || !equal(h, want, 32) ?", "r.bad ?"),
     ("the events can be any", "src/store.c", "if (!equal(h, t.success_hash, 32)) return false;", ""),
     ("events of failed calls count", "src/store.c", "if (!equal(t.success_hash, none, 32)) {", "{ if (equal(t.success_hash, none, 32)) goto see; see:;"),
-    ("any contract's transfer is XLM", "src/store.c", "!equal(r_hash(&e), m->xlm, 32)", "!r_hash(&e)"),
+    ("any contract's transfer is XLM", "src/store.c", "!equal(r_hash(&e), m->token, 32)", "!r_hash(&e)"),
     ("paying oneself brings money", "src/store.c", "ours[0] != ours[1]", "(ours[0] || ours[1])"),
     ("only half of an amount is read", "src/store.c", "kind != SCV_I128 || r_u64(&e)", "kind != SCV_I128 || (r_u64(&e) && false)"),
-    ("what the network says is taken for the contract", "src/store.c", "m->xlm, 32) || r_u32(&e) != 1 ||", "m->xlm, 32) || (r_u32(&e) != 1 && false) ||"),
+    ("what the network says is taken for the contract", "src/store.c", "m->token, 32) || r_u32(&e) != 1 ||", "m->token, 32) || (r_u32(&e) != 1 && false) ||"),
     ("any event is a transfer", "src/store.c", ' || !equal(name, "transfer", 8)', ""),
     ("fee bumps are not looked into", "src/store.c", "if (load32be(hash + 40) == 1) hash += 44;", ""),
     ("the file can be another ledger's", "src/store.c", "r_u32(&r) != ledger || r_u32(&r) != ledger ||", "!r_u32(&r) || !r_u32(&r) ||"),
@@ -373,6 +390,11 @@ MUTANTS = [ # what is broken, the file, what is there, what takes its place
     ("tokens: what is offered is not enough", "pq/pq.c", "FEE = 1000000 }", "FEE = 10000 }"),
     ("tokens: rent for a day less", "pq/pq.c", "x->days * 17280 - 1 :", "(x->days - 1) * 17280 - 1 :"),
     ("tokens: no room to bring back all the code", "pq/pq.c", "4096 + (x->maker ? TOKEN_BYTES : 0)", "4096"),
+    ("swap: the payment inside is not agreed to", "pq/pq.c", "x->swap ? &x->pays : null", "null"),
+    ("swap: any price will do", "pq/pq.c", "w_u64(w, (u64)least);", "w_u64(w, 1);"),
+    ("swap: the pool is only read", "pq/pq.c", "footprint_add(f, true), POOL.key", "footprint_add(f, false), POOL.key"),
+    ("swap: the payer gets what comes out", "pq/pq.c", "    w_holder(w, &m->at); w_u32(w, SCV_U64);", "    w_holder(w, &m->maker); w_u32(w, SCV_U64);"),
+    ("swap: no room to bring its code back", "pq/pq.c", " r->code_bytes = SWAP_BYTES;", ""),
     ("keys: one can be there twice", "pq/pq.c", "        if (equal(ids[k], ids[k - 1], 32)) return false;\n", ""),
 ]
 def mutant(a):
@@ -381,7 +403,7 @@ def mutant(a):
     for t in "src", "pq": shutil.copytree(t, f"{d}/{t}")
     text = swap(open(f"{d}/{file}").read(), (old, new))
     open(f"{d}/{file}", "w").write(text)
-    if what.startswith(("tokens", "once more")): cc(f"{d}/probe", f"{d}/pq/probe.c"); return what, [n for n, w in (("commands", lambda: commands(d)), ("host", lambda: not host(f"{d}/probe", True))) if w()][:1]
+    if what.startswith(("tokens", "once more", "swap")): cc(f"{d}/probe", f"{d}/pq/probe.c"); return what, [n for n, w in (("commands", lambda: commands(d)), ("host", lambda: not host(f"{d}/probe", True))) if w()][:1]
     if what.startswith("keys"): cc(f"{d}/probe", f"{d}/pq/probe.c"); return what, [n for n, w in (("lists", lists(f"{d}/probe")), ("commands", commands(d))) if w]
     return what, games(d)[0]
 def mutants():

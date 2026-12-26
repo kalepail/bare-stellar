@@ -85,7 +85,7 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px
 .balance { display: flex; align-items: baseline; gap: 10px; font-weight: 800; letter-spacing: -.045em; white-space: nowrap;
   font-size: min(80px, calc((100vw - 110px) / (var(--digits, 5) * .56))); line-height: 1; }
 .unit { font-size: clamp(16px, .3em, 32px); font-weight: 600; letter-spacing: 0; }
-#own { margin-top: 12px; }
+#own, #get-usdc { margin-top: 12px; }
 #receive, #send, #activity, #tokens, #backup, #key, .page section { border-top: 2px solid var(--ink); padding-top: 16px; }
 #receive { display: grid; grid-template-columns: 1fr auto; column-gap: 16px; align-items: center; }
 #receive button { grid-area: 1 / 2 / 3; }

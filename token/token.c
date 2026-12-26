@@ -91,7 +91,7 @@ static bool tx_create(transaction *t, const u8 network[32], const tx_params *p, 
 static bool tx_call(transaction *t, const u8 network[32], const tx_params *p, const keypair *payer, const void *what) {
     static footprint f; const job *x = what;
     touch(&f, x);
-    return tx_invoke(t, network, p, payer, &(invocation){x->at.key, x->function, x->argc, &x->args}, x->agree, &f, (tx_resources){.instructions = 1000000, .write_bytes = 4096, .fee = 60000000});
+    return tx_invoke(t, network, p, payer, &(invocation){x->at.key, x->function, x->argc, &x->args, null}, x->agree, &f, (tx_resources){.instructions = 1000000, .write_bytes = 4096, .fee = 60000000});
 }
 
 // G..., C..., or either with :NUMBER behind it, for a muxed one.

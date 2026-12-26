@@ -57,12 +57,12 @@ ENTRY {
     __builtin_memset(salt, 3, 32);
     p.seq++;
     footprint_begin(&f); w_instance_key(footprint_add(&f, false), id); w_code_key(footprint_add(&f, false), wasm_hash);
-    expect("invoke f()", tx_invoke(&t, net, &p, &k, &(invocation){id, "f", 0, &args}, false, &f, (tx_resources){.instructions = 400000, .fee = 10000}), 324,
+    expect("invoke f()", tx_invoke(&t, net, &p, &k, &(invocation){id, "f", 0, &args, null}, false, &f, (tx_resources){.instructions = 400000, .fee = 10000}), 324,
            "07faf7556b9178ba38d7220cc5e2345eb7b2f426c037f0cd88e772f672cb4452",
            "657cb5328110eb51f70ef243f03a7ff556769c8aadef6adbae2b521a3ca7cae1ca112a73f2c8d6049ab1a07fc578b4e71cf737d9a28010f05cdb584ed1a47b05");
     p.seq++;
     w_u32(&args, SCV_U32); w_u32(&args, 7);
-    expect("invoke g(7)", tx_invoke(&t, net, &p, &k, &(invocation){id, "g", 1, &args}, false, &f, (tx_resources){.instructions = 400000, .fee = 10000}), 332,
+    expect("invoke g(7)", tx_invoke(&t, net, &p, &k, &(invocation){id, "g", 1, &args, null}, false, &f, (tx_resources){.instructions = 400000, .fee = 10000}), 332,
            "d3f35bffe1285e4a3be61c207dadda2db6413794b18dec6dd6b00996f8602fe8",
            "350234724b9c43503aa692ca7a519ffa80ebf86646392f149846fbadbb860c7212703edaa5e3950253b1ef493db3446e9586770328a8a37082b34a8190699200");
     p.max_ledger = 6402632; p.seq = (6402631ll << 32) + 1;

@@ -112,17 +112,17 @@ static bool each_event(reader did, void (*each)(reader event, const u8 *tx_hash,
     return !did.bad;
 }
 
-// Whether an event is XLM that went to or from an address.
-typedef struct { u8 xlm[32], address[44]; usize size; } mover;  // the address as an event has it
+// Whether an event is XLM, or another of Stellar's assets, that went to or from an address.
+typedef struct { u8 token[32], address[44]; usize size; } mover;  // the address as an event has it
 typedef struct { bool in; u64 amount; const u8 *other; } move;
-static void mover_of(mover *m, const u8 network[32], const holder *who) {
+static void mover_of(mover *m, const u8 token[32], const holder *who) {
     writer w = {.p = m->address, .cap = sizeof m->address};
-    xlm_contract(m->xlm, network); w_holder(&w, who); m->size = w.len;
+    copy(m->token, token, 32); w_holder(&w, who); m->size = w.len;
 }
 static bool read_move(reader e, const mover *m, move *out) {   // no extension | contract | an ordinary event | first form | what, from, to, asset | how much
     const u8 *side[3]; u32 n;
     walk(&e, "z");
-    if (r_u32(&e) != 1 || !equal(r_hash(&e), m->xlm, 32) || r_u32(&e) != 1 || r_u32(&e) || r_u32(&e) != 4 || r_u32(&e) != SCV_SYMBOL) return false;
+    if (r_u32(&e) != 1 || !equal(r_hash(&e), m->token, 32) || r_u32(&e) != 1 || r_u32(&e) || r_u32(&e) != 4 || r_u32(&e) != SCV_SYMBOL) return false;
     const u8 *name = r_var(&e, &n, 32);
     if (!name || n != 8 || !equal(name, "transfer", 8)) return false;
     side[0] = e.p; walk(&e, "V"); side[1] = e.p; walk(&e, "V"); side[2] = e.p; walk(&e, "V");

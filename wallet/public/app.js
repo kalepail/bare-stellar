@@ -51,11 +51,11 @@ const proven = said => /^succeeded,/m.test(said) ? 'confirmed' : /^failed,/m.tes
 // asked: the ledger of the archive's last answer. The next one says what changed since then, also if the hints left something out
 // items: { id, kind, to, from, token, amount, at, state, hash, until, ledger, header, line, told }, newest first. token: its id. amount is in
 // the smallest unit, less than 0 if sent. line: which proven transfer it is. told: not proven here, it follows from the archive's answer.
-// over: see became. after: see send.
+// over: see became. after: see send. swap: it was paid to Soroswap for USDC.
 // Only what was paid in XLM can be found in the ledgers later. If anything else was cut short, its state is unknown
 // This is a demo that only goes forward. Whatever does not fit this page, this contract or this network is thrown away.
 const load = () => JSON.parse(localStorage.getItem(NAME));
-const restart = () => { sending = ''; adding = making = false; location.reload(); };
+const restart = () => { sending = ''; adding = making = swapping = false; location.reload(); };
 const fresh = () => { localStorage.clear(); restart(); };
 const save = w => { localStorage.setItem(NAME, JSON.stringify(w)); show(); };
 const change = f => { const w = load(); if (w) { f(w); save(w); } };
@@ -296,14 +296,15 @@ function became(id, state, over = true) {
   if (x.kind === 'token' && state === 'failed') w.items = w.items.filter(i => i !== x); // the wallet has one already
   if (x.kind === 'mint' && state === 'failed') w.tokens = w.tokens.filter(t => t.id !== 'own' || balance(w, t)); // or it has none after all
   save(w);
-  if (x.kind === 'sent' && state === 'failed') $('said').textContent = `${sum(-BigInt(x.amount), x.token ? unit(x.token) : XLM)} to ${short(x.to)} didn’t go through.`; // another one may have been sent since
+  if (x.swap && state === 'failed') $('swap-said').textContent = 'The swap didn’t go through, so you still have the XLM.';
+  else if (x.kind === 'sent' && state === 'failed') $('said').textContent = `${sum(-BigInt(x.amount), x.token ? unit(x.token) : XLM)} to ${short(x.to)} didn’t go through.`; // another one may have been sent since
 }
 const cut = x => { x.state = x.kind === 'sent' && !x.token ? 'lost' : 'unknown'; }; // nobody is working on it any more
 // Whatever spends or changes something goes through here, one at a time in all tabs. twice: what to say if it was sent already.
 // To the program, the same again within a minute is a second try, unless it is told `after` which ledger. So it is, if that is known. If the last
 // one was in doubt when this was asked for, this one says what that one said, and then only one of them can count.
 async function send(item, args, sent, twice) {
-  const { address, items } = load(), x = item.amount && items.find(x => ['kind', 'to', 'token', 'amount'].every(k => x[k] === item[k]));
+  const { address, items } = load(), x = item.amount && items.find(x => ['kind', 'swap', 'to', 'token', 'amount'].every(k => x[k] === item[k]));
   const after = x && ((counts(x) || (x.state === 'failed' && x.over)) && x.ledger || x.after);
   if (after) { item.after = after; args.push('after', String(after)); }
   return navigator.locks.request(NAME, () => load()?.address === address ? carryOut(item, args, sent, twice) : { text: '' }); // or the wallet was removed meanwhile
@@ -343,7 +344,7 @@ const carryOut = (item, args, sent, twice) => new Promise(done => {
     else { change(w => { const x = w.items.find(x => x.id === id); if (x) cut(x); }); done({ ok: true, text: /^somebody else sent/m.test(said) ? twice : 'The connection broke while sending. Please check your balance and Activity before you try again.' }); }
   });
 });
-addEventListener('beforeunload', e => { if (sending || adding || making) e.preventDefault(); });
+addEventListener('beforeunload', e => { if (sending || adding || making || swapping) e.preventDefault(); });
 
 // ---- a backup key --------------------------------------------------------------------------------
 
@@ -375,8 +376,11 @@ $('add-key').onclick = async () => {
 // have one of its own of. Nothing here proves what others send. The archive says it, and this page adds what it sent itself since then.
 const OWN = { id: 'own', name: 'coins', label: 'Your token' };
 const USDC = 'USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5'; // https://developers.circle.com/stablecoins/usdc-contract-addresses
+// Soroswap's pool of XLM and USDC. For Activity a swap is a payment to it, and what it gives for that is received from it. See pq.c, which has the same address.
+const POOL = 'CCBX3NZTCQLQFSPG7HBOKL4P2RVPOPVFHDNRTOSCCJWBTPL2GHEH7RQS', SWAP = 500000000n, LEAST = 100000000n;
+const USDC_AT = 'CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA'; // its contract
 const unit = id => ({ name: id.includes(':') ? id.split(':')[0] : 'coins' });
-let making = false;
+let making = false, swapping = false;
 const add = (token, read) => change(w => { if (!w.tokens.some(t => t.at === token.at)) w.tokens.push({ ...token, read }); });
 const held = async token => { const { ledger, amount } = await look(load().address, 0, token.at); add(token, { ledger, amount: amount ?? '0' }); };
 async function knownOwn() { // if the wallet has made one before
@@ -400,6 +404,29 @@ $('make-token').onclick = make(async () => {
   add({ ...OWN, at: load().own }, { ledger: 0, amount: '0' }); nextTokens = 0; // the archive says what else it has, if it was there before
   return mint();
 });
+$('swap').onclick = async () => {
+  if (swapping) return;
+  if (balance(load()) < SWAP) { $('swap-said').textContent = `You need ${sum(SWAP, XLM)} for this.`; return; }
+  swapping = true; $('swap-said').textContent = '';
+  add({ id: USDC, at: USDC_AT, ...unit(USDC), label: `USDC of ${short(USDC.split(':')[1])}` }, { ledger: 0, amount: '0' }); nextTokens = 0; // as with a token of its own
+  const said = await send({ kind: 'sent', swap: true, to: POOL, amount: String(-SWAP) }, ['swap', 'key', String(SWAP), String(LEAST)], 'Sent. Your USDC will show here once this is confirmed.',
+    'This was already asked for a moment ago, so it wasn’t done again. Please check Activity before you try again.');
+  swapping = false; $('swap-said').textContent = said.text; show();
+};
+// What the pool gave for each swap, from the ledger's file, unless the archive's answer for USDC is newer and has it in it. false: not all is known yet.
+async function swapped() {
+  const { address, tokens, items } = load(), usdc = tokens.find(t => t.id === USDC), listed = (items, x) => items.some(i => i.token === USDC && i.hash === x.hash);
+  let all = true;
+  for (const x of items) if (usdc && x.swap && x.state === 'confirmed' && !x.told && x.ledger > usdc.read.ledger && !listed(items, x)) {
+    const { code, said } = await pq(['moved', address, String(x.ledger), String(x.ledger), USDC], {}), got = said.match(new RegExp(`^received (\\d+) stroops from ${POOL} in transaction ${x.hash}$`, 'm'));
+    if (code || !got) { all = false; continue; }
+    change(w => { // another tab may have been first, or the wallet is another one now
+      const i = w.items.findIndex(i => i.id === x.id && i.hash === x.hash);
+      if (i >= 0 && !listed(w.items, x)) w.items.splice(i, 0, { id: `${x.hash} ${USDC}`, kind: 'received', from: POOL, token: USDC, amount: got[1], at: x.at, state: 'confirmed', ledger: x.ledger, hash: x.hash });
+    });
+  }
+  return all;
+}
 $('token').oninput = () => { if ($('token').hasAttribute('aria-invalid')) wrong('token', ''); };
 $('usdc').onclick = () => { $('token').value = USDC; wrong('token', ''); $('add-token').focus(); };
 $('add').onsubmit = async e => {
@@ -463,6 +490,7 @@ async function refresh() {
         read(w, n);
       });
     }
+    stuck ||= !await swapped();
     if (Date.now() > nextTokens) { nextTokens = Date.now() + 60000; await lookAgain(last); } // most of the time, there is no newer state yet
     trouble = false;
   } catch { trouble = stuck = true; }
@@ -521,6 +549,8 @@ function draw() {
   $('own').hidden = w.tokens.some(t => t.id === 'own');
   $('make-token').disabled = making;
   $('make-token').textContent = making ? 'Making it…' : 'Make my token';
+  $('swap').disabled = swapping;
+  $('swap').textContent = swapping ? 'Swapping…' : `Swap ${sum(SWAP, XLM)} for USDC`;
   const tokens = $('token-list').cloneNode();
   tokens.append(...w.tokens.map(t => {
     const li = $('token-item').content.cloneNode(true), a = li.querySelector('a'), b = li.querySelector('button');
@@ -537,7 +567,7 @@ function draw() {
   const list = $('items').cloneNode();
   list.append(...w.items.slice(0, all ? undefined : 6).map(x => {
     const li = $('item').content.cloneNode(true), a = li.querySelector('a'), state = li.querySelector('.state'), n = BigInt(x.amount ?? 0);
-    a.textContent = { sent: `Sent to ${short(x.to ?? '')}`, faucet: 'From the test faucet', made: 'Wallet created', key: x.state === 'confirmed' ? 'Backup key added' : 'New backup key', received: x.from ? `Received from ${short(x.from)}` : 'Received', elsewhere: 'Sent from somewhere else', token: x.state === 'confirmed' ? 'Your token made' : 'Your token', mint: 'More of your token' }[x.kind];
+    a.textContent = { sent: x.swap ? (x.state === 'confirmed' ? 'Swapped for USDC' : 'Swap for USDC') : `Sent to ${short(x.to ?? '')}`, faucet: 'From the test faucet', made: 'Wallet created', key: x.state === 'confirmed' ? 'Backup key added' : 'New backup key', received: x.token ? 'Received for XLM' : x.from ? `Received from ${short(x.from)}` : 'Received', elsewhere: 'Sent from somewhere else', token: x.state === 'confirmed' ? 'Your token made' : 'Your token', mint: 'More of your token' }[x.kind];
     if (x.hash && (x.ledger || x.state === 'unknown')) a.href = `${EXPLORER}tx/${x.hash}`;
     const t = x.token ? unit(x.token) : XLM, size = n > 0n ? n : -n;
     if (n) li.querySelector('.what span').textContent = (n > 0n ? '+' : '−') + sum(size, t);
@@ -545,7 +575,7 @@ function draw() {
     state.textContent = {
       sending: 'Sending…', sent: 'Sent. Checking that it went through…', confirmed: `${time(x.at)}, ${x.told ? 'according to Stellar’s archive' : 'confirmed'}`, lost: 'Interrupted. In about a minute, this will say whether it went through.',
       unknown: `Interrupted. This page can’t tell whether it ${x.kind === 'key' ? 'was added' : 'went through'}. The link above may tell you.`,
-      failed: !x.hash ? 'Interrupted before it was sent.' : `Didn’t go through.${x.token?.includes(':') && x.to?.[0] === 'G' ? ` An account only gets ${t.name} if it has added it before.` : !x.token && x.to?.[0] === 'G' && n > -10000000n ? ' An address that nobody has used yet needs at least 1 XLM.' : ' This browser’s key may have been replaced, and then it no longer works.'}`,
+      failed: !x.hash ? 'Interrupted before it was sent.' : `Didn’t go through.${x.swap ? ` ${sum(SWAP, XLM)} may be worth less than ${sum(LEAST, unit(USDC))} on Soroswap now, or this browser’s key may have been replaced.` : x.token?.includes(':') && x.to?.[0] === 'G' ? ` An account only gets ${t.name} if it has added it before.` : !x.token && x.to?.[0] === 'G' && n > -10000000n ? ' An address that nobody has used yet needs at least 1 XLM.' : ' This browser’s key may have been replaced, and then it no longer works.'}`,
     }[x.state];
     return li;
   }));

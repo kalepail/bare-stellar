@@ -179,13 +179,13 @@ static bool tx_create_contract(transaction *t, const u8 network[32], const tx_pa
     return tx_sign(t, k);
 }
 
-typedef struct { const u8 *contract; const char *function; u32 argc; const writer *args; } invocation; // args: encoded SCVals
+typedef struct invocation { const u8 *contract; const char *function; u32 argc; const writer *args; const struct invocation *inside; } invocation; // args: encoded SCVals. inside: a call that this one makes, if whoever agrees has to agree to that as well
 static void w_invocation(writer *w, const invocation *i) {
     w_u32(w, 0);
     w_contract(w, i->contract); w_var(w, i->function, str_len(i->function)); w_u32(w, i->argc); w_raw(w, i->args->p, i->args->len);
     w->bad |= i->args->bad;
 }
-static void w_agreed(writer *w, const invocation *call) { w_invocation(w, call); w_u32(w, 0); } // what somebody agrees to: a call, and none inside it
+static void w_agreed(writer *w, const invocation *call) { w_invocation(w, call); w_u32(w, call->inside != null); if (call->inside) w_agreed(w, call->inside); } // what somebody agrees to: a call, and at most one inside it
 // What a wallet signs is good by itself: anybody who sees it can deliver it in a transaction of their own. So a sequence number does not keep a payment from being made twice, and the permission's own number has to. It follows from
 // what is asked for, the window and the owner's secret, and nothing else. However often a request is built again, and whoever
 // sends it, in one window it is the same permission, which the network takes once. It ends with the window, before the next one

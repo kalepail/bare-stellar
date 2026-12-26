@@ -6,6 +6,7 @@ static void check(bool ok, const char *what) { print(ok ? "ok    " : "FAIL  "); 
 #define WORDS(w, ...) do { const u32 v_[] = {__VA_ARGS__}; for (usize i_ = 0; i_ < countof(v_); i_++) w_u32(w, v_[i_]); } while (0)
 
 enum { N = 7 };
+static const u8 *asked;                                        // the token whose transfers are looked for
 static u8 xlm[32], mine[32], theirs[32], header_hash[32], b[8192], results[2048];
 static u8 before[32]; static holder me = {true, {0x33}}, other = {false, {0x44}};
 
@@ -58,15 +59,14 @@ static i64 total; static u32 seen;
 static void add(reader e, const u8 *hash, const void *what) { move m; (void)hash; if (read_move(e, what, &m)) { total += m.in ? (i64)m.amount : -(i64)m.amount; seen++; } }
 static i64 moves(usize n) {                                    // what came in minus what went out, or -1 if the file is not believed
     reader did; mover m;
-    static const u8 network[32] = {9};
-    mover_of(&m, network, &me); total = 0; seen = 0;
+    mover_of(&m, asked, &me); total = 0; seen = 0;
     return check_ledger(r_over(b, n), N, header_hash, &did, before) == RESULT_OK && each_event(did, add, &m) ? total : -1;
 }
 
 ENTRY {
     (void)argc; (void)argv;
     static const u8 network[32] = {9};
-    xlm_contract(xlm, network); __builtin_memset(mine, 0x55, 32); __builtin_memset(theirs, 0x77, 32);
+    xlm_contract(xlm, network); asked = xlm; __builtin_memset(mine, 0x55, 32); __builtin_memset(theirs, 0x77, 32);
     const act in = {mine, xlm, 1000, &other, &me, true, false, false, "transfer", -2, OP_INVOKE_HOST_FUNCTION, 1, 0};
     act failed = in, more = in, stranger = in, bumped = in, bumped_failed = in, out = in, numbered = in, coin = in, renamed = in, elsewhere = in, around = in, huge = in, system = in;
     failed.worked = false; more.amount = 9000; stranger.hash = theirs; bumped.bump = true; bumped_failed.bump = true; bumped_failed.worked = false;
@@ -110,6 +110,11 @@ ENTRY {
     check(moves(n) == 1000, "money for an address with a number comes to the address");
     n = make(&coin, &coin, &coin, 1, false);
     check(moves(n) == 0 && !seen, "a coin of the same name from another contract is not XLM");
+    asked = theirs;
+    check(moves(n) == 1000, "but it counts if that contract is asked for");
+    n = make(&in, &in, &in, 1, false);
+    check(moves(n) == 0 && !seen, "and then XLM does not");
+    asked = xlm;
     n = make(&renamed, &renamed, &renamed, 1, false);
     check(moves(n) == 0 && !seen, "nor is every event of XLM a transfer");
     n = make(&elsewhere, &elsewhere, &elsewhere, 1, false);
