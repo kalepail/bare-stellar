@@ -459,8 +459,8 @@ async function look(w, said, ledgers, archive = 191, silent, code = 0, meanwhile
   const btn = { replaceChildren(...parts) { this.parts = parts; } };
   new Function('document', `${between(APP, 'const brief =', '\n// An address')}\nreturn brief;`)({ createElement: () => ({}) })(btn, G);
   const topHeaders = read('wallet/public/_headers').split(/\n(?=\/)/)[0];
-  check('chips show 8 + 8 and _headers sets Cross-Origin-Opener-Policy: same-origin',
-    btn.parts[0] === G.slice(0, 8) && btn.parts[2] === G.slice(-8) && /^\s+Cross-Origin-Opener-Policy:\s*same-origin$/m.test(topHeaders), JSON.stringify([btn.parts, topHeaders]));
+  check('chips show 8 + 8 and _headers keeps openers and plain http away',
+    btn.parts[0] === G.slice(0, 8) && btn.parts[2] === G.slice(-8) && /^\s+Cross-Origin-Opener-Policy:\s*same-origin$/m.test(topHeaders) && /^\s+Strict-Transport-Security:\s*max-age=31536000$/m.test(topHeaders), JSON.stringify([btn.parts, topHeaders]));
 }
 {
   const w = { items: [{ kind: 'sent', to: THEM, amount: '-5', state: 'lost', until: 111 }], read: { ledger: 100, amount: '100' }, tokens: [] }, proven = structuredClone(w);
@@ -626,6 +626,10 @@ check('and it does not ask again at once', await refuses(list(none, 5)) && files
   await parts['make-key'].onclick(); await parts['add-key'].onclick();
   const saved = (await pq(['address', 'key'], { key: new TextEncoder().encode(shown) })).said;
   check('a backup key: the one that is shown is the one that is added, and it opens this wallet', same(sent, [['allow', 'key', saved.match(/\bX\w{55}/)?.[0]]]) && saved.match(/\bC\w{55}/)[0] === address && saved.match(/\bG\w{55}/)[0] !== a.said.match(/\bG\w{55}/)[0], JSON.stringify(sent));
+}
+{ // the page says that a browser may delete the key, unless the browser has promised not to
+  const line = APP.match(/^navigator\.storage.*$/m)[0], says = async storage => { const note = { hidden: false }; new Function('navigator', '$', line)({ storage }, () => note); await new Promise(done => setTimeout(done)); return !note.hidden; };
+  check('the page says that the browser may delete the key, unless the browser has promised to keep it', same(await Promise.all([says({ persist: async () => true }), says({ persist: async () => false }), says({ persist: async () => { throw new Error('no'); } }), says()]), [false, true, true, true]) && /<span id="fleeting">/.test(read('wallet/public/index.html')));
 }
 console.log(failed ? 'FAILED' : 'all passed');
 process.exit(failed ? 1 : 0);

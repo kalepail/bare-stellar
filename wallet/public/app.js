@@ -682,7 +682,7 @@ addEventListener('storage', e => { // another tab changed something, or removed 
 document.addEventListener('visibilitychange', refresh);
 setInterval(() => { if (Date.now() >= next) refresh(); }, 250);
 show();
-navigator.storage?.persist?.();
+navigator.storage?.persist?.().then(kept => { $('fleeting').hidden = kept; }).catch(() => {}); // unless the browser promises to keep the key, the page says that it may not
 // The wallet's address and its token's follow from the key and the contracts. If only the token's changed, drop the old one from the view;
 // if the wallet's changed, stop and let the owner copy or remove the key.
 const kept = load();
