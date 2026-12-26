@@ -358,7 +358,7 @@ const works = 'succeeded, fee 5 stroops\n', fails = 'failed, fee 5 stroops\n', t
     const ui = {}, asked = []; let opened = null, gifted = 0;
     const $ = id => ui[id] ??= { value: at ? `${S}\n${at}` : S, hasAttribute: () => false, setAttribute() {}, removeAttribute() {}, focus() {}, onclick() {} };
     const stub = { $, keyFile: () => ({}), pq: async () => ({ code: 0, said: `account ${G}\nkey     ${X}\ntoken   ${OTHER}\nwallet  ${at || C}\n` }),
-      ask: async path => { asked.push(path); if (path.startsWith('/keys/')) { if (keys === 'error') throw new Error('500'); return { keys }; } if (path === '/ledgers') return recent ? { 101: [(at || C).slice(0, 8)] } : { 101: [] }; return { ledger: 100, amount }; },
+      ask: async path => { asked.push(path); if (path.startsWith('/keys/')) { if (keys === 'error') throw new Error('500'); return { ledger: 100, at: 5, keys }; } if (path === '/ledgers') return recent ? { 101: [(at || C).slice(0, 8)] } : { 101: [] }; return { ledger: 100, amount }; },
       gift: async () => { gifted++; }, begin: w => { opened = w; }, refresh() {}, keep() {}, knownOwn: async () => {}, scrollTo() {} };
     new Function(...Object.keys(stub), `const XLM = { at: 'XLM' };\n${between(APP, 'function kindOf', '\nfunction time')}\n${between(APP, 'const unreachable', '\nasync function ask')}\n${between(APP, 'const look =', "\n$('create').onclick")}\n${between(APP, "$('restore').onsubmit", '\n// ---- sending')}\n${between(APP, 'function wrong(', '\nfunction checkTo')}`)(...Object.values(stub));
     await $('restore').onsubmit({ preventDefault() {} });
@@ -370,7 +370,7 @@ const works = 'succeeded, fee 5 stroops\n', fails = 'failed, fee 5 stroops\n', t
   ]);
   check('a key that the wallet does not obey does not open it, nor ask the faucet, and errors say unreachable',
     !!okBackup.opened && okBackup.gifted === 1 && !badBackup.opened && !badBackup.gifted && /6/.test(badBackup.err) && !nullBackup.opened && !nullBackup.gifted && /6/.test(nullBackup.err)
-    && !!nullFirst.opened && !nullFirst.gifted && !badFirst.opened && /6/.test(badFirst.err) && !!okFirst.opened && !errKeys.opened && !errKeys.gifted && /Can’t reach/.test(errKeys.err) && noXlm.opened?.read.amount === '0',
+    && !!nullFirst.opened && !nullFirst.gifted && !badFirst.opened && /6/.test(badFirst.err) && !!okFirst.opened && !errKeys.opened && !errKeys.gifted && /Can’t reach/.test(errKeys.err) && noXlm.opened?.read.amount === '0' && same(okBackup.opened.listed, { ledger: 100, at: 5, count: 1 }),
     JSON.stringify([okBackup, badBackup, nullBackup, nullFirst, badFirst, okFirst, errKeys].map(r => [!!r.opened, r.gifted, r.err])));
 }
 
@@ -517,7 +517,7 @@ async function answer(address, since, levels, { broken, limit = 1000, damaged, t
     read++; return new Response(files[url.match(/bucket-(\w+)/)[1]]);
   };
   const ok = which => ({ limit: async ({ key }) => { limited.push([which, key]); return { success: ++asked <= limit }; } });
-  const r = await worker.fetch(new Request(`https://x.test/${path}`, { headers: ip ? { 'CF-Connecting-IP': ip } : {} }), { LIMIT: ok('LIMIT'), LARGE: ok('LARGE') }, { waitUntil: p => p });
+  const r = await worker.fetch(new Request(`https://x.test/${path}`, { headers: ip ? { 'CF-Connecting-IP': ip } : {} }), { LIMIT: ok('LIMIT'), LARGE: ok('LARGE'), ALL: ok('ALL') }, { waitUntil: p => p });
   return { status: r.status, read, limited, ...r.ok && await r.json() };
 }
 const L = 6500000, refuses = f => f.then(() => false, () => true);
@@ -551,31 +551,46 @@ const WCODE = createHash('sha256').update(readFileSync('wallet/public/contracts/
 const WINSTANCE = (ks, { code = WCODE, count = ks.length, val = words(13, 0), head = words(1, 1, 1, 17, 1) } = {}) =>
   row(Buffer.concat([words(0, L, 6, 0), ITSELF, words(19, 0), Buffer.from(code, 'hex'), head, u32(count), ...ks.map(k => Buffer.concat([words(13, 32), Buffer.from(k, 'hex'), val])), words(0)]));
 const k1 = '11'.repeat(32), k2 = '22'.repeat(32), many = Array.from({ length: 20 }, (_, i) => i.toString(16).padStart(2, '0').repeat(32)), tooMany = Array.from({ length: 200 }, (_, i) => i.toString(16).padStart(4, '0').repeat(16));
-const askKeys = (rows, more = {}) => answer(C, 0, { 1: [rows] }, { path: `keys/${T}`, ...more });
+const askKeys = (rows, more = {}) => answer(C, 0, { 1: [rows] }, { path: `keys/${T}/0`, ...more });
 check('/keys returns the wallet keys for valid instances, null otherwise, throws if longer than kept, and checks address and limits',
   same((await askKeys([WINSTANCE([k1, k2])])).keys, [k1, k2]) && same((await askKeys([WINSTANCE(many)])).keys, many)
   && (await askKeys([])).keys === null && (await askKeys([WINSTANCE([k1], { code: CODE })])).keys === null
   && (await askKeys([WINSTANCE([k1], { val: words(13, 1, 0) })])).keys === null && (await askKeys([WINSTANCE([k1], { count: 2 })])).keys === null
   && await refuses(askKeys([WINSTANCE(tooMany)]))
-  && (await answer(C, 0, {}, { path: `keys/${G}` })).status === 400 && (await answer(C, 0, {}, { path: 'keys' })).status === 404
-  && (await answer(C, 0, {}, { path: `keys/${T}`, limit: 0 })).status === 429
+  && (await answer(C, 0, {}, { path: `keys/${G}/0` })).status === 400 && (await answer(C, 0, {}, { path: 'keys' })).status === 404
+  && (await answer(C, 0, {}, { path: `keys/${T}/0`, limit: 0 })).status === 429
   && WORKER.match(/WALLET_CODE = '(\w{64})'/)?.[1] === WCODE && createHash('sha256').update(Buffer.from(read('pq/pq.c').match(/PQ\[209\] = \{([^}]+)\}/s)[1].split(',').filter(s => s.trim()).map(Number))).digest('hex') === WCODE);
 { // old /found/<pair>/<key> cache entries were cut at 48 bytes and must not be reused
   const stale = new Map(), body = Buffer.concat([about, WINSTANCE([k1])]), bhash = createHash('sha256').update(body).digest('hex');
   const oldKey = `https://x.test/found/${bhash},${'0'.repeat(64)}/${ITSELF.toString('hex')}`;
   stale.set(oldKey, Response.json({ oldest: L, changed: L, value: '00'.repeat(48) }));
-  const freshKeys = await answer(C, 0, { 13: [[WINSTANCE([k1])]] }, { path: `keys/${T}`, cache: stale });
+  const freshKeys = await answer(C, 0, { 13: [[WINSTANCE([k1])]] }, { path: `keys/${T}/0`, cache: stale });
   check('old 48-byte cache entries are not used for /keys', same(freshKeys.keys, [k1]) && freshKeys.read === 1, JSON.stringify([freshKeys, [...stale.keys()]]));
 }
 { // IPv6 /64 limiter on both LIMIT and LARGE, and full IPv4
   const keyOf = async ip => (await answer(C, 0, { 12: [[value(MONEY, L - 90000, 9)]] }, { ip })).limited;
   const same64 = await Promise.all(['2001:db8:0:1::1', '2001:db8:0:1:abcd::2', '2001:db8:0:1:2:3:4:5', '2001:db8::1:0:0:0:3'].map(keyOf));
   const [other64, lead, z1, z2, v4a, v4b] = await Promise.all(['2001:db8:0:2::1', '2001::1:2:3:4:5', '::1', '::2', '192.0.2.1', '192.0.2.2'].map(keyOf));
-  const both = l => l.some(([w]) => w === 'LIMIT') && l.some(([w]) => w === 'LARGE') && new Set(l.map(([, k]) => k)).size === 1 ? l[0][1] : null;
+  const both = l => l.some(([w]) => w === 'LIMIT') && l.some(([w]) => w === 'LARGE') && new Set(l.filter(([w]) => w !== 'ALL').map(([, k]) => k)).size === 1 ? l[0][1] : null;
   check('both limiters use the /64 of IPv6, and the whole IPv4 address',
     same64.every(l => both(l) === '2001:db8:0:1') && both(other64) === '2001:db8:0:2' && both(lead) === '2001:0:0:1'
     && both(z1) === both(z2) && both(z1) !== both(lead) && both(v4a) === '192.0.2.1' && both(v4b) === '192.0.2.2',
     JSON.stringify([same64.map(both), both(other64), both(lead), both(z1), both(v4a)]));
+}
+{ // one limit for all visitors together, asked only after the visitor's own
+  const all = async ip => (await answer(C, 0, { 12: [[value(MONEY, L - 90000, 9)]] }, { ip })).limited, [a, b] = await Promise.all(['192.0.2.1', '192.0.2.2'].map(all));
+  check('all visitors together have a limit for large reads, and one who is over their own does not use it up', [a, b].every(l => l.some(([w]) => w === 'ALL') && l.every(([w], i) => w !== 'ALL' || l[i - 1][0] === 'LARGE')) && new Set([...a, ...b].filter(([w]) => w === 'ALL').map(([, k]) => k)).size === 1
+    && !(await answer(C, 0, {}, { limit: 1 })).limited.some(([w]) => w === 'ALL') && /"name": "ALL"/.test(read('wallet/wrangler.jsonc')));
+  const later = await answer(C, 0, { 1: [[WINSTANCE([k1])]], 12: [[other(L - 90000)]] }, { path: `keys/${T}/6500031` });
+  check('the keys are only looked for if they can have changed', later.keys === null && later.read === 0 && later.ledger === 6500031, JSON.stringify(later));
+}
+{ // how many keys count: asked for from the wallet's first ledger on, or since the last answer, and shown
+  const ask1 = async (w, answer, last) => { const asked = []; w = { address: C, items: [], ...w }; await new Function('load', 'ask', 'change', `${between(APP, 'async function count(', '\nconst mint')}\nreturn count;`)(() => w, async p => { asked.push(p.split('/').at(-1)); return answer; }, f => f(w))(last); return [asked.join(), w.listed ?? null]; };
+  const two = { ledger: 200, at: 5, keys: ['a', 'b'] }, none = { ledger: 200, at: 5, keys: null }, listed = { ledger: 100, at: 4, count: 2 };
+  check('it asks how many keys count, not again before there is something newer, and keeps the number if nothing changed', same(await Promise.all([ask1({}, two, 201), ask1({ items: [{ kind: 'made', ledger: 150 }] }, two, 220), ask1({ items: [{ kind: 'made', ledger: 150 }] }, two, 210), ask1({ listed }, none, 201), ask1({ listed }, two, 164), ask1({ listed }, { ledger: 90, keys: null }, 201)]),
+    [['0', { ledger: 200, at: 5, count: 2 }], ['149', { ledger: 200, at: 5, count: 2 }], ['', null], ['100', { ledger: 200, at: 5, count: 2 }], ['', listed], ['100', listed]]));
+  const says = listed => { const ui = {}; new Function('$', 'w', 'time', between(APP, '  const keys = w.listed?.count;', "\n  $('own').hidden"))(id => ui[id] ??= {}, { listed }, () => 'noon'); return ui.count; };
+  check('and says it', says().hidden && says({ ledger: 1 }).hidden && !says({ count: 1 }).hidden && says({ count: 1 }).textContent.startsWith('1 key opens') && !/don’t know/.test(says({ count: 1 }).textContent) && /^3 keys open.*don’t know/.test(says({ count: 3 }).textContent));
 }
 // The list of ledgers. A page that was told of none would think that the network is a new one, and forget its wallet
 let files = 0;

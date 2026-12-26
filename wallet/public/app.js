@@ -76,6 +76,7 @@ const proven = said => /^succeeded,/m.test(said) ? 'confirmed' : /^failed,/m.tes
 // read: { ledger, amount }: what the wallet had after that ledger. All that happened later is in items
 // tokens: others than XLM, like XLM above, each with a read of its own. own: where the wallet's own token is, once it makes one
 // away: its own token exists, but was taken off the list
+// listed: how many keys count, and the ledger and time of the archive's answer that says so
 // asked: the ledger of the archive's last answer. The next one says what changed since then, also if the hints left something out
 // items: { id, kind, to, from, token, amount, at, state, hash, until, ledger, header, line, told }, newest first. token: its id. amount is in
 // the smallest unit, less than 0 if sent. line: which proven transfer it is. told: not proven here, it follows from the archive's answer.
@@ -260,11 +261,11 @@ $('restore').onsubmit = async e => {
   wrong('secret', '');
   $('open').disabled = $('back').disabled = true; $('open').textContent = 'Looking for your wallet…';
   try {
-    const { w, name } = await open(at ? `${key}\n${at}` : key), [read, { keys }] = await Promise.all([look(w.address, 0), ask(`/keys/${w.address}`)]);
+    const { w, name } = await open(at ? `${key}\n${at}` : key), [read, { ledger, at: when, keys }] = await Promise.all([look(w.address, 0), ask(`/keys/${w.address}/0`)]);
     if (read.amount === null && (keys || [...(await newest()).values()].some(names => touches(names, w.address)))) read.amount = '0'; // it never had any, or it is newer than that
     if (read.amount === null) wrong('secret', 'There’s no wallet for this key. If it’s a backup key, please paste all of it. Otherwise, you can create a new wallet.');
     else if (keys ? !keys.includes(hexOf(name)) : at) wrong('secret', 'This wallet doesn’t obey this key. If it was added in the last few minutes, try again in about 6.');
-    else { if (at) await gift(w.payer); begin({ ...w, read, made: true }); refresh(); keep(); knownOwn().catch(() => {}); $('secret').value = ''; $('back').onclick(); scrollTo(0, 0); }
+    else { if (at) await gift(w.payer); begin({ ...w, read, listed: { ledger, at: when, count: keys?.length }, made: true }); refresh(); keep(); knownOwn().catch(() => {}); $('secret').value = ''; $('back').onclick(); scrollTo(0, 0); }
   } catch { wrong('secret', unreachable); }
   $('open').disabled = $('back').disabled = false; $('open').textContent = 'Open wallet';
 };
@@ -433,6 +434,13 @@ const lookAgain = last => Promise.all(load().tokens.filter(t => last > t.read.le
   const now = await look(load().address, read.ledger, at);
   change(w => { const t = w.tokens.find(t => t.at === at); if (t) looked(t, now); });
 }));
+// How many keys count. Whoever has one can add others, and nothing else would show that. A wallet made here is only looked for from then on.
+async function count(last) {
+  const { address, listed, items } = load(), since = listed?.ledger ?? (items.find(x => x.kind === 'made')?.ledger ?? 1) - 1;
+  if (last <= since + 64) return;
+  const { ledger, at, keys } = await ask(`/keys/${address}/${since}`);
+  if (ledger > since) change(w => { if (w.address === address) w.listed = { ledger, at, count: keys?.length ?? listed?.count }; });
+}
 const mint = () => send({ kind: 'mint', token: 'own', amount: '10000000000' }, ['mint', 'key', '10000000000'], '', 'This was already asked for a moment ago, so no more were made. Please check your balance and Activity before you try again.');
 const make = f => async () => {
   if (making) return;
@@ -536,7 +544,7 @@ async function refresh() {
       });
     }
     stuck ||= !await swapped();
-    if (Date.now() > nextTokens) { nextTokens = Date.now() + 60000; await lookAgain(last); } // most of the time, there is no newer state yet
+    if (Date.now() > nextTokens) { nextTokens = Date.now() + 60000; await Promise.all([lookAgain(last), count(last).catch(() => {})]); } // most of the time, there is no newer state yet
     trouble = false;
   } catch { trouble = stuck = true; }
   pause = stuck ? Math.min(2 * pause, 60000) : PAUSE;
@@ -605,6 +613,9 @@ function draw() {
     : added?.state === 'unknown' ? 'This page can’t tell whether the last one was added, so please make another.' : added ? 'The last one wasn’t added. You can make another.'
     : alone ? 'No backup key was added here. Without one, losing this key loses the money. A backup key opens the wallet too.'
     : 'If you make one, only that key and the one in this browser will open the wallet. Any other key stops working.';
+  const keys = w.listed?.count;
+  $('count').hidden = !keys;
+  if (keys) $('count').textContent = `${keys === 1 ? '1 key opens' : `${keys} keys open`} this wallet, according to Stellar’s archive at ${time(w.listed.at)}.${keys > 1 ? ' If you don’t know one of them, make a new backup key. That turns off all but the new one and the one in this browser.' : ''}`;
   $('own').hidden = w.tokens.some(t => t.id === 'own');
   $('own-away').hidden = !w.away; $('own-about').hidden = !!w.away;
   $('make-token').disabled = making;

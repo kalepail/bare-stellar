@@ -6,7 +6,8 @@
   "limits": { "cpu_ms": 120000 }, // a wallet that was idle for long means reading old, large files
   "ratelimits": [ // for each visitor
     { "name": "LIMIT", "namespace_id": "207", "simple": { "limit": 200, "period": 60 } },
-    { "name": "LARGE", "namespace_id": "208", "simple": { "limit": 60, "period": 60 } }
+    { "name": "LARGE", "namespace_id": "208", "simple": { "limit": 60, "period": 60 } },
+    { "name": "ALL", "namespace_id": "209", "simple": { "limit": 600, "period": 60 } } // not for each: for all visitors together, in each of Cloudflare's locations
   ],
   "routes": [{ "pattern": "wallet.stellar.buzz", "custom_domain": true }],
   "workers_dev": false,

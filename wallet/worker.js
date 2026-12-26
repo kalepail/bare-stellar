@@ -4,7 +4,7 @@
 //   /balance/TOKEN/ADDRESS/SINCE   how much of a token a contract has, if that changed after that ledger, from the state files in Stellar's
 //                                  public archive. XLM is a token too
 //   /token/TOKEN             whether that is a token made of the contract in coins/, from the same files
-//   /keys/ADDRESS            the keys that a wallet obeys, from the same files
+//   /keys/ADDRESS/SINCE      the keys that a wallet obeys, if that changed after that ledger, from the same files
 import { connect } from 'cloudflare:sockets';
 import { zstdDecompressSync } from 'node:zlib';
 
@@ -19,17 +19,17 @@ const KEEP = 4096; // bytes of an entry's value kept by search: enough for 84 wa
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url), [, what, ...rest] = url.pathname.split('/');
-    if (rest.length !== { peer: 1, ledgers: 0, balance: 3, token: 1, keys: 1 }[what]) return new Response('Not found', { status: 404 });
+    if (rest.length !== { peer: 1, ledgers: 0, balance: 3, token: 1, keys: 2 }[what]) return new Response('Not found', { status: 404 });
     if (what === 'ledgers') return Response.json(await ledgers(url.origin, ctx)); // not limited: it costs next to nothing, and many people can share an address
     const key = net(request.headers.get('CF-Connecting-IP') ?? ''), busy = () => new Response('Too many requests', { status: 429 });
     if (!(await env.LIMIT.limit({ key })).success) return busy();
     if (what === 'peer') return peer(request, url, rest[0]);
-    const contract = a => /^C[A-Z2-7]{55}$/.test(a), may = async () => (await env.LARGE.limit({ key })).success, [token, address, since] = rest;
-    if (!contract(token) || (what === 'balance' && !(contract(address) && /^\d{1,10}$/.test(since)))) return new Response('Bad request', { status: 400 });
-    const found = await (what === 'balance' ? lookup(balanceKey(token, address), Math.max(since, FIRST), url, ctx, may) : lookup(instanceKey(token), FIRST, url, ctx, may));
+    const contract = a => /^C[A-Z2-7]{55}$/.test(a), may = async () => (await env.LARGE.limit({ key })).success && (await env.ALL.limit({ key: '' })).success, [token, address] = rest, since = what === 'token' ? FIRST : rest.at(-1);
+    if (!contract(token) || (what === 'balance' && !contract(address)) || !/^\d{1,10}$/.test(since)) return new Response('Bad request', { status: 400 });
+    const found = await lookup(what === 'balance' ? balanceKey(token, address) : instanceKey(token), Math.max(since, FIRST), url, ctx, may);
     if (!found) return busy();
     const { value, ...about } = found;
-    return Response.json(what === 'token' ? { ours: value?.startsWith(OUR_CODE) ?? false } : what === 'keys' ? { keys: value ? keysOf(value) : null } : { ...about, amount: value ? amount(value) : null });
+    return Response.json(what === 'token' ? { ours: value?.startsWith(OUR_CODE) ?? false } : what === 'keys' ? { ledger: about.ledger, at: about.at, keys: value ? keysOf(value) : null } : { ...about, amount: value ? amount(value) : null });
   },
 };
 

@@ -1,5 +1,6 @@
 #!/bin/sh
 # The program in pq/ for a web page: the same as build/pq, from the same source. Needs LLVM's clang and wasm-ld, binaryen and wabt.
+# With LLVM 23.1.8 and binaryen 134 it has the SHA-256 that wallet/public/how.html names. Other versions make other bytes, and then this stops at the end.
 # A page may not block, so wasm-opt gives the program a way to put its stack aside while poll waits, and nowhere else.
 set -eu
 cd "$(dirname "$0")/.."
@@ -23,3 +24,5 @@ for c in 209:pq 199:examples/nothing-stored 181:examples/whole-key 143:examples/
 done
 sed 's/<[^>]*>//g' wallet/pictures.html | grep -qF "$(od -An -v -tx1 wallet/public/contracts/209.wasm | tr -s ' \n' ' ' | sed 's/^ //; s/ $//')" || wrong "wallet/pictures.html shows another contract than pq/pq.wat"
 grep -q "$(shasum -a 256 wallet/public/contracts/209.wasm | cut -c 1-64)" wallet/public/how.html || wrong "wallet/public/how.html shows another contract than pq/pq.wat"
+hash=$(shasum -a 256 "$OUT" | cut -c 1-64)
+grep -q "$hash" wallet/public/how.html || wrong "wallet/public/how.html names another program than this one, $hash, made with $("$LLVM/clang" --version | head -1), $(wasm-ld --version) and $(wasm-opt --version)"
