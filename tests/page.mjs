@@ -358,7 +358,7 @@ const works = 'succeeded, fee 5 stroops\n', fails = 'failed, fee 5 stroops\n', t
     const ui = {}, asked = []; let opened = null, gifted = 0;
     const $ = id => ui[id] ??= { value: at ? `${S}\n${at}` : S, hasAttribute: () => false, setAttribute() {}, removeAttribute() {}, focus() {}, onclick() {} };
     const stub = { $, keyFile: () => ({}), pq: async () => ({ code: 0, said: `account ${G}\nkey     ${X}\ntoken   ${OTHER}\nwallet  ${at || C}\n` }),
-      ask: async path => { asked.push(path); if (path.startsWith('/keys/')) { if (keys === 'error') throw new Error('500'); return { ledger: 100, at: 5, keys }; } if (path === '/ledgers') return recent ? { 101: [(at || C).slice(0, 8)] } : { 101: [] }; return { ledger: 100, amount }; },
+      ask: async path => { asked.push(path); if (path.startsWith('/keys/')) { if (keys === 'error') throw new Error('500'); return { keys }; } if (path === '/ledgers') return recent ? { 101: [(at || C).slice(0, 8)] } : { 101: [] }; return { ledger: 100, amount }; },
       gift: async () => { gifted++; }, begin: w => { opened = w; }, refresh() {}, keep() {}, knownOwn: async () => {}, scrollTo() {} };
     new Function(...Object.keys(stub), `const XLM = { at: 'XLM' };\n${between(APP, 'function kindOf', '\nfunction time')}\n${between(APP, 'const unreachable', '\nasync function ask')}\n${between(APP, 'const look =', "\n$('create').onclick")}\n${between(APP, "$('restore').onsubmit", '\n// ---- sending')}\n${between(APP, 'function wrong(', '\nfunction checkTo')}`)(...Object.values(stub));
     await $('restore').onsubmit({ preventDefault() {} });
@@ -370,7 +370,7 @@ const works = 'succeeded, fee 5 stroops\n', fails = 'failed, fee 5 stroops\n', t
   ]);
   check('a key that the wallet does not obey does not open it, nor ask the faucet, and errors say unreachable',
     !!okBackup.opened && okBackup.gifted === 1 && !badBackup.opened && !badBackup.gifted && /6/.test(badBackup.err) && !nullBackup.opened && !nullBackup.gifted && /6/.test(nullBackup.err)
-    && !!nullFirst.opened && !nullFirst.gifted && !badFirst.opened && /6/.test(badFirst.err) && !!okFirst.opened && !errKeys.opened && !errKeys.gifted && /Can’t reach/.test(errKeys.err) && noXlm.opened?.read.amount === '0' && same(okBackup.opened.listed, { ledger: 100, at: 5, count: 1 }),
+    && !!nullFirst.opened && !nullFirst.gifted && !badFirst.opened && /6/.test(badFirst.err) && !!okFirst.opened && !errKeys.opened && !errKeys.gifted && /Can’t reach/.test(errKeys.err) && noXlm.opened?.read.amount === '0',
     JSON.stringify([okBackup, badBackup, nullBackup, nullFirst, badFirst, okFirst, errKeys].map(r => [!!r.opened, r.gifted, r.err])));
 }
 
@@ -553,7 +553,7 @@ const WINSTANCE = (ks, { code = WCODE, count = ks.length, val = words(13, 0), he
 const k1 = '11'.repeat(32), k2 = '22'.repeat(32), many = Array.from({ length: 20 }, (_, i) => i.toString(16).padStart(2, '0').repeat(32)), tooMany = Array.from({ length: 200 }, (_, i) => i.toString(16).padStart(4, '0').repeat(16));
 const askKeys = (rows, more = {}) => answer(C, 0, { 1: [rows] }, { path: `keys/${T}/0`, ...more });
 check('/keys returns the wallet keys for valid instances, null otherwise, throws if longer than kept, and checks address and limits',
-  same((await askKeys([WINSTANCE([k1, k2])])).keys, [k1, k2]) && same((await askKeys([WINSTANCE(many)])).keys, many)
+  same((await askKeys([WINSTANCE([k1, k2])])).keys, [k1, k2]) && (await askKeys([WINSTANCE([k1, k2])])).changed === L && same((await askKeys([WINSTANCE(many)])).keys, many)
   && (await askKeys([])).keys === null && (await askKeys([WINSTANCE([k1], { code: CODE })])).keys === null
   && (await askKeys([WINSTANCE([k1], { val: words(13, 1, 0) })])).keys === null && (await askKeys([WINSTANCE([k1], { count: 2 })])).keys === null
   && await refuses(askKeys([WINSTANCE(tooMany)]))
@@ -585,12 +585,12 @@ check('/keys returns the wallet keys for valid instances, null otherwise, throws
   check('the keys are only looked for if they can have changed', later.keys === null && later.read === 0 && later.ledger === 6500031, JSON.stringify(later));
 }
 { // how many keys count: asked for from the wallet's first ledger on, or since the last answer, and shown
-  const ask1 = async (w, answer, last) => { const asked = []; w = { address: C, items: [], ...w }; await new Function('load', 'ask', 'change', `${between(APP, 'async function count(', '\nconst mint')}\nreturn count;`)(() => w, async p => { asked.push(p.split('/').at(-1)); return answer; }, f => f(w))(last); return [asked.join(), w.listed ?? null]; };
-  const two = { ledger: 200, at: 5, keys: ['a', 'b'] }, none = { ledger: 200, at: 5, keys: null }, listed = { ledger: 100, at: 4, count: 2 };
-  check('it asks how many keys count, not again before there is something newer, and keeps the number if nothing changed', same(await Promise.all([ask1({}, two, 201), ask1({ items: [{ kind: 'made', ledger: 150 }] }, two, 220), ask1({ items: [{ kind: 'made', ledger: 150 }] }, two, 210), ask1({ listed }, none, 201), ask1({ listed }, two, 164), ask1({ listed }, { ledger: 90, keys: null }, 201)]),
-    [['0', { ledger: 200, at: 5, count: 2 }], ['149', { ledger: 200, at: 5, count: 2 }], ['', null], ['100', { ledger: 200, at: 5, count: 2 }], ['', listed], ['100', listed]]));
-  const says = listed => { const ui = {}; new Function('$', 'w', 'time', between(APP, '  const keys = w.listed?.count;', "\n  $('own').hidden"))(id => ui[id] ??= {}, { listed }, () => 'noon'); return ui.count; };
-  check('and says it', says().hidden && says({ ledger: 1 }).hidden && !says({ count: 1 }).hidden && says({ count: 1 }).textContent.startsWith('1 key opens') && !/don’t know/.test(says({ count: 1 }).textContent) && /^3 keys open.*don’t know/.test(says({ count: 3 }).textContent));
+  const ask1 = async (w, answer, last) => { const asked = []; w = { address: C, items: [], ...w }; await new Function('load', 'ask', 'change', 'LEDGER_MS', `${between(APP, 'async function count(', '\nconst mint')}\nreturn count;`)(() => w, async p => { asked.push(p.split('/').at(-1)); return answer; }, f => f(w), 5000)(last); return [asked.join(), w.keys ?? null]; };
+  const items = [{ kind: 'made', ledger: 150 }], two = { ledger: 200, at: 1e6, changed: 190, keys: ['a', 'b'] }, none = { ledger: 200, at: 1e6, changed: null, keys: null }, keys = { ledger: 100, at: 4, count: 2 }, now = { ledger: 200, count: 2, at: 950000 };
+  check('it asks how many keys count and since when, not again before there is something newer, notices one that was replaced, and keeps what it knows if nothing changed', JSON.stringify(await Promise.all([ask1({}, two, 201), ask1({ items }, two, 220), ask1({ items }, two, 210), ask1({ keys }, none, 201), ask1({ keys }, two, 201), ask1({ keys }, two, 164)]).then(l => l.map(([p, k]) => [p, k && [k.ledger, k.count, k.at]])))
+    === JSON.stringify([['0', now], ['149', now], ['', null], ['100', { ...keys, ledger: 200 }], ['100', now], ['', keys]].map(([p, k]) => [p, k && [k.ledger, k.count, k.at]])));
+  const says = keys => { const ui = {}; new Function('$', 'w', 'time', between(APP, '  const keys = w.keys?.count;', "\n  $('own').hidden"))(id => ui[id] ??= {}, { keys }, () => 'noon'); return ui.count; };
+  check('and says it', says().hidden && says({ ledger: 1 }).hidden && !says({ count: 1 }).hidden && /^1 key opens this wallet. That last changed around noon/.test(says({ count: 1 }).textContent) && !/wasn’t you/.test(says({ count: 1 }).textContent) && /^3 keys open this wallet. They last changed around noon.*wasn’t you/.test(says({ count: 3 }).textContent));
 }
 // The list of ledgers. A page that was told of none would think that the network is a new one, and forget its wallet
 let files = 0;

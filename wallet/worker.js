@@ -29,7 +29,7 @@ export default {
     const found = await lookup(what === 'balance' ? balanceKey(token, address) : instanceKey(token), Math.max(since, FIRST), url, ctx, may);
     if (!found) return busy();
     const { value, ...about } = found;
-    return Response.json(what === 'token' ? { ours: value?.startsWith(OUR_CODE) ?? false } : what === 'keys' ? { ledger: about.ledger, at: about.at, keys: value ? keysOf(value) : null } : { ...about, amount: value ? amount(value) : null });
+    return Response.json(what === 'token' ? { ours: value?.startsWith(OUR_CODE) ?? false } : { ...about, ...what === 'keys' ? { keys: value ? keysOf(value) : null } : { amount: value ? amount(value) : null } });
   },
 };
 
