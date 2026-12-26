@@ -10,22 +10,30 @@ const XLM = { name: 'XLM', label: 'XLM', at: 'CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF
 const running = new Map(), log = []; // log: what each command said, by its number
 const working = new Set(); // items whose own command is still proving what came of them
 let program;
+const pulse = () => $('watch').classList.toggle('busy', running.size > 0);
+function write() { // and stay at the end, unless somebody has scrolled up to read
+  const box = $('log'), end = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+  box.textContent = log.join('\n');
+  if (end) box.scrollTop = box.scrollHeight;
+}
+$('watch').ontoggle = () => { $('log').scrollTop = $('log').scrollHeight; };
+$('watch').onkeydown = e => { if (e.key === 'Escape' && $('watch').open) { $('watch').open = false; $('watch').firstElementChild.focus(); } };
 function start() {
   program = new Worker('run.js', { type: 'module' });
   program.onmessage = ({ data: { id, said, code, disk } }) => {
     const r = running.get(id);
-    if (said === undefined) { running.delete(id); return r.done({ code, disk, said: r.said }); }
+    if (said === undefined) { running.delete(id); pulse(); return r.done({ code, disk, said: r.said }); }
     r.said += said; log[id] += said;
-    $('log').textContent = log.join('\n');
+    write();
     r.hear?.(r.said);
   };
-  program.onerror = () => { program = null; for (const r of running.values()) r.done({ code: -1, said: r.said }); running.clear(); }; // it could not be loaded. The next command tries again
+  program.onerror = () => { program = null; for (const r of running.values()) r.done({ code: -1, said: r.said }); running.clear(); pulse(); }; // it could not be loaded. The next command tries again
 }
 start();
 // Runs a command to its end. hear gets everything it has said so far, whenever it says more.
 const pq = (args, disk, hear) => new Promise(done => {
   const id = log.push(`$ pq ${args.join(' ')}\n`) - 1;
-  running.set(id, { said: '', done, hear });
+  running.set(id, { said: '', done, hear }); pulse(); write();
   if (!program) start();
   program.postMessage({ id, args, disk });
 });
@@ -508,6 +516,7 @@ function show() { try { draw(); } catch (e) { if (!localStorage.length) throw e;
 function draw() {
   const w = load(), where = !w ? 'start' : w.made ? 'wallet' : 'setup';
   for (const id of ['start', 'setup', 'wallet']) $(id).hidden = id !== where;
+  $('watch').hidden = where === 'start';
   document.documentElement.className = where === 'wallet' ? '' : 'yellow';
   if (where === 'setup') {
     const at = w.funded.payer && w.funded.address ? 2 : 1, stopped = !$('again').hidden;
@@ -541,7 +550,7 @@ function draw() {
   $('add-key').disabled = $('drop-key').disabled = adding;
   $('add-key').textContent = adding ? 'Adding it…' : 'I’ve saved it, add it';
   $('make-key').disabled = busy || adding;
-  $('make-key').textContent = added?.state === 'confirmed' ? 'Replace it' : 'Make a backup key';
+  $('make-key').textContent = added?.state === 'confirmed' ? 'Replace it' : 'Make one';
   $('backup-use').hidden = added?.state !== 'confirmed';
   $('backup-about').textContent = busy ? 'Adding it. This usually takes about 10 seconds.' : added?.state === 'confirmed' ? 'Added.'
     : added?.state === 'unknown' ? 'This page can’t tell whether the last one was added, so please make another.' : added ? 'The last one wasn’t added. You can make another.'
@@ -549,9 +558,9 @@ function draw() {
     : 'If you make one, only that key and the one in this browser will open the wallet. Any other key stops working.';
   $('own').hidden = w.tokens.some(t => t.id === 'own');
   $('make-token').disabled = making;
-  $('make-token').textContent = making ? 'Making it…' : 'Make my token';
+  $('make-token').textContent = making ? 'Making it…' : 'Make';
   $('swap').disabled = swapping;
-  $('swap').textContent = swapping ? 'Swapping…' : `Swap ${sum(SWAP, XLM)} for USDC`;
+  $('swap').textContent = swapping ? 'Swapping…' : `Swap ${sum(SWAP, XLM)}`;
   const tokens = $('token-list').cloneNode();
   tokens.append(...w.tokens.map(t => {
     const li = $('token-item').content.cloneNode(true), a = li.querySelector('a'), b = li.querySelector('button');

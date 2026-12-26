@@ -98,38 +98,38 @@
   </section>
 
   <section id="tokens">
-    <div>
-      <h2 class="small">Other tokens</h2>
-      <p>This wallet can hold and send other tokens too. Add one to see it here. What others send you then takes up to about 6 minutes to show.</p>
-      <ol id="token-list" role="list"></ol>
-      <template id="token-item"><li><p class="what"><a target="_blank" rel="noopener"></a><span></span></p><p class="hint"><button type="button" class="link"></button></p></li></template>
-      <div id="own">
-        <p>You can make one of your own, with <a href="https://docs.openzeppelin.com/stellar-contracts/tokens/fungible/fungible">OpenZeppelin’s token contract</a>. Only your wallet can make more of it, and you start with 1,000 coins.</p>
-        <div class="row"><button type="button" class="line" id="make-token">Make my token</button></div>
-      </div>
-      <p class="error" id="own-error" role="alert"></p>
-      <div id="get-usdc">
-        <p>You can swap test XLM for Circle’s test USDC on <a href="https://soroswap.finance">Soroswap</a>, an exchange made of smart contracts. How much you get depends on its price. If it would be less than 10, nothing is swapped.</p>
-        <div class="row"><button type="button" class="line" id="swap"></button></div>
-        <p class="hint" id="swap-said" role="status"></p>
-      </div>
+    <h2>Tokens</h2>
+    <ol id="token-list" role="list"></ol>
+    <template id="token-item"><li><p class="what"><a target="_blank" rel="noopener"></a><span></span></p><p class="hint"><button type="button" class="link"></button></p></li></template>
+    <div class="offer" id="own">
+      <div><h3 id="own-name">Your own token</h3><p>Made with <a href="https://docs.openzeppelin.com/stellar-contracts/tokens/fungible/fungible">OpenZeppelin’s contract</a>. You start with 1,000 coins, and only you can make more.</p></div>
+      <button type="button" class="small" id="make-token" aria-describedby="own-name"></button>
     </div>
-    <form id="add" novalidate>
-      <label for="token">Add a token</label>
-      <textarea id="token" rows="2" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done" aria-describedby="token-error token-hint"></textarea>
-      <p class="error" id="token-error" role="alert"></p>
-      <p class="hint" id="token-hint">An asset’s code and issuer, like USDC:GBBD…, or the address of a token made with this wallet. <button type="button" class="link" id="usdc">Use Circle’s test USDC</button></p>
-      <div class="row"><button class="line" id="add-token">Add</button></div>
-    </form>
+    <p class="error" id="own-error" role="alert"></p>
+    <div class="offer" id="get-usdc">
+      <div><h3 id="usdc-name">Test USDC</h3><p>Swapped on <a href="https://soroswap.finance">Soroswap</a> at its price. If you’d get less than 10, nothing is swapped.</p><p id="swap-said" role="status"></p></div>
+      <button type="button" class="small" id="swap" aria-describedby="usdc-name"></button>
+    </div>
+    <details id="other">
+      <summary class="offer"><span><strong>Another token</strong> <span>Add one to see it here and send it.</span></span> <span class="small" aria-hidden="true"></span></summary>
+      <form id="add" novalidate>
+        <label for="token">Asset or address</label>
+        <textarea id="token" rows="2" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done" aria-describedby="token-error token-hint"></textarea>
+        <p class="error" id="token-error" role="alert"></p>
+        <p class="hint" id="token-hint">An asset’s code and issuer, like USDC:GBBD…, or the address of a token made with this wallet. What others send you takes up to about 6 minutes to show. <button type="button" class="link" id="usdc">Use Circle’s test USDC</button></p>
+        <div class="row"><button class="line" id="add-token">Add</button></div>
+      </form>
+    </details>
   </section>
 
-  <section id="backup">
-    <h2 class="small">Backup key</h2>
-    <div id="backup-idle">
-      <p><span id="backup-about" role="status"></span> <span id="backup-use" hidden>To use it, choose <strong>I already have a key</strong> in any browser and paste all of it.</span></p>
-      <div class="row"><button type="button" class="line" id="make-key"></button></div>
+  <section id="keys">
+    <h2>Keys</h2>
+    <div class="offer" id="backup-idle">
+      <div><h3 id="backup-name">Backup key</h3><p><span id="backup-about" role="status"></span> <span id="backup-use" hidden>To use it, choose <strong>I already have a key</strong> in any browser and paste all of it.</span></p></div>
+      <button type="button" class="small" id="make-key" aria-describedby="backup-name"></button>
     </div>
     <div id="backup-new" hidden>
+      <h3>Backup key</h3>
       <p>Save all of this somewhere safe, outside this browser. Anyone who has it can take the money. <span id="others">Once it’s added, only this key and the one in this browser will work.</span></p>
       <p id="new-key" translate="no" tabindex="-1"></p>
       <div class="row">
@@ -139,32 +139,35 @@
       </div>
     </div>
     <p class="error" id="backup-error" role="alert"></p>
-  </section>
-
-  <section id="key">
-    <h2 class="small">Secret key</h2>
-    <p>Your secret key is stored in this browser, and this page never sends it anywhere. Copy it if you want to open this wallet somewhere else. Anyone who has it can take the money.</p>
-    <div class="row" id="key-actions">
-      <button type="button" class="line" data-copy="secret">Copy secret key</button>
-      <button type="button" class="link red" id="remove">Remove wallet</button>
+    <div class="offer">
+      <div><h3 id="secret-name">Secret key</h3><p>Kept in this browser and never sent anywhere. Anyone who has it can open this wallet and take the money.</p></div>
+      <button type="button" class="small" data-copy="secret" aria-describedby="secret-name">Copy</button>
+    </div>
+    <div class="offer">
+      <div><h3 id="remove-name">Remove wallet</h3><p>From this browser. Without its secret key or a backup key, nobody can open it again.</p></div>
+      <button type="button" class="small red" id="remove" aria-describedby="remove-name">Remove</button>
     </div>
     <div id="sure" hidden>
-      <p><strong>Remove this wallet from this browser?</strong> Without its secret key or a backup key, nobody can open it again.</p>
+      <p><strong>Remove this wallet from this browser?</strong></p>
       <div class="row"><button type="button" class="line red" id="really">Remove wallet</button><button type="button" class="link" id="keep">Keep it</button></div>
     </div>
   </section>
 
   <footer>
-    <p><a href="how">How it works, and the wallet’s code</a></p>
-    <p><a href="wallets">Compare it with three smaller wallets</a></p>
-    <p><a href="https://github.com/kalepail/bare-stellar" target="_blank" rel="noopener">Source code on GitHub</a></p>
-    <p><a id="contract" target="_blank" rel="noopener">See this wallet on stellar.expert</a></p>
-    <details>
-      <summary>Program log</summary>
-      <pre id="log" tabindex="0" aria-label="Program log">Nothing since this page was opened.</pre>
-    </details>
+    <a href="how">How it works</a>
+    <a href="wallets">Compare wallets</a>
+    <a href="https://github.com/kalepail/bare-stellar" target="_blank" rel="noopener">Source code</a>
+    <a id="contract" target="_blank" rel="noopener">See on stellar.expert</a>
   </footer>
 </main>
+<details id="watch" hidden>
+  <summary aria-label="Program log" title="Program log"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="prompt" d="m5 7 5 5-5 5m8 0h6"/><path class="shut" d="m6 9.5 6 6 6-6"/></svg></summary>
+  <section aria-label="Program log">
+    <h2 class="small">Program log</h2>
+    <p class="hint">What the wallet’s program is doing in your browser.</p>
+    <pre id="log" tabindex="0" aria-label="Program log">Nothing since this page was opened.</pre>
+  </section>
+</details>
 <noscript><p>This wallet runs in your browser, so it needs JavaScript.</p></noscript>
 <script type="module" src="app.js"></script>
 </body>

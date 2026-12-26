@@ -47,6 +47,8 @@ button:disabled { cursor: default; background: var(--faint); color: var(--gray);
   button.dark:hover { background: #333; }
   button.yellow:enabled:hover { background: #f2cd0a; }
   .line:hover { background: #f3f3f3; }
+  button.small:enabled:hover, summary:hover .small { background: #f3f3f3; }
+  #watch summary:hover { background: #333; }
   button.link:hover, a:hover { text-decoration-thickness: 2px; }
 }
 :focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
@@ -58,7 +60,7 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px
 [aria-invalid=true] { border: 2px solid var(--red); outline-color: var(--red) !important; }
 .field { position: relative; }
 .field input { font-size: 20px; font-weight: 600; padding-right: calc(30px + var(--unit, 3) * 10px); }
-.field span { position: absolute; right: 14px; top: 23px; color: var(--gray); }
+.field span { pointer-events: none; position: absolute; right: 14px; top: 23px; color: var(--gray); }
 .said { margin-top: 12px; font-weight: 600; }
 
 /* before there is a wallet */
@@ -85,8 +87,7 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px
 .balance { display: flex; align-items: baseline; gap: 10px; font-weight: 800; letter-spacing: -.045em; white-space: nowrap;
   font-size: min(80px, calc((100vw - 110px) / (var(--digits, 5) * .56))); line-height: 1; }
 .unit { font-size: clamp(16px, .3em, 32px); font-weight: 600; letter-spacing: 0; }
-#own, #get-usdc { margin-top: 12px; }
-#receive, #send, #activity, #tokens, #backup, #key, .page section { border-top: 2px solid var(--ink); padding-top: 16px; }
+#receive, #send, #activity, #tokens, #keys, .page section { border-top: 2px solid var(--ink); padding-top: 16px; }
 #receive { display: grid; grid-template-columns: 1fr auto; column-gap: 16px; align-items: center; }
 #receive button { grid-area: 1 / 2 / 3; }
 .address { font: 14px/20px 'Overpass Mono', ui-monospace, monospace; color: var(--gray); word-break: break-all; max-width: 28.5ch; margin-top: 4px; }
@@ -96,8 +97,6 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px
 #nothing { margin-top: 12px; }
 #items { margin-top: 8px; }
 #more { text-align: left; padding-left: 0; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
-#tokens { display: grid; gap: 28px; }
-#tokens h2, #tokens ol:not(:empty) { margin-bottom: 12px; }
 #items li, #token-list li { padding: 14px 0; border-bottom: 1px solid var(--faint); }
 .what { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 16px; font-size: 18px; line-height: 24px; font-weight: 600; }
 .what span { font-weight: 700; white-space: nowrap; margin-left: auto; }
@@ -111,11 +110,41 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px
 .state.failed::before { border-color: var(--red); background: #fff; }
 .row { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 20px; margin-top: 12px; }
 .row .link { font-weight: 600; padding-top: 3px; }
-#sure { margin-top: 20px; }
-#backup h2, #key h2 { margin-bottom: 12px; }
+/* Everything less important than paying: a line about it, and a small button */
+#tokens h2, #keys h2 { font-size: 20px; line-height: 28px; letter-spacing: -.01em; }
+.offer { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 14px 0; border-bottom: 1px solid var(--faint); }
+.offer > :first-child { min-width: 0; }
+.offer h3, .offer strong, #backup-new h3 { font-size: 16px; line-height: 22px; font-weight: 600; margin: 0; }
+.offer p, summary.offer span span { font-size: 14px; line-height: 20px; color: var(--gray); margin-top: 2px; }
+.offer p:empty { display: none; }
+.offer p strong { font-size: inherit; line-height: inherit; }
+.small:is(button, span) { flex: none; position: relative; min-height: 36px; padding: 6px 14px 3px; border: 1px solid #767676; border-radius: 8px; font-size: 14px; line-height: 25px; font-weight: 600; }
+.small:is(button, span)::after { content: ''; position: absolute; inset: -5px 0; } /* large enough to touch */
+summary.offer { width: auto; font-weight: 400; list-style: none; }
+summary.offer::-webkit-details-marker { display: none; }
+summary.offer strong, summary.offer span span { display: block; }
+summary.offer .small::before { content: 'Add'; }
+[open] > summary.offer { border: 0; }
+[open] > summary.offer .small::before { content: 'Close'; }
+#add, #backup-new, #sure { padding: 4px 0 20px; border-bottom: 1px solid var(--faint); }
+#backup-new, #sure { padding-top: 14px; }
+#own-error:not(:empty), #backup-error:not(:empty) { margin: 12px 0; }
 #new-key { font: 14px/22px 'Overpass Mono', ui-monospace, monospace; background: #f3f3f3; border-radius: 10px; padding: 14px; margin-top: 12px; white-space: pre-line; word-break: break-all; }
-footer a { display: inline-block; padding: 10px 0; }
-summary { font-weight: 700; padding: 10px 0; width: fit-content; cursor: pointer; }
+footer { display: grid; grid-template-columns: 1fr 1fr; column-gap: 20px; font-size: 14px; line-height: 20px; color: var(--gray); }
+footer a { padding: 12px 0; justify-self: start; }
+summary { cursor: pointer; }
+/* The program's log, in the corner. The dot is there while it works */
+#watch { position: fixed; z-index: 1; right: max(20px, env(safe-area-inset-right)); bottom: max(20px, env(safe-area-inset-bottom)); }
+#watch summary { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; background: var(--ink); color: #fff; box-shadow: 0 0 0 2px #fff; list-style: none; user-select: none; touch-action: manipulation; }
+#watch summary::-webkit-details-marker { display: none; }
+#watch.busy summary::after { content: ''; position: absolute; right: 0; bottom: 38px; width: 14px; height: 14px; border-radius: 50%; background: var(--yellow); border: 2px solid var(--ink); animation: work .8s infinite alternate ease-in-out; }
+@keyframes work { to { transform: scale(.7); } }
+#watch[open] .prompt, #watch:not([open]) .shut { display: none; }
+#watch section { position: absolute; right: 0; bottom: 64px; width: min(440px, 100vw - 40px); height: min(460px, 100dvh - 120px); display: flex; flex-direction: column; background: #fff; border: 2px solid var(--ink); border-radius: 14px; padding: 16px 16px 0; }
+#watch .hint { margin-top: 2px; }
+#watch pre { flex: 1; min-height: 0; max-height: none; margin: 12px -16px 0; border-radius: 0 0 12px 12px; padding: 14px 16px; overscroll-behavior: contain; }
+#watch pre:focus-visible { outline-offset: -3px; }
+main#wallet { padding-bottom: 56px; } /* so that the last links can be scrolled out from under it */
 pre { font: 13px/20px 'Overpass Mono', ui-monospace, monospace; background: #f3f3f3; border-radius: 10px; padding: 14px; margin-top: 8px; max-height: 320px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 code { font: 15px 'Overpass Mono', ui-monospace, monospace; }
 pre, code { font-variant-ligatures: none; }
@@ -178,8 +207,8 @@ th[scope=row] { font-size: 20px; font-weight: 800; width: 56px; }
   .balance { font-size: min(128px, calc((min(100vw, 1080px) - 150px) / (var(--digits, 5) * .56))); gap: 16px; }
   #receive { display: flex; border: 0; padding: 0; margin: -8px 0 16px; }
   .address { font-size: 16px; line-height: 22px; max-width: none; color: inherit; margin-top: 0; }
-  #tokens { grid-column: 1 / -1; grid-template-columns: 440px 1fr; column-gap: 80px; }
-  #tokens, #backup, #key { margin-top: 24px; }
+  #tokens, #keys { margin-top: 24px; }
+  footer { display: flex; flex-wrap: wrap; column-gap: 28px; }
   .page { gap: 72px; padding-top: 48px; }
   .page section { grid-template-columns: 400px 1fr; column-gap: 80px; align-items: start; }
   #tweet { font-size: 32px; line-height: 50px; padding: 24px 28px; }
@@ -191,4 +220,4 @@ th[scope=row] { font-size: 20px; font-weight: 800; width: 56px; }
   .bytes { padding: 18px 20px; }
   .both { grid-template-columns: 1fr 1fr; column-gap: 32px; }
 }
-@media (prefers-reduced-motion: reduce) { #steps .now::before { animation: none; background: #0008; } }
+@media (prefers-reduced-motion: reduce) { #watch.busy summary::after { animation: none; } #steps .now::before { animation: none; background: #0008; } }
