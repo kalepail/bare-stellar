@@ -63,6 +63,10 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px
 .field span { pointer-events: none; position: absolute; right: 14px; top: 23px; color: var(--gray); }
 .said { margin-top: 12px; font-weight: 600; }
 
+#doubt { max-width: 560px; padding-top: 32px; }
+#doubt-why { margin-top: 12px; }
+#doubt .row { margin-bottom: 20px; }
+
 /* before there is a wallet */
 #start, #setup { flex: 1; display: flex; flex-direction: column; justify-content: space-between; gap: 48px; }
 .pitch { margin: auto 0; }

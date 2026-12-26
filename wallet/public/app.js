@@ -61,10 +61,12 @@ const proven = said => /^succeeded,/m.test(said) ? 'confirmed' : /^failed,/m.tes
 // the smallest unit, less than 0 if sent. line: which proven transfer it is. told: not proven here, it follows from the archive's answer.
 // over: see became. after: see send. swap: it was paid to Soroswap for USDC.
 // Only what was paid in XLM can be found in the ledgers later, and only if the address had no number, because the program does not show it. If anything else was cut short, its state is unknown
-// This is a demo that only goes forward. Whatever does not fit this page, this contract or this network is thrown away.
+// This is a demo that only goes forward: a wallet of another contract than this page's is thrown away. For any other reason, the key is only removed by whoever it belongs to.
 const load = () => JSON.parse(localStorage.getItem(NAME));
 const restart = () => { sending = ''; adding = making = swapping = false; location.reload(); };
 const fresh = () => { localStorage.clear(); restart(); };
+let doubt = null; // why this wallet can't be shown: a title and a text
+const stop = (...why) => { doubt = why; show(); };
 const save = w => { localStorage.setItem(NAME, JSON.stringify(w)); show(); };
 const change = f => { const w = load(); if (w) { f(w); save(w); } };
 const begin = w => { if (!load()) save(w); }; // meanwhile another one can have been made, here or in another tab, and nobody has its key yet
@@ -112,6 +114,7 @@ function settle(w, now) {
   for (const x of lost) if (fits(x, now.changed) && more() === BigInt(x.amount)) { Object.assign(x, { state: 'confirmed', ledger: Math.min(x.until, now.ledger), told: true }); w.read.amount = now.amount; }
   // Another one may be part of the difference, or as much came in as it sent. But not if nothing has changed since before it was sent.
   for (const x of lost) if (!x.told && now.changed > x.until - WINDOW) x.state = 'unknown';
+  for (const x of lost) if (x.state === 'failed') x.told = true;
   if (more()) w.items.unshift({ id: now.at, kind: more() > 0n ? 'received' : 'elsewhere', amount: String(more()), at: now.at, state: 'confirmed', ledger: now.ledger, told: true });
   w.read.amount = String(now.amount ?? had);
   w.asked = now.ledger;
@@ -300,7 +303,7 @@ function became(id, state, over = true) {
   const w = load(), x = w?.items.find(x => x.id === id);
   if (!x || !state || x.line) return; // by now it can stand for a transfer that is proven
   if (state === 'failed' && !over && ['sent', 'mint', 'key'].includes(x.kind)) { cut(x); return save(w); }
-  if (x.kind === 'made' && state === 'failed') { if (x.hash === w.tried) return fresh(); state = 'confirmed'; }
+  if (x.kind === 'made' && state === 'failed') { if (x.hash === w.tried) return stop('This wallet couldn’t be made.', 'Stellar’s test network didn’t accept it. You can remove it and create another.'); state = 'confirmed'; }
   Object.assign(x, { state, over });
   if (x.kind === 'token' && state === 'failed') w.items = w.items.filter(i => i !== x); // the wallet has one already
   if (x.kind === 'mint' && state === 'failed') w.tokens = w.tokens.filter(t => t.id !== 'own' || balance(w, t)); // or it has none after all
@@ -463,7 +466,7 @@ const taken = new Set(); // ledgers whose transfers are taken in, though an earl
 const PAUSE = 2000; // between two looks. While something is wrong it doubles each time, up to a minute
 let trouble = false, looking = false, pause = PAUSE, next = 0, nextTokens = 0;
 async function refresh() {
-  if (looking || !load()?.made || document.hidden) return;
+  if (looking || doubt || !load()?.made || document.hidden) return;
   looking = true;
   let stuck = false, soon = false;
   try {
@@ -475,7 +478,7 @@ async function refresh() {
     }
     const seen = await newest(), w = load(), first = Math.min(...seen.keys()), last = Math.max(...seen.keys());
     if (last < w.read.ledger - 1000) { // Stellar has cleared its test network, if its archive has begun again too. If not, only this list is behind
-      if ((await look(w.address, w.read.ledger)).ledger < w.read.ledger - 1000) return fresh();
+      if ((await look(w.address, w.read.ledger)).ledger < w.read.ledger - 1000) return stop('Is this wallet gone?', 'It looks as if Stellar has cleared its test network, and every wallet on it. It does that from time to time. If you’re not sure, try again later.');
       throw new Error('/ledgers');
     }
     if (w.read.ledger + 1 < first) {
@@ -512,7 +515,17 @@ async function refresh() {
 // ---- what is on the screen -----------------------------------------------------------------------
 
 let all = false;
-function show() { try { draw(); } catch (e) { if (!localStorage.length) throw e; fresh(); } }
+function show() {
+  if (!doubt) try { return draw(); } catch (e) {
+    if (!localStorage.length) throw e;
+    doubt = ['This page can’t show your wallet.', 'Something it has kept about it is damaged, or the page has a mistake. The money isn’t affected. If trying again doesn’t help, copy the secret key, remove the wallet and open it again with that key.'];
+  }
+  for (const id of ['start', 'setup', 'wallet']) $(id).hidden = true;
+  document.documentElement.className = '';
+  $('doubt').hidden = false;
+  [$('doubt-what').textContent, $('doubt-why').textContent] = doubt;
+  if (!$('doubt').contains($('this-key'))) $('doubt').append($('this-key'));
+}
 function draw() {
   const w = load(), where = !w ? 'start' : w.made ? 'wallet' : 'setup';
   for (const id of ['start', 'setup', 'wallet']) $(id).hidden = id !== where;
@@ -585,7 +598,7 @@ function draw() {
     state.textContent = {
       sending: 'Sending…', sent: 'Sent. Checking that it went through…', confirmed: `${time(x.at)}, ${x.told ? 'according to Stellar’s archive' : 'confirmed'}`, lost: 'Interrupted. In about a minute, this will say whether it went through.',
       unknown: `Interrupted. This page can’t tell whether it ${x.kind === 'key' ? 'was added' : 'went through'}. The link above may tell you.`,
-      failed: !x.hash ? 'Interrupted before it was sent.' : `Didn’t go through.${x.swap ? ` ${sum(SWAP, XLM)} may be worth less than ${sum(LEAST, unit(USDC))} on Soroswap now, or this browser’s key may have been replaced.` : x.token?.includes(':') && /^[GM]/.test(x.to) ? ` An account only gets ${t.name} if it has added it before.` : !x.token && /^[GM]/.test(x.to) && n > -10000000n ? ' An address that nobody has used yet needs at least 1 XLM.' : ' This browser’s key may have been replaced, and then it no longer works.'}`,
+      failed: !x.hash ? 'Interrupted before it was sent.' : `Didn’t go through${x.told ? ', according to Stellar’s archive' : ''}.${x.swap ? ` ${sum(SWAP, XLM)} may be worth less than ${sum(LEAST, unit(USDC))} on Soroswap now, or this browser’s key may have been replaced.` : x.token?.includes(':') && /^[GM]/.test(x.to) ? ` An account only gets ${t.name} if it has added it before.` : !x.token && /^[GM]/.test(x.to) && n > -10000000n ? ' An address that nobody has used yet needs at least 1 XLM.' : ' This browser’s key may have been replaced, and then it no longer works.'}`,
     }[x.state];
     return li;
   }));
@@ -607,6 +620,7 @@ const sure = on => { $('sure').hidden = !on; $('remove').hidden = on; $(on ? 'ke
 $('remove').onclick = () => sure(true);
 $('keep').onclick = () => sure(false);
 $('really').onclick = fresh;
+$('reload').onclick = restart;
 
 addEventListener('storage', e => { // another tab changed something, or removed the wallet, or makes one. If that fails there, this tab goes on with it
   if (!e.key) return restart();
@@ -622,7 +636,7 @@ navigator.storage?.persist?.();
 const kept = load();
 if (kept) {
   const { code, said } = await pq(['address', 'key', 'own'], keyFile(kept.secret));
-  if (code >= 0 && !(said.includes(kept.address) && said.includes(kept.own))) fresh(); // less than 0: the program itself could not be loaded
+  if (!code && !(said.includes(kept.address) && said.includes(kept.own))) fresh(); // if the program failed, that says nothing about the wallet
 }
 // A payment that no tab is working on any more was cut short. Without a hash it was never sent.
 navigator.locks.request(NAME, { ifAvailable: true }, lock => {

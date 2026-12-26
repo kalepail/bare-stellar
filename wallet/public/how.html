@@ -97,7 +97,7 @@
       <li class="thing"><h3>The wallet’s source</h3><p>The lines above. No other language is involved.</p></li>
       <li class="down"><h3>wat2wasm packs it</h3><p>A standard tool. It turns each line into its bytes and adds nothing.</p></li>
       <li class="thing yellow"><h3>The wallet</h3><p>209 bytes on Stellar. They hold the money and obey only your keys.</p></li>
-      <li class="up"><h3>pq signs and sends</h3><p>Our program, 65 KB. It makes your key, signs your payments and talks to Stellar. The wallet page runs it in your browser.</p></li>
+      <li class="up"><h3>pq signs and sends</h3><p>Our program, 65 KB of WebAssembly. Your browser downloads it and runs it on your own device. It makes your key, signs your payments and talks to Stellar.</p></li>
       <li class="thing"><h3>Your key</h3><p>Made in your browser. This site never sees it.</p></li>
     </ol>
   </section>
@@ -120,7 +120,7 @@
     <div><h2>Good to know.</h2></div>
     <ul role="list">
       <li>Money sent to you usually shows up within 30 seconds. This site publishes a list of which wallets each new ledger touched, the same list for everybody. If yours is on it, your browser reads that ledger and checks it.</li>
-      <li>When you open a wallet from its secret key, or come back after more than about 8 minutes, this site looks up the balance in Stellar’s public archive. Your browser doesn’t check that balance itself, so there you have to trust this site.</li>
+      <li>When you open a wallet from its secret key, or come back after more than about 8 minutes, this site looks up the balance in Stellar’s public archive. Your browser doesn’t check that balance itself, so there you have to trust this site. You also trust it to send you the program that our source code says, as with any wallet on a web page. If you’d rather not, build pq yourself and use that.</li>
       <li>The wallet can hold and send other tokens too: every asset issued on Stellar itself, and tokens made with this wallet. Every wallet can make one for itself, with <a href="https://docs.openzeppelin.com/stellar-contracts/tokens/fungible/fungible">OpenZeppelin’s token contract</a>. It follows Stellar’s standard for tokens, so explorers show it too. What you have of them comes from that archive, so what others send you takes up to about 6 minutes to show, once you have added the token. What you get for a swap shows sooner, because your browser reads that ledger and checks it.</li>
       <li>A second, ordinary account made from the same key pays the fees. Its signature is the older kind, Ed25519, because Stellar accepts nothing else there. It can’t touch the money in the wallet.</li>
       <li>A wallet has to be paid for in advance. The wallet page pays for 180 days soon after it makes one, and again when you open it and less than half of that is left. If nobody opens it for longer, Stellar archives it. Nothing is lost: your next payment brings it back.</li>

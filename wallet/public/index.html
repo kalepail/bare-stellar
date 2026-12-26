@@ -139,17 +139,19 @@
       </div>
     </div>
     <p class="error" id="backup-error" role="alert"></p>
-    <div class="offer">
-      <div><h3 id="secret-name">Secret key</h3><p>Kept in this browser and never sent anywhere. Anyone who has it can open this wallet and take the money.</p></div>
-      <button type="button" class="small" data-copy="secret" aria-describedby="secret-name">Copy</button>
-    </div>
-    <div class="offer">
-      <div><h3 id="remove-name">Remove wallet</h3><p>From this browser. Without its secret key or a backup key, nobody can open it again.</p></div>
-      <button type="button" class="small red" id="remove" aria-describedby="remove-name">Remove</button>
-    </div>
-    <div id="sure" hidden>
-      <p><strong>Remove this wallet from this browser?</strong></p>
-      <div class="row"><button type="button" class="line red" id="really">Remove wallet</button><button type="button" class="link" id="keep">Keep it</button></div>
+    <div id="this-key">
+      <div class="offer">
+        <div><h3 id="secret-name">Secret key</h3><p>Kept in this browser and never sent anywhere. Anyone who has it can open this wallet and take the money.</p></div>
+        <button type="button" class="small" data-copy="secret" aria-describedby="secret-name">Copy</button>
+      </div>
+      <div class="offer">
+        <div><h3 id="remove-name">Remove wallet</h3><p>From this browser. Without its secret key or a backup key, nobody can open it again.</p></div>
+        <button type="button" class="small red" id="remove" aria-describedby="remove-name">Remove</button>
+      </div>
+      <div id="sure" hidden>
+        <p><strong>Remove this wallet from this browser?</strong></p>
+        <div class="row"><button type="button" class="line red" id="really">Remove wallet</button><button type="button" class="link" id="keep">Keep it</button></div>
+      </div>
     </div>
   </section>
 
@@ -159,6 +161,11 @@
     <a href="https://github.com/kalepail/bare-stellar" target="_blank" rel="noopener">Source code</a>
     <a id="contract" target="_blank" rel="noopener">See on stellar.expert</a>
   </footer>
+</main>
+<main id="doubt" hidden>
+  <h2 id="doubt-what"></h2>
+  <p id="doubt-why" role="alert"></p>
+  <div class="row"><button type="button" class="line" id="reload">Try again</button></div>
 </main>
 <details id="watch" hidden>
   <summary aria-label="Program log" title="Program log"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="prompt" d="m5 7 5 5-5 5m8 0h6"/><path class="shut" d="m6 9.5 6 6 6-6"/></svg></summary>
