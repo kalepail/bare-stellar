@@ -11,11 +11,30 @@ const running = new Map(), log = []; // log: what each command said, by its numb
 const working = new Set(); // items whose own command is still proving what came of them
 let program;
 const pulse = () => $('watch').classList.toggle('busy', running.size > 0);
-function write() { // and stay at the end, unless somebody has scrolled up to read
+const brief = (b, s) => { const dots = document.createElement('span'); dots.textContent = '…'; b.replaceChildren(s.slice(0, 5), dots, s.slice(-5)); };
+// Adds what a command said to the log, and stays at the end, unless somebody has scrolled up to read. Only whole lines are final, so that a button in one stays what it is.
+function write(id, said) {
   const box = $('log'), end = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
-  box.textContent = log.join('\n');
+  if (id === 0 && !log[0]) box.textContent = '';
+  log[id] = (log[id] ?? '') + said;
+  const part = box.children[id] ?? box.appendChild(document.createElement('div')), rest = part.lastChild?.data ?? '';
+  part.lastChild?.remove();
+  const text = rest + said, whole = text.lastIndexOf('\n') + 1;
+  for (const [i, s] of text.slice(0, whole).split(/\b([A-Z][A-Z2-7]{55}(?:[A-Z2-7]{13})?|[0-9a-f]{64})\b/).entries()) {
+    if (i % 2 === 0) { part.append(s); continue; }
+    const b = document.createElement('button'); // an address, a key or a hash: short, and a press copies all of it
+    b.type = 'button'; brief(b, s); b.title = `Copy ${s}`; b.dataset.id = s;
+    part.append(b);
+  }
+  part.append(document.createTextNode(text.slice(whole)));
   if (end) box.scrollTop = box.scrollHeight;
 }
+$('log').onclick = async e => {
+  const b = e.target.closest('button'), s = b?.dataset.id;
+  if (!s) return;
+  try { await navigator.clipboard.writeText(s); b.textContent = 'Copied'; } catch { b.textContent = 'Failed'; }
+  setTimeout(() => brief(b, s), 1500);
+};
 $('watch').ontoggle = () => { $('log').scrollTop = $('log').scrollHeight; };
 $('watch').onkeydown = e => { if (e.key === 'Escape' && $('watch').open) { $('watch').open = false; $('watch').firstElementChild.focus(); } };
 function start() {
@@ -23,8 +42,7 @@ function start() {
   program.onmessage = ({ data: { id, said, code, disk } }) => {
     const r = running.get(id);
     if (said === undefined) { running.delete(id); pulse(); return r.done({ code, disk, said: r.said }); }
-    r.said += said; log[id] += said;
-    write();
+    r.said += said; write(id, said);
     r.hear?.(r.said);
   };
   program.onerror = () => { program = null; for (const r of running.values()) r.done({ code: -1, said: r.said }); running.clear(); pulse(); }; // it could not be loaded. The next command tries again
@@ -32,8 +50,9 @@ function start() {
 start();
 // Runs a command to its end. hear gets everything it has said so far, whenever it says more.
 const pq = (args, disk, hear) => new Promise(done => {
-  const id = log.push(`$ pq ${args.join(' ')}\n`) - 1;
-  running.set(id, { said: '', done, hear }); pulse(); write();
+  const id = log.length;
+  write(id, `$ pq ${args.join(' ')}\n`);
+  running.set(id, { said: '', done, hear }); pulse();
   if (!program) start();
   program.postMessage({ id, args, disk });
 });
@@ -612,7 +631,7 @@ $('token-list').onclick = e => {
 for (const b of document.querySelectorAll('[data-copy]')) {
   const text = b.textContent;
   b.onclick = async () => {
-    try { await navigator.clipboard.writeText({ ...load(), backup: backup?.text }[b.dataset.copy]); b.textContent = 'Copied'; } catch { b.textContent = 'Couldn’t copy'; }
+    try { await navigator.clipboard.writeText({ ...load(), backup: backup?.text, log: log.join('\n') }[b.dataset.copy]); b.textContent = 'Copied'; } catch { b.textContent = 'Couldn’t copy'; }
     setTimeout(() => { b.textContent = text; }, 2000);
   };
 }
