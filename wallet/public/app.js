@@ -12,6 +12,14 @@ const working = new Set(); // items whose own command is still proving what came
 let program;
 const pulse = () => $('watch').classList.toggle('busy', running.size > 0);
 const brief = (b, s) => { const dots = document.createElement('span'); dots.textContent = '…'; b.replaceChildren(s.slice(0, 5), dots, s.slice(-5)); };
+// An address, a key or a hash: short, and a press copies all of it
+const chip = s => { const b = document.createElement('button'); b.type = 'button'; brief(b, s); b.title = `Copy ${s}`; b.dataset.id = s; return b; };
+const copies = failed => async e => {
+  const b = e.target.closest('button'), s = b?.dataset.id;
+  if (!s) return;
+  try { await navigator.clipboard.writeText(s); b.textContent = 'Copied'; } catch { b.textContent = 'Failed'; failed?.(); }
+  setTimeout(() => brief(b, s), 1500);
+};
 // Adds what a command said to the log, and stays at the end, unless somebody has scrolled up to read. Only whole lines are final, so that a button in one stays what it is.
 function write(id, said) {
   const box = $('log'), end = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
@@ -21,20 +29,12 @@ function write(id, said) {
   part.lastChild?.remove();
   const text = rest + said, whole = text.lastIndexOf('\n') + 1;
   for (const [i, s] of text.slice(0, whole).split(/\b([A-Z][A-Z2-7]{55}(?:[A-Z2-7]{13})?|[0-9a-f]{64})\b/).entries()) {
-    if (i % 2 === 0) { part.append(s); continue; }
-    const b = document.createElement('button'); // an address, a key or a hash: short, and a press copies all of it
-    b.type = 'button'; brief(b, s); b.title = `Copy ${s}`; b.dataset.id = s;
-    part.append(b);
+    part.append(i % 2 ? chip(s) : s);
   }
   part.append(document.createTextNode(text.slice(whole)));
   if (end) box.scrollTop = box.scrollHeight;
 }
-$('log').onclick = async e => {
-  const b = e.target.closest('button'), s = b?.dataset.id;
-  if (!s) return;
-  try { await navigator.clipboard.writeText(s); b.textContent = 'Copied'; } catch { b.textContent = 'Failed'; }
-  setTimeout(() => brief(b, s), 1500);
-};
+$('log').onclick = copies();
 $('watch').ontoggle = () => { $('log').scrollTop = $('log').scrollHeight; };
 $('watch').onkeydown = e => { if (e.key === 'Escape' && $('watch').open) { $('watch').open = false; $('watch').firstElementChild.focus(); } };
 function start() {
@@ -75,6 +75,7 @@ const proven = said => /^succeeded,/m.test(said) ? 'confirmed' : /^failed,/m.tes
 // funded (by the faucet), tried (hash of the first try to make it: if setting up was cut short, a later one fails because that one worked)
 // read: { ledger, amount }: what the wallet had after that ledger. All that happened later is in items
 // tokens: others than XLM, like XLM above, each with a read of its own. own: where the wallet's own token is, once it makes one
+// away: its own token exists, but was taken off the list
 // asked: the ledger of the archive's last answer. The next one says what changed since then, also if the hints left something out
 // items: { id, kind, to, from, token, amount, at, state, hash, until, ledger, header, line, told }, newest first. token: its id. amount is in
 // the smallest unit, less than 0 if sent. line: which proven transfer it is. told: not proven here, it follows from the archive's answer.
@@ -390,6 +391,9 @@ $('make-key').onclick = async () => {
   backup = { text: new TextDecoder().decode(disk.new).trim(), key };
   show(); $('new-key').focus();
 };
+const whole = () => { if (backup) { backup = { ...backup, whole: true }; show(); } }; // it is shown only once, so if it can't be copied, all of it is there to be written down
+$('new-key').onclick = copies(whole);
+$('new-key').oncopy = e => { if (backup) { e.clipboardData.setData('text/plain', backup.text); e.preventDefault(); } }; // whoever selects it gets all of it too
 $('drop-key').onclick = () => { backup = null; $('backup-error').textContent = ''; show(); $('make-key').focus(); };
 $('add-key').onclick = async () => {
   $('backup-error').textContent = '';
@@ -412,7 +416,7 @@ const POOL = 'CCBX3NZTCQLQFSPG7HBOKL4P2RVPOPVFHDNRTOSCCJWBTPL2GHEH7RQS', SWAP = 
 const USDC_AT = 'CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA'; // its contract
 const unit = id => ({ name: id.includes(':') ? id.split(':')[0] : 'coins' });
 let making = false, swapping = false;
-const add = (token, read) => change(w => { if (!w.tokens.some(t => t.at === token.at)) w.tokens.push({ ...token, read }); });
+const add = (token, read) => change(w => { if (token.id === 'own') delete w.away; if (!w.tokens.some(t => t.at === token.at)) w.tokens.push({ ...token, read }); });
 const held = async token => { const { ledger, amount } = await look(load().address, 0, token.at); add(token, { ledger, amount: amount ?? '0' }); };
 async function knownOwn() { // if the wallet has made one before
   const { own } = load(), { ours } = await ask(`/token/${own}`);
@@ -424,18 +428,20 @@ const lookAgain = last => Promise.all(load().tokens.filter(t => last > t.read.le
 }));
 const mint = () => send({ kind: 'mint', token: 'own', amount: '10000000000' }, ['mint', 'key', '10000000000'], '', 'This was already asked for a moment ago, so no more were made. Please check your balance and Activity before you try again.');
 const make = f => async () => {
+  if (making) return;
   making = true; $('own-error').textContent = ''; show();
   const said = await f().catch(() => ({ text: unreachable }));
   making = false; $('own-error').textContent = said.ok ? '' : said.text; show(); toLast();
 };
 const toLast = () => { if (document.activeElement === document.body) $('token-list').lastElementChild?.querySelector('a').focus({ preventScroll: true }); }; // what had the focus is gone, and this is new
 $('make-token').onclick = make(async () => {
+  if (load().away) { await held({ ...OWN, at: load().own }); return { ok: true }; }
   const said = await send({ kind: 'token' }, ['token', 'key'], '', 'This was already asked for a moment ago. Please wait about a minute, then try again.');
   if (!said.ledger) return { ok: load().tokens.some(t => t.id === 'own'), text: said.text }; // another tab may have made it
   add({ ...OWN, at: load().own }, { ledger: 0, amount: '0' }); nextTokens = 0; // the archive says what else it has, if it was there before
   return mint();
 });
-$('swap').onclick = async () => {
+const swap = async () => {
   if (swapping) return;
   if (balance(load()) < SWAP) { $('swap-said').textContent = `You need ${sum(SWAP, XLM)} for this.`; return; }
   swapping = true; $('swap-said').textContent = '';
@@ -453,6 +459,7 @@ async function swapped() {
     if (code || !got) { all = false; continue; }
     change(w => { // another tab may have been first, or the wallet is another one now
       const i = w.items.findIndex(i => i.id === x.id && i.hash === x.hash);
+      if (!swapping) $('swap-said').textContent = ''; // it said that this would come
       if (i >= 0 && !listed(w.items, x)) w.items.splice(i, 0, { id: `${x.hash} ${USDC}`, kind: 'received', from: POOL, token: USDC, amount: got[1], at: x.at, state: 'confirmed', ledger: x.ledger, hash: x.hash });
     });
   }
@@ -473,7 +480,7 @@ $('add').onsubmit = async e => {
     else if (!issuer && !(await ask(`/token/${at}`)).ours) wrong('token', 'This wallet can’t send that token. If it’s an asset with a code and an issuer, please add it by those. If somebody just made it with this wallet, try again in about 6 minutes.');
     else {
       await held(at === own ? { ...OWN, at } : { id, at, ...unit(id), label: `${issuer ? code : 'Coins'} of ${short(issuer ?? at)}` });
-      $('token').value = ''; show(); toLast();
+      $('token').value = ''; document.activeElement?.blur(); $('other').open = false; show(); toLast();
     }
   } catch { wrong('token', unreachable); }
   $('add-token').disabled = false; $('add-token').textContent = 'Add';
@@ -568,7 +575,7 @@ function draw() {
   $('available').textContent = sum(balance(w, t), t);
   $('unit').textContent = t.name; $('unit').parentNode.style.setProperty('--unit', t.name.length);
   $('faucet').hidden = !!t.id?.includes(':'); // it only takes assets that it has asked for
-  $('usdc').hidden = w.tokens.some(t => t.id === USDC);
+  $('usdc').hidden = $('like-usdc').hidden = w.tokens.some(t => t.id === USDC);
   $('balance').parentNode.style.setProperty('--digits', Math.max(5, has.length));
   $('checked').textContent = trouble ? 'Can’t check for new money right now. Trying again.'
     : `${w.items.some(x => x.kind === 'made') ? '' : 'What this wallet had when you opened it here is according to Stellar’s archive. '}Money sent to you usually shows up within 30 seconds.`;
@@ -578,7 +585,11 @@ function draw() {
   const alone = !added && w.items.some(x => x.kind === 'made'); // this browser made the wallet, so no other key counts yet
   $('others').hidden = alone;
   $('backup-idle').hidden = !!backup; $('backup-new').hidden = !backup;
-  $('new-key').textContent = backup?.text ?? '';
+  if ($('new-key').backup !== backup) { // it stays as it is while nothing about it changes, so that a button in it does too
+    const [secret, address] = backup?.text.split(/\s+/) ?? [];
+    $('new-key').replaceChildren(...!backup ? [] : backup.whole ? [backup.text] : ['Secret key  ', chip(secret), '\nWallet      ', chip(address)]);
+    $('new-key').className = backup?.whole ? 'whole' : ''; $('new-key').backup = backup;
+  }
   $('add-key').disabled = $('drop-key').disabled = adding;
   $('add-key').textContent = adding ? 'Adding it…' : 'I’ve saved it, add it';
   $('make-key').disabled = busy || adding;
@@ -589,20 +600,26 @@ function draw() {
     : alone ? 'This wallet has only one key. If you lose it, you lose the money. A backup key opens the wallet too.'
     : 'If you make one, only that key and the one in this browser will open the wallet. Any other key stops working.';
   $('own').hidden = w.tokens.some(t => t.id === 'own');
+  $('own-away').hidden = !w.away; $('own-about').hidden = !!w.away;
   $('make-token').disabled = making;
-  $('make-token').textContent = making ? 'Making it…' : 'Make';
-  $('swap').disabled = swapping;
-  $('swap').textContent = swapping ? 'Swapping…' : `Swap ${sum(SWAP, XLM)}`;
+  $('make-token').textContent = w.away ? 'Show' : making ? 'Making it…' : 'Make';
   const tokens = $('token-list').cloneNode();
   tokens.append(...w.tokens.map(t => {
-    const li = $('token-item').content.cloneNode(true), a = li.querySelector('a'), b = li.querySelector('button');
+    const li = $('token-item').content.cloneNode(true), a = li.querySelector('a'), [does, ask, remove] = li.querySelectorAll('button'), own = t.id === 'own', busy = own ? making : t.id === USDC && swapping;
     a.textContent = t.label; a.href = `${EXPLORER}contract/${t.at}`;
     li.querySelector('span').textContent = sum(balance(w, t), t);
-    b.dataset.token = t.id; b.disabled = making && t.id === 'own';
-    b.textContent = t.id !== 'own' ? 'Remove from this list' : making ? 'Making 1,000 more…' : 'Make 1,000 more';
+    does.textContent = own ? (busy ? 'Making 1,000 more…' : 'Make 1,000 more') : busy ? 'Swapping…' : `Swap ${sum(SWAP, XLM)} for USDC`;
+    does.dataset.does = own ? 'mint' : 'swap'; remove.dataset.does = 'remove';
+    remove.setAttribute('aria-label', `Remove ${t.label} from this list`);
+    for (const b of [does, remove]) { b.dataset.token = t.id; if (busy) b.setAttribute('aria-disabled', 'true'); } // not disabled, or it would lose the focus
+    if (t.id !== USDC) { ask.remove(); if (!own) does.remove(); }
     return li;
   }));
-  if (!tokens.isEqualNode($('token-list'))) $('token-list').replaceChildren(...tokens.childNodes);
+  if (!tokens.isEqualNode($('token-list'))) {
+    const { does, token } = document.activeElement?.dataset ?? {};
+    $('token-list').replaceChildren(...tokens.childNodes);
+    if (token) [...$('token-list').querySelectorAll('button')].find(b => b.dataset.token === token && b.dataset.does === does)?.focus({ preventScroll: true });
+  }
   $('nothing').hidden = w.items.length > 0;
   $('more').hidden = all || w.items.length <= 6;
   $('more').textContent = `Show all ${w.items.length}`;
@@ -625,13 +642,23 @@ function draw() {
 }
 $('more').onclick = () => { all = true; show(); };
 $('token-list').onclick = e => {
-  const id = e.target.dataset.token;
-  if (id === 'own') make(mint)(); else if (id) change(w => { w.tokens = w.tokens.filter(t => t.id !== id); });
+  const { does, token } = e.target.dataset;
+  if (!does || e.target.ariaDisabled) return;
+  if (does === 'mint') return make(mint)();
+  if (does === 'swap') return swap();
+  change(w => { w.tokens = w.tokens.filter(t => t.id !== token); if (token === 'own') w.away = true; }); // what it has of it stays in the wallet
+  if (token === USDC) $('swap-said').textContent = '';
+  if (document.activeElement === document.body) $('other').firstElementChild.focus({ preventScroll: true });
+};
+$('about-swap').onbeforetoggle = e => { // below the ? that opens it, and inside the window
+  const at = $('token-list').querySelector('.ask')?.getBoundingClientRect(), { style } = $('about-swap');
+  if (e.newState !== 'open' || !at) return;
+  style.left = `${Math.max(20, Math.min(at.left - 40, document.documentElement.clientWidth - 320)) + scrollX}px`; style.top = `${at.bottom + 10 + scrollY}px`;
 };
 for (const b of document.querySelectorAll('[data-copy]')) {
   const text = b.textContent;
   b.onclick = async () => {
-    try { await navigator.clipboard.writeText({ ...load(), backup: backup?.text, log: log.join('\n') }[b.dataset.copy]); b.textContent = 'Copied'; } catch { b.textContent = 'Couldn’t copy'; }
+    try { await navigator.clipboard.writeText({ ...load(), backup: backup?.text, log: log.join('\n') }[b.dataset.copy]); b.textContent = 'Copied'; } catch { b.textContent = 'Couldn’t copy'; if (b.dataset.copy === 'backup') whole(); }
     setTimeout(() => { b.textContent = text; }, 2000);
   };
 }

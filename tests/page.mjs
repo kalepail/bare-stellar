@@ -162,7 +162,7 @@ function form(kept, says = [], code = 0, meanwhile) {
   const page = new Function('$', 'load', 'save', 'pq', 'Option', 'addEventListener', 'navigator', `let backup, making, working = new Set(); const keyFile = () => ({}), show = () => draw(), change = f => { const w = load(); f(w); save(w); };
     ${between(APP, "const NAME", '\n// What can be sent')}\n${between(APP, 'const XLM =', '\n// ---- the program')}\n${between(APP, 'const last = (said', '\n// ---- what is kept')}
     ${between(APP, 'const total =', '\n// ---- making a wallet')}\n${between(APP, 'const unreachable', '\nasync function ask')}\n${between(APP, 'function wrong(', '\n// ---- a backup')}\n${between(APP, 'const OWN =', '\nlet making')}
-    function draw() { const w = load();\n${between(APP, "  const choices = [XLM", "  $('available')")} }\n${between(APP, 'const mint =', '\nconst make =')}\nlet swapping, nextTokens;\n${between(APP, 'const add = (', '\nconst held')}\n${between(APP, "$('swap').onclick", '\n// What the pool')}\nreturn { draw, became, mint };`)($, () => structuredClone(kept), w => { Object.assign(kept, structuredClone(w)); },
+    function draw() { const w = load();\n${between(APP, "  const choices = [XLM", "  $('available')")} }\n${between(APP, 'const mint =', '\nconst make =')}\nlet swapping, nextTokens;\n${between(APP, 'const add = (', '\nconst held')}\n${between(APP, 'const swap = async', '\n// What the pool')}\nreturn { draw, became, mint, swap };`)($, () => structuredClone(kept), w => { Object.assign(kept, structuredClone(w)); },
     async (args, disk, hear) => { sent.push(args.join(' ')); ways.more = more => hear(says.join('') + more); says.forEach((_, i) => hear?.(says.slice(0, i + 1).join(''))); await new Promise(done => setTimeout(done)); return code === null ? new Promise(() => {}) : { code, said: says.join('') }; }, class { constructor(text, value) { Object.assign(this, { text, value }); } }, () => {}, { locks: { request: async (_, f) => { await meanwhile?.(); return f(); } } });
   page.draw();
   return { $, sent, ...page, more: x => ways.more(x), async pay(token, amount) { $('what').value = token; $('what').onchange(); $('to').value = G; $('amount').value = amount; $('amount').oninput(); }, async submit() { $('send').onsubmit({ preventDefault() {} }); await new Promise(done => setTimeout(done, 5)); return $('said').textContent; } };
@@ -283,12 +283,12 @@ const works = 'succeeded, fee 5 stroops\n', fails = 'failed, fee 5 stroops\n', t
   w = rich(); w.items = [{ id: 1, kind: 'sent', to: G, amount: '-5', state: 'sent' }]; const g = form(w); g.$('said').textContent = 'Sent'; g.became(1, 'confirmed');
   check('if a payment fails, it says which one, and nothing if it did not', g.$('said').textContent === 'Sent' && first1 === '0.5 XLM to GAIH…ZNSR didn’t go through.' && f.$('said').textContent === '5 USD to GAIH…ZNSR didn’t go through.', first1);
   // A swap is a payment to the pool
-  const press = async (amount, ...way) => { w = rich(); w.read.amount = amount; f = form(w, ...way); await f.$('swap').onclick(); await new Promise(done => setTimeout(done, 5)); return [f.sent, w.items.map(x => [x.to, x.amount, x.state]), f.$('swap-said').textContent]; };
+  const press = async (amount, ...way) => { w = rich(); w.read.amount = amount; f = form(w, ...way); await f.swap(); await new Promise(done => setTimeout(done, 5)); return [f.sent, w.items.map(x => [x.to, x.amount, x.state]), f.$('swap-said').textContent]; };
   const swapped = await press('500000000', [sent('a', 7), said('a', 5), 'succeeded, fee 5 stroops\n']);
   check('a swap asks for at least 10 USDC for 50 XLM, and is listed as what was paid', same(swapped.slice(0, 2), [['swap key 500000000 100000000'], [[POOL, '-500000000', 'confirmed']]]) && swapped[2].startsWith('Sent.'), JSON.stringify(swapped));
   check('USDC is on the list then', w.tokens.at(-1).id === USDC && w.tokens.length === 3);
   await press('500000000', [sent('a', 7), said('a', 5), 'failed, fee 5 stroops\n'], 1);
-  check('one that fails is said to have failed next to its button, and not under the form', w.items[0].state === 'failed' && f.$('swap-said').textContent.startsWith('The swap didn’t') && !f.$('said').textContent, JSON.stringify([w.items, f.$('swap-said').textContent, f.$('said').textContent]));
+  check('one that fails is said to have failed below the list, and not under the form', w.items[0].state === 'failed' && f.$('swap-said').textContent.startsWith('The swap didn’t') && !f.$('said').textContent, JSON.stringify([w.items, f.$('swap-said').textContent, f.$('said').textContent]));
   const poor = await press('499999999'); check('and not without 50 XLM', !poor[0].length && !poor[1].length && poor[2] === 'You need 50 XLM for this.', JSON.stringify(poor));
   // The wallet's own token. Making it fails if there is one already, and then there is nothing to say about it. Making more fails if there is none
   const own = (kind, amount) => { const w = rich(); w.items = [{ id: 1, kind, state: 'sent', ...kind === 'mint' && { token: 'own', amount: '1000' } }]; w.tokens[1].read.amount = amount; form(w).became(1, 'failed'); return `${w.items.length} ${w.tokens.length}`; };
@@ -336,7 +336,7 @@ async function look(w, said, ledgers, archive = 191, silent, code = 0, meanwhile
   let stopped = false;
   const asked = [], stub = { load: () => structuredClone(w), save: x => { w = x; }, change: f => f(w), doubt: null, stop: () => { stopped = true; }, document: {}, working: new Set(), show() {}, $: () => ({}),
     pq: async args => { asked.push(args[0]); meanwhile?.(w); return { code, said }; }, ask: async path => { asked.push(path); if (silent && path.includes(silent)) throw new Error(); if (path !== '/ledgers') return { ledger: archive, at: 0, changed: null, amount: null }; if (!ledgers) throw new Error(); return Object.fromEntries(ledgers.map(n => [n, []])); } };
-  const { refresh, unit } = new Function(...Object.keys(stub), `let backup, making; const XLM = {}, unreachable = '';\n${between(APP, 'const NAME', '\n// What can be sent')}\n${between(APP, 'const last = (said', '\n// ---- what is kept')}\n${between(APP, 'const total =', '\n// ---- addresses')}
+  const { refresh, unit } = new Function(...Object.keys(stub), `let backup, making, swapping; const XLM = {}, unreachable = '';\n${between(APP, 'const NAME', '\n// What can be sent')}\n${between(APP, 'const last = (said', '\n// ---- what is kept')}\n${between(APP, 'const total =', '\n// ---- addresses')}
     ${between(APP, '// What came of an item', '// Whatever spends')}\n${between(APP, 'const look =', '\nasync function open')}\n${between(APP, 'const OWN =', '\nlet making')}\n${between(APP, 'const add = (', '\nconst mint =')}\n${between(APP, 'async function swapped', "\n$('token').oninput")}\n${between(APP, 'const taken =', '\n// ---- what is on')}\nreturn { refresh, unit };`)(...Object.values(stub));
   await refresh(); await new Promise(done => setTimeout(done));
   return { w, asked, unit, stopped };
@@ -366,6 +366,19 @@ async function look(w, said, ledgers, archive = 191, silent, code = 0, meanwhile
   check('two tabs that look at once list it once, and a wallet that was made meanwhile does not get it', (await look(swap(), gave, ledgers, 191, undefined, 0, w => w.items.unshift({ ...got }))).w.items.length === 2 && (await look(swap(), gave, ledgers, 191, undefined, 0, w => { w.items = []; })).w.items.length === 0);
   const { unit } = await look({ ...rich(), made: true }, '', ledgers);
   check('an asset is called by its code, and any other token coins', same(unit(USD), { name: 'USD' }) && same(unit(C), { name: 'coins' }));
+}
+
+// ---- taking a token off the list ----------------------------------------------------------------------------------------
+
+{
+  const press = async (does, token, off) => { let w = rich(); const ui = {}, did = [], $ = id => ui[id] ??= { firstElementChild: { focus() {} } }; w.tokens.push({ id: USDC, at: US });
+    const add = new Function('$', 'change', 'document', 'make', 'mint', 'swap', 'USDC', `${between(APP, 'const add = (', '\nconst held')}\n${between(APP, "$('token-list').onclick", "\n$('about-swap')")}\nreturn add;`)($, f => f(w), {}, f => f, () => did.push('mint'), () => did.push('swap'), USDC);
+    $('token-list').onclick({ target: { dataset: { does, token }, ariaDisabled: off } }); const after = structuredClone(w); add({ id: 'own', at: 'its own' }, {});
+    return { ids: after.tokens.map(t => t.id), away: !!after.away, did, back: !w.away && w.tokens.some(t => t.id === 'own') }; };
+  const own = await press('remove', 'own'), usdc = await press('remove', USDC);
+  check('any token can be taken off the list, and the wallet knows that it still has its own one, until that is shown again', same([own.ids, own.away, own.back, usdc.ids, usdc.away], [[USD, USDC], true, true, [USD, 'own'], false]), JSON.stringify([own, usdc]));
+  const [mint, swap, busy, link] = await Promise.all([press('mint', 'own'), press('swap', USDC), press('remove', USDC, 'true'), press()]);
+  check('its other links make more or swap, and do nothing while that is under way', same([mint.did, swap.did, busy.did, link.did], [['mint'], ['swap'], [], []]) && [mint, swap, busy, link].every(x => x.ids.length === 3), JSON.stringify([mint, swap, busy, link]));
 }
 
 // ---- the key is only removed by whoever it belongs to -------------------------------------------------------------------
@@ -507,7 +520,7 @@ check('and it does not ask again at once', await refuses(list(none, 5)) && files
   const [a, b] = [await pq(['keygen', 'key']), await pq(['keygen', 'key'])], native = file => { writeFileSync('build/page-key', file, { mode: 0o600 }); return execFileSync('build/pq', ['address', 'build/page-key'], { encoding: 'utf8' }); };
   check('pq.wasm makes a new key each time, and says the same about it as build/pq', !a.code && !b.code && text(a.disk.key) !== text(b.disk.key) && (await pq(['address', 'key'], a.disk)).said === a.said && native(a.disk.key) === a.said && native(b.disk.key) === b.said, a.said);
   const parts = {}, sent = [], address = a.said.match(/\bC\w{55}/)[0]; let shown = null;
-  new Function('$', 'pq', 'load', 'send', 'navigator', 'saw', `const NAME = '', unreachable = 'x', show = () => { if (backup) saw(backup.text); };\n${between(APP, 'let backup = null', '\n// ---- other tokens')}`)(id => parts[id] ??= { focus() {} }, pq,
+  new Function('$', 'pq', 'load', 'send', 'navigator', 'saw', `const NAME = '', unreachable = 'x', show = () => { if (backup) saw(backup.text); }, copies = () => {};\n${between(APP, 'let backup = null', '\n// ---- other tokens')}`)(id => parts[id] ??= { focus() {} }, pq,
     () => ({ address }), async (item, words) => { sent.push(words); return { ok: true }; }, { locks: { request: (name, f) => f() } }, text => { shown = text; });
   await parts['make-key'].onclick(); await parts['add-key'].onclick();
   const saved = (await pq(['address', 'key'], { key: new TextEncoder().encode(shown) })).said;

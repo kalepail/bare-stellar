@@ -100,18 +100,16 @@
   <section id="tokens">
     <h2>Tokens</h2>
     <ol id="token-list" role="list"></ol>
-    <template id="token-item"><li><p class="what"><a target="_blank" rel="noopener"></a><span></span></p><p class="hint"><button type="button" class="link"></button></p></li></template>
+    <template id="token-item"><li><p class="what"><a target="_blank" rel="noopener"></a><span></span></p><p class="hint"><button type="button" class="link"></button><button type="button" class="ask" popovertarget="about-swap" aria-label="About this swap">?</button><button type="button" class="link">Remove</button></p></li></template>
+    <p class="hint" id="swap-said" role="status"></p>
+    <div id="about-swap" popover>Swapped on <a href="https://soroswap.finance" target="_blank" rel="noopener">Soroswap</a> at its price. If you’d get less than 10 USDC, nothing is swapped.</div>
     <div class="offer" id="own">
-      <div><h3 id="own-name">Your own token</h3><p>Made with <a href="https://docs.openzeppelin.com/stellar-contracts/tokens/fungible/fungible">OpenZeppelin’s contract</a>. You start with 1,000 coins, and only you can make more.</p></div>
+      <div><h3 id="own-name">Your own token</h3><p id="own-away" hidden>It’s still in this wallet, but not on this list.</p><p id="own-about">Made with <a href="https://docs.openzeppelin.com/stellar-contracts/tokens/fungible/fungible">OpenZeppelin’s contract</a>. You start with 1,000 coins, and only you can make more.</p></div>
       <button type="button" class="small" id="make-token" aria-describedby="own-name"></button>
     </div>
     <p class="error" id="own-error" role="alert"></p>
-    <div class="offer" id="get-usdc">
-      <div><h3 id="usdc-name">Test USDC</h3><p>Swapped on <a href="https://soroswap.finance">Soroswap</a> at its price. If you’d get less than 10, nothing is swapped.</p><p id="swap-said" role="status"></p></div>
-      <button type="button" class="small" id="swap" aria-describedby="usdc-name"></button>
-    </div>
     <details id="other">
-      <summary class="offer"><span><strong>Another token</strong> <span>Add one to see it here and send it.</span></span> <span class="small" aria-hidden="true"></span></summary>
+      <summary class="offer"><span><strong>Another token</strong> <span><span id="like-usdc">Like Circle’s test USDC. </span>Add one to see it here and send it.</span></span> <span class="small" aria-hidden="true"></span></summary>
       <form id="add" novalidate>
         <label for="token">Asset or address</label>
         <textarea id="token" rows="2" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done" aria-describedby="token-error token-hint"></textarea>
@@ -130,10 +128,10 @@
     </div>
     <div id="backup-new" hidden>
       <h3>Backup key</h3>
-      <p>Save all of this somewhere safe, outside this browser. Anyone who has it can take the money. <span id="others">Once it’s added, only this key and the one in this browser will work.</span></p>
+      <p>Save both of these somewhere safe, outside this browser. You need them together to open the wallet, and anyone who has them can take the money. <span id="others">Once it’s added, only this key and the one in this browser will work.</span></p>
       <p id="new-key" translate="no" tabindex="-1"></p>
       <div class="row">
-        <button type="button" class="line" data-copy="backup">Copy</button>
+        <button type="button" class="line" data-copy="backup">Copy all</button>
         <button type="button" class="dark" id="add-key">I’ve saved it, add it</button>
         <button type="button" class="link" id="drop-key">Cancel</button>
       </div>

@@ -26,7 +26,7 @@ Then open the page, create a wallet and pay. Browsers that kept an old wallet st
 
 ## Soroswap
 
-`pq swap` and the page's button for test USDC need Soroswap's contracts, which are gone after a reset too. Its team puts them back at other addresses, last time five days later. Until then the button takes a small fee and does nothing else, and `pq/testnet.py` leaves the swap out and says so. When [their list](https://github.com/soroswap/core/blob/main/public/testnet.contracts.json) has the new ones:
+`pq swap` and the page's link to swap for test USDC need Soroswap's contracts, which are gone after a reset too. Its team puts them back at other addresses, last time five days later. Until then the button takes a small fee and does nothing else, and `pq/testnet.py` leaves the swap out and says so. When [their list](https://github.com/soroswap/core/blob/main/public/testnet.contracts.json) has the new ones:
 
 1. Put the router's address and the two hashes, of the router and the pair, into `ROUTER`, `ROUTER_CODE` and `POOL_CODE` in `pq/pq.c`, and into `SOROSWAP` in `pq/test.py`. If the code has another size, change `SWAP_BYTES`.
 2. Ask the factory in that list for the pool, with `get_pair` and the addresses of XLM and USDC, which stay the same. It goes into `POOL` in `pq/pq.c` and in `wallet/public/app.js`, and into `SOROSWAP`. There has to be some USDC in it, and at least 10 for 50 XLM.

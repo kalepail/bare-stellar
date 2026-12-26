@@ -43,13 +43,15 @@ button.link { position: relative; min-height: 0; padding: 0; font-weight: inheri
 button.link::after { content: ''; position: absolute; inset: -12px -8px; } /* large enough to touch */
 button.red { color: var(--red); }
 button:disabled { cursor: default; background: var(--faint); color: var(--gray); }
+button.link:is(:disabled, [aria-disabled]) { cursor: default; background: none; color: #949494; text-decoration: none; }
 @media (hover: hover) {
   button.dark:hover { background: #333; }
   button.yellow:enabled:hover { background: #f2cd0a; }
+  .ask:hover { background: #f3f3f3; }
   .line:hover { background: #f3f3f3; }
   button.small:enabled:hover, summary:hover .small { background: #f3f3f3; }
-  #log button:hover { background: #ddd; z-index: 1; }
-  #log button:hover::before, #log button:hover span::before, #log button:hover span::after { content: ''; }
+  :is(#log, #new-key) button:hover { background: #ddd; z-index: 1; }
+  :is(#log, #new-key) button:hover::before, :is(#log, #new-key) button:hover span::before, :is(#log, #new-key) button:hover span::after { content: ''; }
   #watch summary:hover { background: #333; }
   button.link:hover, a:hover { text-decoration-thickness: 2px; }
 }
@@ -109,6 +111,14 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px
 .what a { min-width: 0; overflow-wrap: anywhere; }
 .what a:not([href]) { text-decoration: none; }
 .what a { text-decoration-color: #9a9a9a; }
+#token-list .hint { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+#token-list .link::after { inset: -8px; }
+#token-list .link:last-child { margin-left: auto; }
+.ask { position: relative; min-height: 0; width: 20px; height: 20px; padding: 2px 0 0; border: 1px solid #767676; border-radius: 50%; font-size: 12px; line-height: 16px; }
+.ask::after { content: ''; position: absolute; inset: -9px; right: -14px; left: -5px; } /* large enough to touch */
+#about-swap { position: absolute; inset: auto; margin: 0; width: 300px; max-width: calc(100vw - 40px); border: 2px solid var(--ink); border-radius: 10px; padding: 12px 14px 10px; font-size: 14px; line-height: 20px; color: var(--ink); }
+#swap-said:empty { display: none; }
+#swap-said { margin: 10px 0; }
 .state { display: flex; gap: 8px; margin-top: 4px; line-height: 22px; }
 .state::before { content: ''; flex: none; width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--ink); background: var(--yellow); margin-top: 4px; }
 .state.confirmed::before { background: var(--ink); }
@@ -135,7 +145,8 @@ summary.offer .small::before { content: 'Add'; }
 #add, #backup-new, #sure { padding: 4px 0 20px; border-bottom: 1px solid var(--faint); }
 #backup-new, #sure { padding-top: 14px; }
 #own-error:not(:empty), #backup-error:not(:empty) { margin: 12px 0; }
-#new-key { font: 14px/22px 'Overpass Mono', ui-monospace, monospace; background: #f3f3f3; border-radius: 10px; padding: 14px; margin-top: 12px; white-space: pre-line; word-break: break-all; }
+#new-key { font: 14px/22px 'Overpass Mono', ui-monospace, monospace; background: #f3f3f3; border-radius: 10px; padding: 14px; margin-top: 12px; white-space: pre; line-height: 28px; }
+#new-key.whole { white-space: pre-line; word-break: break-all; line-height: 22px; }
 footer { display: grid; grid-template-columns: 1fr 1fr; column-gap: 20px; font-size: 14px; line-height: 20px; color: var(--gray); }
 footer a { padding: 12px 0; justify-self: start; }
 summary { cursor: pointer; }
@@ -150,15 +161,15 @@ summary { cursor: pointer; }
 #watch .hint { margin-top: 2px; }
 #watch .link { position: absolute; right: 16px; top: 16px; font-size: 14px; line-height: 22px; font-weight: 600; }
 #log > div + div { margin-top: 20px; }
-#log button { position: relative; min-height: 0; min-width: 12ch; padding: 0; border-bottom: 1px solid #9a9a9a; border-radius: 0; font: inherit; line-height: 17px; user-select: text; }
-#log button span { padding: 0 .5ch; }
+:is(#log, #new-key) button { position: relative; min-height: 0; min-width: 12ch; padding: 0; border-bottom: 1px solid #9a9a9a; border-radius: 0; font: inherit; line-height: 17px; user-select: text; }
+:is(#log, #new-key) button span { padding: 0 .5ch; }
 /* On the right, over the next three letters: two sheets of paper */
-#log button::before, #log button span::before, #log button span::after { position: absolute; }
-#log button::before { left: 100%; top: 0; bottom: -1px; width: 3ch; background: #ddd; border-bottom: 1px solid #9a9a9a; }
-#log button span::before, #log button span::after { left: calc(100% + 6px); top: 1px; width: 9px; height: 10px; border: 1.5px solid; border-radius: 2px; background: #ddd; }
-#log button span::after { left: calc(100% + 9px); top: 4px; }
-#log button:focus-visible { z-index: 1; }
-#log button:focus-visible::before, #log button:focus-visible span::before, #log button:focus-visible span::after { content: ''; }
+:is(#log, #new-key) button::before, :is(#log, #new-key) button span::before, :is(#log, #new-key) button span::after { position: absolute; }
+:is(#log, #new-key) button::before { left: 100%; top: 0; bottom: -1px; width: 3ch; background: #ddd; border-bottom: 1px solid #9a9a9a; }
+:is(#log, #new-key) button span::before, :is(#log, #new-key) button span::after { left: calc(100% + 6px); top: 1px; width: 9px; height: 10px; border: 1.5px solid; border-radius: 2px; background: #ddd; }
+:is(#log, #new-key) button span::after { left: calc(100% + 9px); top: 4px; }
+:is(#log, #new-key) button:focus-visible { z-index: 1; }
+:is(#log, #new-key) button:focus-visible::before, :is(#log, #new-key) button:focus-visible span::before, :is(#log, #new-key) button:focus-visible span::after { content: ''; }
 #watch pre { flex: 0 1 auto; min-height: 0; max-height: none; margin: 12px -16px 0; border-radius: 0 0 12px 12px; padding: 14px 24px 14px 16px; overscroll-behavior: contain; }
 #watch pre:focus-visible { outline-offset: -3px; }
 main#wallet { padding-bottom: 56px; } /* so that the last links can be scrolled out from under it */
